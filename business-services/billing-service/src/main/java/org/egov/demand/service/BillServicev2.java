@@ -1072,6 +1072,18 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 				tenantId, consumerCode, businessService, txnBillId);
 
 		try {
+			RequestInfoWrapper infoWrapper = new RequestInfoWrapper(requestInfo);
+			BillResponseV2 latestBill = fetchBill(GenerateBillCriteria.builder()
+					.tenantId(tenantId)
+					.businessService(businessService)
+					.consumerCode(Collections.singleton(consumerCode))
+					.build(), infoWrapper);
+			
+			boolean isLatestisTxnBill = latestBill.getBill().stream()
+					.anyMatch(bill -> bill.getId().equals(txnBillId));
+			if(isLatestisTxnBill)
+				return latestBill;
+			
 			Long extendedExpiryDate = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1);
 			Long expiryTime = System.currentTimeMillis();
 
@@ -1140,32 +1152,26 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 			BillStatus activeBillStatus = (!CollectionUtils.isEmpty(activeBills)) ? activeBills.get(0).getStatus() : null;
 			log.info("[BILL_RECONCILE] Active bill for consumerCode {}: id: {}, status: {}, target txn billId: {}",
 					consumerCode, activeBillId, activeBillStatus, txnBillId);
-
+			
 			// 3. Activate/extend target bill and expire conflicting bills for the same period
-			if (activeBillId != null && activeBillId.equals(txnBillId)) {
-				log.info("[BILL_RECONCILE] Active bill matches target billId {}. Extending expiry date.", txnBillId);
-				billRepository.activateAndExtendBill(tenantId, txnBillId, extendedExpiryDate, modifiedBy);
-			} else {
-				log.info("[BILL_RECONCILE] Active bill ({}) differs from target bill ({}). Expiring other bills for period [{} - {}] and activating target bill.",
-						activeBillId, txnBillId, fromPeriod, toPeriod);
-				if (businessService != null && fromPeriod != null && toPeriod != null) {
-					billRepository.expireBillsForConsumerCodeAndPeriodExcept(tenantId, consumerCode, businessService,
-							fromPeriod, toPeriod, txnBillId, modifiedBy, expiryTime);
-				} else {
-					billRepository.expireBillsForConsumerCodeExcept(tenantId, consumerCode, txnBillId, modifiedBy,
-							expiryTime);
-				}
-				billRepository.activateAndExtendBill(tenantId, txnBillId, extendedExpiryDate, modifiedBy);
+			HashMap<String, String> updateStatusMap = new HashMap<String, String>();
+			if(!CollectionUtils.isEmpty(activeBills)) {
+				activeBills.forEach(activeBill -> {
+					updateStatusMap.put(activeBill.getId(), BillStatus.CANCELLED.toString());
+				});
+				billRepository.updateBillStatusInBatch(updateStatusMap);
 			}
-
-			List<BillV2> resultBills = billRepository.findBill(targetCriteria);
+			billRepository.activateAndExtendBill(tenantId, txnBillId, extendedExpiryDate, modifiedBy);
+			
+			BillResponseV2 billResponse = fetchBill(GenerateBillCriteria.builder()
+					.tenantId(tenantId)
+					.businessService(businessService)
+					.consumerCode(Collections.singleton(consumerCode))
+					.build(), infoWrapper);
 			log.info("[BILL_RECONCILE] SUCCESS - Reconciled billId: {}, resultCount: {}", txnBillId,
-					resultBills != null ? resultBills.size() : 0);
+					billResponse.getBill() != null ? billResponse.getBill().size() : 0);
 
-			return BillResponseV2.builder()
-					.resposneInfo(responseFactory.getResponseInfo(requestInfo, HttpStatus.OK))
-					.bill(resultBills)
-					.build();
+			return billResponse;
 
 		} catch (CustomException ce) {
 			log.error("[BILL_RECONCILE] CustomException while reconciling billId: {}, consumerCode: {}", txnBillId,

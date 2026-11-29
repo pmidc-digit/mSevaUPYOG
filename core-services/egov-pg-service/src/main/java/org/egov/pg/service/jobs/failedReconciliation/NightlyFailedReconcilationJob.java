@@ -37,6 +37,9 @@ public class NightlyFailedReconcilationJob implements Job {
 
     @Autowired
     private TransactionRepository transactionRepository; 
+    
+    @Value("${failed.tansactions.pickup.hours:24}")
+    private Long failedTransactionsPickupHours;
 
     @PostConstruct
     public void init() {
@@ -56,7 +59,7 @@ public class NightlyFailedReconcilationJob implements Job {
 public void execute(JobExecutionContext jobExecutionContext) {
 
 	long endTime = System.currentTimeMillis();
-    long startTime = endTime - TimeUnit.HOURS.toMillis(24);
+    long startTime = endTime - TimeUnit.HOURS.toMillis(failedTransactionsPickupHours);
     log.info("========== FAILED TRANSACTION RECONCILIATION STARTED ==========");
     log.info("Start Time: {} ({})",
             startTime, new java.util.Date(startTime));

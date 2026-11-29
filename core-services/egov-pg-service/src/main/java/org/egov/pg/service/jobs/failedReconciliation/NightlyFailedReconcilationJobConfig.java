@@ -14,7 +14,7 @@ import org.springframework.scheduling.quartz.JobDetailFactoryBean;
 @Configuration
 public class NightlyFailedReconcilationJobConfig {
 
-    @Value("${pg.failedTxnReconcileJob.cron:0 0 2 * * ?}")
+    @Value("${failed.transactions.reconcile.job.cron:0 0 2 * * ?}")
     private String cronExpression;
 
     @Bean

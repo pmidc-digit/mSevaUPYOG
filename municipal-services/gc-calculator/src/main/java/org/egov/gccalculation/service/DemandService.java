@@ -379,7 +379,7 @@ public class DemandService {
 		List<Demand> demands = new LinkedList<>();
 		// Removed: demandsSw (sewerage-only)
 		List<Demand> demandReq = new LinkedList<>();
-		// Removed: waterConnectionIds (unused)
+		Set<String> gcConnectionIds = new HashSet<>();
 		List<Demand> demandsForMetered = new LinkedList<>();
 		RequestInfo requestInfo = calculationReq.getRequestInfo();
 		// Removed: sewConsumerCode (sewerage-only)
@@ -398,7 +398,7 @@ public class DemandService {
 			Property property = wsCalculationUtil.getProperty(garbageConnectionRequest);
 			String tenantId = calculation.getTenantId();
 			String consumerCode = isForConnectionNO ? calculation.getConnectionNo() : calculation.getApplicationNO();
-			waterConnectionIds.add(consumerCode);
+			gcConnectionIds.add(consumerCode);
 
 			User owner = resolveDemandOwner(garbageConnectionRequest.getWaterConnection(), property);
 			if (owner != null && StringUtils.isNotBlank(owner.getUuid())) {
@@ -547,7 +547,7 @@ public class DemandService {
 
 		String billingcycle = calculatorUtils.getBillingCycle(masterMap);
 		DemandNotificationObj notificationObj = DemandNotificationObj.builder().requestInfo(requestInfo)
-				.tenantId(calculations.get(0).getTenantId()).waterConnectionIds(waterConnectionIds)
+				.tenantId(calculations.get(0).getTenantId()).gcConnectionIds(gcConnectionIds)
 				.billingCycle(billingcycle).build();
 		List<Demand> demandRes = new ArrayList<>();
 		for (Demand demand : demandReq) {

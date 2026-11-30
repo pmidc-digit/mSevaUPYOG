@@ -190,4 +190,9 @@ public class EmailProperties {
     @Getter
     private String mailToOverride;
 
+    // ─── Subject Suffix (e.g. for DEV / UAT) ─────────────────────────────────
+    @Value("${mail.subject.suffix:}")
+    @Getter
+    private String mailSubjectSuffix;
+
 }

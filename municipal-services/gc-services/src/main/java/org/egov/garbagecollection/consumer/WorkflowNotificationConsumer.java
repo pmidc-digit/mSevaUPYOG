@@ -80,9 +80,9 @@ public class WorkflowNotificationConsumer {
 			}
 			if(!isCitizenRole) {
 				garbageConnection.setConnectionHolders(encryptionDecryptionUtil.decryptObject(garbageConnection.getConnectionHolders(),
-						WNS_OWNER_PLAIN_DECRYPTION_MODEL, OwnerInfo.class, garbageConnectionRequest.getRequestInfo()));
+						GC_OWNER_PLAIN_DECRYPTION_MODEL, OwnerInfo.class, garbageConnectionRequest.getRequestInfo()));
 				//garbageConnectionRequest.setWaterConnection(encryptionDecryptionUtil.decryptObject(garbageConnection,
-					//	WNS_PLUMBER_PLAIN_DECRYPTION_MODEL, WaterConnection.class, garbageConnectionRequest.getRequestInfo()));
+					//	GC_PLUMBER_PLAIN_DECRYPTION_MODEL, WaterConnection.class, garbageConnectionRequest.getRequestInfo()));
 			}
 			log.info("garbageConnectionRequest is "+ garbageConnectionRequest);
 

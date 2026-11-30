@@ -158,11 +158,11 @@ public class WorkflowService {
 							&& processInstance != null && !CollectionUtils.isEmpty(processInstance.getAssignes())) {
 						/* encrypt here */
 						processInstance.setAssignes((List<org.egov.common.contract.request.User>) encryptionDecryptionUtil
-								.encryptObject(processInstance.getAssignes(), WNS_OWNER_ENCRYPTION_MODEL, User.class));
+								.encryptObject(processInstance.getAssignes(), GC_OWNER_ENCRYPTION_MODEL, User.class));
 
 						/* decrypt here */
 						processInstance.setAssignes(encryptionDecryptionUtil.decryptObject(
-								processInstance.getAssignes(), WNS_OWNER_ENCRYPTION_MODEL, User.class, requestInfo));
+								processInstance.getAssignes(), GC_OWNER_ENCRYPTION_MODEL, User.class, requestInfo));
 					}
 					if (processInstance != null) {
 						processInstanceMap.put(processInstance.getBusinessId(), processInstance);

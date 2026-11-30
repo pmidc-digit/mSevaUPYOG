@@ -138,8 +138,8 @@ public class GcEncryptionService {
 
                 for (GarbageConnection waterConnection : garbageConnectionResponse.getGarbageConnections()) {
                     /* encrypt here */
-                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, WNS_ENCRYPTION_MODEL, GarbageConnection.class);
-                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, WNS_PLUMBER_ENCRYPTION_MODEL, GarbageConnection.class);
+                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, GC_ENCRYPTION_MODEL, GarbageConnection.class);
+                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, GC_PLUMBER_ENCRYPTION_MODEL, GarbageConnection.class);
 
                     GarbageConnectionRequest waterConnectionRequest = GarbageConnectionRequest.builder()
                             .requestInfo(requestInfo)

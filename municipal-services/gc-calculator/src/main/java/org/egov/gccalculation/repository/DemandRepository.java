@@ -67,7 +67,7 @@ public class DemandRepository {
 		} catch (IllegalArgumentException e) {
 			notificationObj.setSuccess(false);
 			wsCalculationProducer.push(config.getOnDemandsFailure(), notificationObj);
-			throw new CustomException("EG_WS_PARSING_ERROR", "Failed to parse response of create demand");
+			throw new CustomException("EG_GC_PARSING_ERROR", "Failed to parse response of create demand");
 		}
 	}
 	 /**

@@ -238,7 +238,7 @@ public class PaymentUpdateService {
 			boolean isServiceMatched = false;
 			for (PaymentDetail paymentDetail : paymentRequest.getPayment().getPaymentDetails()) {
 				String businessservice = paymentDetail.getBusinessService();
-				if (GCConstants.GARBAGE_SERVICE_BUSINESS_ID.equals(businessservice) || WATER_SERVICE_ONE_TIME_FEE_BUSINESS_ID.equals(businessservice)) {
+				if (GCConstants.GARBAGE_SERVICE_BUSINESS_ID.equals(businessservice) || GC_SERVICE_ONE_TIME_FEE_BUSINESS_ID.equals(businessservice)) {
 					isServiceMatched = true;
 				}
 			}

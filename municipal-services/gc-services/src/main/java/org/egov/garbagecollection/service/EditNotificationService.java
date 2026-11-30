@@ -99,7 +99,7 @@ public class EditNotificationService {
 		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& (!APPROVE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& gcServicesUtil.isDisconnectConnectionRequest(waterConnectionRequest)) {
-			code = WS_DISCONNECT_EDIT_INAPP;
+			code = GC_DISCONNECT_EDIT_INAPP;
 		}
 
 		String message = notificationUtil.getCustomizedMsg(code, localizationMessage);
@@ -193,12 +193,12 @@ public class EditNotificationService {
 		String code = GCConstants.GC_EDIT_SMS;
 		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& gcServicesUtil.isModifyConnectionRequestForNotification(waterConnectionRequest)) {
-			code = WS_MODIFY_SMS;
+			code = GC_MODIFY_SMS;
 		}
 		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& (!APPROVE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& gcServicesUtil.isDisconnectConnectionRequest(waterConnectionRequest)) {
-			code = WS_DISCONNECT_EDIT_SMS;
+			code = GC_DISCONNECT_EDIT_SMS;
 		}
 		
 		String message = notificationUtil.getCustomizedMsg(code, localizationMessage);

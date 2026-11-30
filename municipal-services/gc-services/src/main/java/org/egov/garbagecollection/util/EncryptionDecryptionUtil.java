@@ -74,7 +74,7 @@ public class EncryptionDecryptionUtil {
             Map<String, String> keyPurposeMap = getKeyToDecrypt(objectToDecrypt, key);
             String purpose = keyPurposeMap.get("purpose");
 
-            if (key.equalsIgnoreCase(WNS_ENCRYPTION_MODEL) || key.equalsIgnoreCase(WNS_OWNER_ENCRYPTION_MODEL) || key.equalsIgnoreCase(WNS_PLUMBER_ENCRYPTION_MODEL))
+            if (key.equalsIgnoreCase(GC_ENCRYPTION_MODEL) || key.equalsIgnoreCase(GC_OWNER_ENCRYPTION_MODEL) || key.equalsIgnoreCase(GC_PLUMBER_ENCRYPTION_MODEL))
                 key = keyPurposeMap.get("key");
 
             P decryptedObject = (P) encryptionService.decryptJson(requestInfo, objectToDecrypt, key, purpose, classType);
@@ -99,25 +99,25 @@ public class EncryptionDecryptionUtil {
         Map<String, String> keyPurposeMap = new HashMap<>();
 
         if (!abacEnabled) {
-            if (key.equals(WNS_ENCRYPTION_MODEL) || key == null) {
+            if (key.equals(GC_ENCRYPTION_MODEL) || key == null) {
                 keyPurposeMap.put("key", "WnSConnectionDecrypDisabled");
                 keyPurposeMap.put("purpose", "WnSConnectionDecryptionDisabled");
-            } else if (key.equals(WNS_OWNER_ENCRYPTION_MODEL)) {
+            } else if (key.equals(GC_OWNER_ENCRYPTION_MODEL)) {
                 keyPurposeMap.put("key", "WnSConnectionOwnerDecrypDisabled");
                 keyPurposeMap.put("purpose", "WnSConnectionDecryptionDisabled");
-            } else if (key.equals(WNS_PLUMBER_ENCRYPTION_MODEL)) {
+            } else if (key.equals(GC_PLUMBER_ENCRYPTION_MODEL)) {
                 keyPurposeMap.put("key", "WnSConnectionPlumberDecrypDisabled");
                 keyPurposeMap.put("purpose", "WnSConnectionPlumberDecrypDisabled");
             }
         } else {
-            if (key.equals(WNS_ENCRYPTION_MODEL) || key == null) {
-                keyPurposeMap.put("key", WNS_ENCRYPTION_MODEL);
+            if (key.equals(GC_ENCRYPTION_MODEL) || key == null) {
+                keyPurposeMap.put("key", GC_ENCRYPTION_MODEL);
                 keyPurposeMap.put("purpose", "WnSConnectionSearch");
-            } else if (key.equals(WNS_OWNER_ENCRYPTION_MODEL)) {
-                keyPurposeMap.put("key", WNS_OWNER_ENCRYPTION_MODEL);
+            } else if (key.equals(GC_OWNER_ENCRYPTION_MODEL)) {
+                keyPurposeMap.put("key", GC_OWNER_ENCRYPTION_MODEL);
                 keyPurposeMap.put("purpose", "WnSConnectionSearch");
-            } else if (key.equals(WNS_PLUMBER_ENCRYPTION_MODEL)) {
-                keyPurposeMap.put("key", WNS_PLUMBER_ENCRYPTION_MODEL);
+            } else if (key.equals(GC_PLUMBER_ENCRYPTION_MODEL)) {
+                keyPurposeMap.put("key", GC_PLUMBER_ENCRYPTION_MODEL);
                 keyPurposeMap.put("purpose", "WnSConnectionPlumberSearch");
             }
         }

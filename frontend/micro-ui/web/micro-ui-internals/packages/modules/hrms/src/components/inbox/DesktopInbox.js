@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dropdown, RemoveableTag, SearchIcon } from "@mseva/digit-ui-react-components";
 import { InboxWrapper } from "../../../../templates/Inbox/components";
@@ -21,7 +21,7 @@ const getRoleDisplayName = (role, t) => {
 
 const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
   const { t } = useTranslation();
-  const storedTenantIds = Digit.SessionStorage.get("HRMS_TENANTS");
+  const storedTenantIds = useMemo(() => Digit.SessionStorage.get("HRMS_TENANTS"), []);
   const { data: tenantsData } = Digit.Hooks.useTenants();
   const currentUlB = Digit.ULBService.getCurrentTenantId();
   const isStateLevelTenant = currentUlB === "pb.punjab";
@@ -46,25 +46,25 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
   }, [tenantsData, storedTenantIds]);
 
   const [selectedTenant, setSelectedTenant] = useState(() => {
-    const initialCode =
-      props?.searchParams?.tenantId ||
-      (currentUlB === "pb.punjab" ? Digit.SessionStorage.get("punjab-tenantId") || "pb.amritsar" : currentUlB);
-    return { code: initialCode };
+    const initialCode = props?.searchParams?.tenantId || currentUlB;
+    return { code: initialCode, i18text: Digit.Utils.locale.getCityLocale(initialCode) || initialCode };
   });
+
+  const prevSearchTenantRef = useRef(props?.searchParams?.tenantId);
 
   useEffect(() => {
     if (!mappedTenantOptions.length) return;
-    const changeCity = cityChange || currentUlB;
-    let targetCode = changeCity;
-    if (changeCity === "pb.punjab") {
-      targetCode = Digit.SessionStorage.get("punjab-tenantId") || "pb.amritsar";
-      Digit.SessionStorage.set("punjab-tenantId", targetCode);
-    }
+    const searchTenantChanged = props?.searchParams?.tenantId !== prevSearchTenantRef.current;
+    prevSearchTenantRef.current = props?.searchParams?.tenantId;
+
+    if (selectedTenant?.i18text && !searchTenantChanged) return;
+
+    const targetCode = props?.searchParams?.tenantId || cityChange || currentUlB;
     const matching = mappedTenantOptions.find((ele) => ele.code === targetCode);
     if (matching && (!selectedTenant?.i18text || matching.code !== selectedTenant?.code)) {
       setSelectedTenant(matching);
     }
-  }, [mappedTenantOptions, cityChange, currentUlB]);
+  }, [mappedTenantOptions, cityChange, currentUlB, props?.searchParams?.tenantId, selectedTenant?.i18text, selectedTenant?.code]);
 
   const activeTenantCode = selectedTenant?.code || props?.searchParams?.tenantId || currentUlB;
   const { data: mdmsData } = Digit.Hooks.hrms.useHrmsMDMS(activeTenantCode, "egov-hrms", "HRMSRolesandDesignation");
@@ -72,7 +72,9 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
   // Unified filter + search states
   const [department, setDepartment] = useState(null);
   const [selectedRolesList, setSelectedRolesList] = useState([]);
-  const [employeeStatus, setEmployeeStatus] = useState(() => statusOptions[0]);
+  const [employeeStatus, setEmployeeStatus] = useState(() =>
+    props?.searchParams?.isActive === false ? statusOptions[1] : statusOptions[0]
+  );
   const [nameInput, setNameInput] = useState(props?.searchParams?.names || "");
   const [phoneInput, setPhoneInput] = useState(props?.searchParams?.phone || "");
   const [codeInput, setCodeInput] = useState(props?.searchParams?.codes || "");
@@ -180,6 +182,27 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
       .sort((a, b) => a.i18text.localeCompare(b.i18text));
   }, [mdmsData, t]);
 
+  // Hydrate MDMS-backed dropdown selections (Department, Role, Designation) when returning to Inbox with saved searchParams.
+  const hydratedMdmsRef = useRef({ dept: false, roles: false, desig: false });
+  useEffect(() => {
+    if (!hydratedMdmsRef.current.dept && props?.searchParams?.departments && departmentOptions.length > 0) {
+      const match = departmentOptions.find((d) => d.code === props.searchParams.departments);
+      if (match) setDepartment(match);
+      hydratedMdmsRef.current.dept = true;
+    }
+    if (!hydratedMdmsRef.current.roles && props?.searchParams?.roles && roleOptions.length > 0) {
+      const codes = String(props.searchParams.roles).split(",").filter(Boolean);
+      const matches = roleOptions.filter((r) => codes.includes(r.code));
+      if (matches.length > 0) setSelectedRolesList(matches);
+      hydratedMdmsRef.current.roles = true;
+    }
+    if (!hydratedMdmsRef.current.desig && props?.searchParams?.designations && designationOptions.length > 0) {
+      const match = designationOptions.find((d) => d.code === props.searchParams.designations);
+      if (match) setDesignation(match);
+      hydratedMdmsRef.current.desig = true;
+    }
+  }, [departmentOptions, roleOptions, designationOptions, props?.searchParams?.departments, props?.searchParams?.roles, props?.searchParams?.designations]);
+
   const roleDropdownSelected = useMemo(() => {
     if (selectedRolesList.length > 1) return { i18text: `${selectedRolesList.length} selected` };
     return selectedRolesList[0] || { i18text: " ", code: "" };
@@ -187,7 +210,6 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
 
   const handleSelectTenant = (val) => {
     if (!isStateLevelTenant || !val) return;
-    Digit.SessionStorage.set("punjab-tenantId", val.code);
     setSelectedTenant(val);
   };
 
@@ -248,13 +270,12 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
     setDesignation(null);
     setSearchText("");
 
-    let resetCode = currentUlB;
-    if (currentUlB === "pb.punjab") {
-      resetCode = "pb.amritsar";
-      Digit.SessionStorage.set("punjab-tenantId", resetCode);
-    }
-    const resetTenant = mappedTenantOptions.find((ele) => ele.code === resetCode);
-    if (resetTenant) setSelectedTenant(resetTenant);
+    const resetCode = currentUlB;
+    const resetTenant = mappedTenantOptions.find((ele) => ele.code === resetCode) || {
+      code: resetCode,
+      i18text: Digit.Utils.locale.getCityLocale(resetCode) || resetCode,
+    };
+    setSelectedTenant(resetTenant);
 
     const keysToDelete = Object.keys(props?.searchParams || {}).filter((k) => k !== "isActive");
     props.onSearch({ isActive: true, delete: keysToDelete });
@@ -266,6 +287,13 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
       ? quickSearchCache.employees
       : employees;
   const getLatestAssignment = (emp) => [...(emp?.assignments || [])].sort((a, b) => new Date(a.fromDate) - new Date(b.fromDate))[0];
+  // Match EmployeeDetails / EditForm: count only roles belonging to the employee's active jurisdictions.
+  const getJurisdictionRoles = (emp) => {
+    const roles = emp?.user?.roles;
+    if (!Array.isArray(roles)) return null;
+    const boundaries = new Set((emp?.jurisdictions || []).map((j) => j?.boundary).filter(Boolean));
+    return boundaries.size > 0 ? roles.filter((role) => boundaries.has(role?.tenantId)) : roles;
+  };
 
   const data = useMemo(() => {
     const query = searchText.trim().toLowerCase();
@@ -280,7 +308,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
       const desgStr = String(assignment?.designation ? t("COMMON_MASTERS_DESIGNATION_" + assignment.designation) : "").toLowerCase();
       const deptStr = String(assignment?.department ? t("COMMON_MASTERS_DEPARTMENT_" + assignment.department) : "").toLowerCase();
       const statusStr = String(t(emp?.isActive ? "ACTIVE" : "INACTIVE")).toLowerCase();
-      const roleMatch = (emp?.user?.roles || []).some((role) =>
+      const roleMatch = (getJurisdictionRoles(emp) || []).some((role) =>
         String(t(`ACCESSCONTROL_ROLES_ROLES_${role.code}`)).toLowerCase().includes(query)
       );
 
@@ -332,9 +360,12 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
       {
         Header: t("HR_ROLE_NO_LABEL"),
         disableSortBy: true,
-        exportValue: (row) => (Array.isArray(row?.user?.roles) ? String(row.user.roles.length) : "N/A"),
+        exportValue: (row) => {
+          const roles = getJurisdictionRoles(row);
+          return Array.isArray(roles) ? String(roles.length) : "N/A";
+        },
         Cell: ({ row }) => {
-          const roles = row.original?.user?.roles;
+          const roles = getJurisdictionRoles(row.original);
           if (!Array.isArray(roles)) return GetCell(null);
           return (
             <div className="tooltip">

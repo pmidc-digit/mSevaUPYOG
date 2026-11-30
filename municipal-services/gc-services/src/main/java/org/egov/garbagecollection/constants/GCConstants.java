@@ -288,7 +288,7 @@ public class GCConstants {
 
 	public static final String BILLING_PERIOD = "billingPeriod";
 
-	public static final String JSONPATH_ROOT_FOR_BILLING = "$.MdmsRes.ws-services-masters.billingPeriod";
+	public static final String JSONPATH_ROOT_FOR_BILLING = "$.MdmsRes.gc-services-masters.billingPeriod";
 
 	public static final String BILLING_PERIOD_MASTER = "Billing_Period_Master";
 

@@ -35,21 +35,19 @@ public class BillGeneratorService {
 	
 	@Autowired
 	private BillGenerationValidator billGenerationValidator;
-	
-
-	@Autowired
-	private BillGeneratorService billGeneratorService;
 
 	public List<BillScheduler> saveBillGenerationDetails(BillGenerationReq billRequest) {
 		List<BillScheduler> billSchedulers = new ArrayList<>();
-		AuditDetails auditDetails = enrichmentService
-				.getAuditDetails(billRequest.getRequestInfo().getUserInfo().getUuid(), true);
+		String uuid = billRequest.getRequestInfo() != null && billRequest.getRequestInfo().getUserInfo() != null
+				? billRequest.getRequestInfo().getUserInfo().getUuid()
+				: null;
+		AuditDetails auditDetails = enrichmentService.getAuditDetails(uuid, true);
 
 		billRequest.getBillScheduler().setId(UUID.randomUUID().toString());
 		billRequest.getBillScheduler().setAuditDetails(auditDetails);
 		billRequest.getBillScheduler().setStatus(BillStatus.INITIATED);
 		billRequest.getBillScheduler().setTransactionType(GCCalculationConstant.WS_BILL_SCHEDULER_TRANSACTION);
-		
+
 		billGeneratorDao.saveBillGenertaionDetails(billRequest);
 		billSchedulers.add(billRequest.getBillScheduler());
 		return billSchedulers;
@@ -59,61 +57,72 @@ public class BillGeneratorService {
 
 		return billGeneratorDao.getBillGenerationDetails(criteria);
 	}
-	
-	
+
 	public List<BillScheduler> getBillGenerationGroup(BillGenerationSearchCriteria criteria) {
 
 		return billGeneratorDao.getBillGenerationGroup(criteria);
 	}
-	
+
 	public List<BillScheduler> bulkbillgeneration(BillGenerationReq billGenerationReq) {
-
-		List<BillScheduler> billDetails = new ArrayList<BillScheduler>();
-	       
-    	if(billGenerationReq.getBillScheduler().getIsBatch())
-    	{		
-		List<String> listOfLocalities = waterCalculatorDao.getLocalityList(billGenerationReq.getBillScheduler().getTenantId(),billGenerationReq.getBillScheduler().getLocality());
-		for(String localityName : listOfLocalities)
-		{		
-			billGenerationReq.getBillScheduler().setLocality(localityName);			
-			boolean localityStatus = billGenerationValidator.checkBillingCycleDates(billGenerationReq, billGenerationReq.getRequestInfo());
-			if(!localityStatus) 
-			{
-			billDetails = billGeneratorService.saveBillGenerationDetails(billGenerationReq);
-			}
-			
+		List<BillScheduler> billDetails = new ArrayList<>();
+		if (billGenerationReq == null || billGenerationReq.getBillScheduler() == null) {
+			return billDetails;
 		}
-    	}
-        else if (billGenerationReq.getBillScheduler().getGroup() != null && !billGenerationReq.getBillScheduler().getGroup().isEmpty()) 
+		BillScheduler sourceScheduler = billGenerationReq.getBillScheduler();
 
-		{
-			
-			
-		
-				List<String> temp=billGenerationReq.getBillScheduler().getGroup();
-				billGenerationReq.getBillScheduler().setGroup(null);
-				for(String grup:temp)
-				{
-					billGenerationReq.getBillScheduler().setGrup(grup);
-					 Boolean Check=billGenerationValidator.checkBillingCycleDates(billGenerationReq, billGenerationReq.getRequestInfo());
-					
-					 if (!Check)
-						 billDetails = billGeneratorService.saveBillGenerationDetails(billGenerationReq);
-					 else 
-						 log.info("Bills Are Already In Initieated Or InProgress For Group--> "+ billGenerationReq.getBillScheduler().getGrup());
+		if (Boolean.TRUE.equals(sourceScheduler.getIsBatch())) {
+			List<String> listOfLocalities = waterCalculatorDao.getLocalityList(sourceScheduler.getTenantId(),
+					sourceScheduler.getLocality());
+			if (listOfLocalities != null) {
+				for (String localityName : listOfLocalities) {
+					BillGenerationReq iterReq = createIterationRequest(billGenerationReq.getRequestInfo(),
+							sourceScheduler, localityName, sourceScheduler.getGroup(), sourceScheduler.getGrup());
+					boolean localityStatus = billGenerationValidator.checkBillingCycleDates(iterReq,
+							iterReq.getRequestInfo());
+					if (!localityStatus) {
+						billDetails.addAll(saveBillGenerationDetails(iterReq));
+					}
 				}
-			
-			
-
+			}
+		} else if (sourceScheduler.getGroup() != null && !sourceScheduler.getGroup().isEmpty()) {
+			List<String> temp = new ArrayList<>(sourceScheduler.getGroup());
+			for (String grup : temp) {
+				BillGenerationReq iterReq = createIterationRequest(billGenerationReq.getRequestInfo(),
+						sourceScheduler, sourceScheduler.getLocality(), null, grup);
+				boolean check = billGenerationValidator.checkBillingCycleDates(iterReq, iterReq.getRequestInfo());
+				if (!check) {
+					billDetails.addAll(saveBillGenerationDetails(iterReq));
+				} else {
+					log.info("Bills Are Already In Initiated Or InProgress For Group--> {}", grup);
+				}
+			}
+		} else {
+			BillGenerationReq iterReq = createIterationRequest(billGenerationReq.getRequestInfo(),
+					sourceScheduler, sourceScheduler.getLocality(), sourceScheduler.getGroup(),
+					sourceScheduler.getGrup());
+			billGenerationValidator.validateBillingCycleDates(iterReq, iterReq.getRequestInfo());
+			billDetails.addAll(saveBillGenerationDetails(iterReq));
 		}
-    	
-    	else {
-				billGenerationValidator.validateBillingCycleDates(billGenerationReq, billGenerationReq.getRequestInfo());
-				billDetails = billGeneratorService.saveBillGenerationDetails(billGenerationReq);
-			   // billDetails1.addAll(billDetails);
+
+		return billDetails;
 	}
-    	
-    	return billDetails;
+
+	private BillGenerationReq createIterationRequest(org.egov.common.contract.request.RequestInfo requestInfo,
+			BillScheduler source, String locality, List<String> group, String grup) {
+		BillScheduler copy = BillScheduler.builder()
+				.id(source.getId())
+				.transactionType(source.getTransactionType())
+				.locality(locality)
+				.billingcycleStartdate(source.getBillingcycleStartdate())
+				.billingcycleEnddate(source.getBillingcycleEnddate())
+				.status(source.getStatus())
+				.isBatch(source.getIsBatch())
+				.auditDetails(source.getAuditDetails())
+				.tenantId(source.getTenantId())
+				.group(group)
+				.grup(grup)
+				.build();
+		return BillGenerationReq.builder().requestInfo(requestInfo).billScheduler(copy).build();
 	}
 		
 	

@@ -205,7 +205,10 @@ public class MasterDataService {
 	@SuppressWarnings("unchecked")
 	public Map<String, Object> enrichBillingPeriod(CalculationCriteria criteria, ArrayList<?> mdmsResponse,
 			Map<String, Object> masterMap, String connectiontype, String frequency) {
-		log.info("Billing Frequency Map {}", mdmsResponse.toString());
+		if (mdmsResponse == null) {
+			mdmsResponse = new ArrayList<>();
+		}
+		log.info("Billing Frequency Map {}", mdmsResponse);
 		
 		// Default to "Non Metered" if connectiontype is null
 		String effectiveConnectionType = connectiontype != null ? connectiontype : "Non Metered";
@@ -286,9 +289,8 @@ public class MasterDataService {
 			} else {
 				LocalDateTime demandEndDate = LocalDateTime.now();
 				demandEndDate = setCurrentDateValueToStartingOfDay(demandEndDate);
-				Long endDaysMillis = master.get(GCCalculationConstant.Demand_End_Date_String) != null 
-						? (Long) master.get(GCCalculationConstant.Demand_End_Date_String)
-						: 0L;
+				Object rawEndDays = master.get(GCCalculationConstant.Demand_End_Date_String);
+				Long endDaysMillis = rawEndDays instanceof Number ? ((Number) rawEndDays).longValue() : 0L;
 
 				billingPeriod.put(GCCalculationConstant.STARTING_DATE_APPLICABLES,
 						Timestamp.valueOf(demandEndDate).getTime() - endDaysMillis);
@@ -338,31 +340,40 @@ public class MasterDataService {
 	 * @return master data for that assessment Year
 	 */
 	@SuppressWarnings("unchecked")
-	public Map<String, Object> getApplicableMaster(Demand demand,String assessmentYear, List<Object> masterList) {
-
+	public Map<String, Object> getApplicableMaster(Demand demand, String assessmentYear, List<Object> masterList) {
+		if (masterList == null || masterList.isEmpty() || assessmentYear == null) {
+			return null;
+		}
 		Map<String, Object> objToBeReturned = null;
 		String maxYearFromTheList = "0";
 		long maxStartTime = 0L;
-		log.info("Master List is " + masterList.toString());
+		String assessmentStartYear = extractStartYear(assessmentYear);
+		log.info("Master List is {}", masterList);
 		for (Object object : masterList) {
-
+			if (!(object instanceof Map)) {
+				continue;
+			}
 			Map<String, Object> objMap = (Map<String, Object>) object;
-			String objFinYear = ((String) objMap.get(GCCalculationConstant.FROMFY_FIELD_NAME)).split("-")[0];
+			Object fromFyObj = objMap.get(GCCalculationConstant.FROMFY_FIELD_NAME);
+			if (fromFyObj == null) {
+				continue;
+			}
+			String objFinYear = extractStartYear(fromFyObj.toString());
 			if (!objMap.containsKey(GCCalculationConstant.STARTING_DATE_APPLICABLES)) {
-				if (objFinYear.compareTo(assessmentYear.split("-")[0]) == 0)
+				if (objFinYear.compareTo(assessmentStartYear) == 0)
 					return objMap;
-
-				else if (assessmentYear.split("-")[0].compareTo(objFinYear) > 0
+				else if (assessmentStartYear.compareTo(objFinYear) > 0
 						&& maxYearFromTheList.compareTo(objFinYear) <= 0) {
 					maxYearFromTheList = objFinYear;
 					objToBeReturned = objMap;
 				}
 			} else {
-				String objStartDay = ((String) objMap.get(GCCalculationConstant.STARTING_DATE_APPLICABLES));
-				if (assessmentYear.split("-")[0].compareTo(objFinYear) >= 0
-						&& maxYearFromTheList.compareTo(objFinYear) <= 0) {
+				Object startDayObj = objMap.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
+				String objStartDay = startDayObj != null ? startDayObj.toString() : null;
+				if (assessmentStartYear.compareTo(objFinYear) >= 0
+						&& maxYearFromTheList.compareTo(objFinYear) <= 0 && objStartDay != null) {
 					maxYearFromTheList = objFinYear;
-					long startTime = getStartDayInMillis(demand,objStartDay);
+					long startTime = getStartDayInMillis(demand, objStartDay);
 					long currentTime = System.currentTimeMillis();
 
 					if (startTime < currentTime && maxStartTime < startTime) {
@@ -372,37 +383,46 @@ public class MasterDataService {
 				}
 			}
 		}
-		
-		log.info("Master List selected is " + (null==objToBeReturned?"NA":objToBeReturned.toString()));
+
+		log.info("Master List selected is {}", objToBeReturned != null ? objToBeReturned.toString() : "NA");
 
 		return objToBeReturned;
 	}
 
 	@SuppressWarnings("unchecked")
 	public Map<String, Object> getApplicableMasterCess(String assessmentYear, List<Object> masterList) {
-
+		if (masterList == null || masterList.isEmpty() || assessmentYear == null) {
+			return null;
+		}
 		Map<String, Object> objToBeReturned = null;
 		String maxYearFromTheList = "0";
 		long maxStartTime = 0L;
-		log.info("assessmentYear "+ assessmentYear);
-		log.info("Master List is " + masterList.toString());
+		String assessmentStartYear = extractStartYear(assessmentYear);
+		log.info("assessmentYear {}", assessmentYear);
+		log.info("Master List is {}", masterList);
 		for (Object object : masterList) {
-
+			if (!(object instanceof Map)) {
+				continue;
+			}
 			Map<String, Object> objMap = (Map<String, Object>) object;
-			String objFinYear = ((String) objMap.get(GCCalculationConstant.FROMFY_FIELD_NAME)).split("-")[0];
+			Object fromFyObj = objMap.get(GCCalculationConstant.FROMFY_FIELD_NAME);
+			if (fromFyObj == null) {
+				continue;
+			}
+			String objFinYear = extractStartYear(fromFyObj.toString());
 			if (!objMap.containsKey(GCCalculationConstant.STARTING_DATE_APPLICABLES)) {
-				if (objFinYear.compareTo(assessmentYear.split("-")[0]) == 0)
+				if (objFinYear.compareTo(assessmentStartYear) == 0)
 					return objMap;
-
-				else if (assessmentYear.split("-")[0].compareTo(objFinYear) > 0
+				else if (assessmentStartYear.compareTo(objFinYear) > 0
 						&& maxYearFromTheList.compareTo(objFinYear) <= 0) {
 					maxYearFromTheList = objFinYear;
 					objToBeReturned = objMap;
 				}
 			} else {
-				String objStartDay = ((String) objMap.get(GCCalculationConstant.STARTING_DATE_APPLICABLES));
-				if (assessmentYear.split("-")[0].compareTo(objFinYear) >= 0
-						&& maxYearFromTheList.compareTo(objFinYear) <= 0) {
+				Object startDayObj = objMap.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
+				String objStartDay = startDayObj != null ? startDayObj.toString() : null;
+				if (assessmentStartYear.compareTo(objFinYear) >= 0
+						&& maxYearFromTheList.compareTo(objFinYear) <= 0 && objStartDay != null) {
 					maxYearFromTheList = objFinYear;
 					long startTime = getStartDayInMillis(objStartDay);
 					long currentTime = System.currentTimeMillis();
@@ -413,10 +433,18 @@ public class MasterDataService {
 				}
 			}
 		}
-		
-		log.info("Master List selected is " + objToBeReturned.toString());
+
+		log.info("Master List selected is {}", objToBeReturned != null ? objToBeReturned.toString() : "NA");
 
 		return objToBeReturned;
+	}
+
+	private String extractStartYear(String yearRange) {
+		if (yearRange == null) {
+			return "";
+		}
+		String[] parts = yearRange.split("-");
+		return parts.length > 0 ? parts[0] : "";
 	}
 
 	/**
@@ -438,25 +466,32 @@ public class MasterDataService {
 //		return date.getTime();
 //	}
 	
-	private Long getStartDayInMillis(Demand demand,String startDay) {
+	private Long getStartDayInMillis(Demand demand, String startDay) {
+		if (startDay == null || startDay.trim().isEmpty()) {
+			return System.currentTimeMillis();
+		}
 		Date date;
-		if(startDay.contains("/")) {
+		if (startDay.contains("/")) {
 			try {
 				SimpleDateFormat df = new SimpleDateFormat("dd/MM/yyyy");
-				 date = df.parse(startDay);
+				date = df.parse(startDay);
 			} catch (ParseException e) {
 				throw new CustomException("INVALID_START_DAY", "The startDate of the penalty cannot be parsed");
 			}
 		} else {
-			Instant instant = Instant.ofEpochMilli(demand.getAuditDetails().getCreatedTime());
-			ZoneId zoneId = ZoneId.systemDefault(); // Use the system default time zone
+			long createdTime = demand != null && demand.getAuditDetails() != null
+					&& demand.getAuditDetails().getCreatedTime() != null
+							? demand.getAuditDetails().getCreatedTime()
+							: System.currentTimeMillis();
+			Instant instant = Instant.ofEpochMilli(createdTime);
+			ZoneId zoneId = ZoneId.systemDefault();
 			LocalDate demandDate = instant.atZone(zoneId).toLocalDate();
-			//LocalDate demandDate=LocalDate.ofEpochDay(demand.getAuditDetails().getCreatedTime());
-			LocalDate penaltyApplicableDate=demandDate.plusDays(Long.parseLong(startDay));
-		    log.info("Penalty/Interest is applicable after date " + penaltyApplicableDate.toString() + " for demand with ID " + demand.getId());
+			LocalDate penaltyApplicableDate = demandDate.plusDays(Long.parseLong(startDay.trim()));
+			log.info("Penalty/Interest is applicable after date {} for demand with ID {}",
+					penaltyApplicableDate, demand != null ? demand.getId() : "null");
 			return penaltyApplicableDate.atStartOfDay(zoneId).toInstant().toEpochMilli();
 		}
-		
+
 		return date.getTime();
 	}
 
@@ -528,8 +563,11 @@ public class MasterDataService {
 				repository.fetchResult(calculatorUtils.getMdmsSearchUrl(), calculatorUtils
 						.getMdmsReqCriteria(requestInfo, tenantId, masterDetails, GCCalculationConstant.WS_TAX_MODULE)),
 				MdmsResponse.class);
+		if (response == null || response.getMdmsRes() == null) {
+			return null;
+		}
 		Map<String, JSONArray> res = response.getMdmsRes().get(GCCalculationConstant.WS_TAX_MODULE);
-		return res.get(GCCalculationConstant.SMS_RECIEVER_MASTER);
+		return res != null ? res.get(GCCalculationConstant.SMS_RECIEVER_MASTER) : null;
 	}
 	
 	/**
@@ -575,9 +613,13 @@ public class MasterDataService {
 				repository.fetchResult(calculatorUtils.getMdmsSearchUrl(),
 						calculatorUtils.getEstimationMasterCriteria(requestInfo, tenantId)),
 				MdmsResponse.class);
-		Map<String, JSONArray> res = response.getMdmsRes().get(GCCalculationConstant.WS_TAX_MODULE);
-		for (Map.Entry<String, JSONArray> resp : res.entrySet()) {
-			master.put(resp.getKey(), resp.getValue());
+		if (response != null && response.getMdmsRes() != null) {
+			Map<String, JSONArray> res = response.getMdmsRes().get(GCCalculationConstant.WS_TAX_MODULE);
+			if (res != null) {
+				for (Map.Entry<String, JSONArray> resp : res.entrySet()) {
+					master.put(resp.getKey(), resp.getValue());
+				}
+			}
 		}
 		return master;
 	}

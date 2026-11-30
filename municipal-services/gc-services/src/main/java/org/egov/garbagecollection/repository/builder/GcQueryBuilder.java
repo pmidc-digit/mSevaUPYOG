@@ -131,7 +131,7 @@ public class GcQueryBuilder {
 				propertyIdsPresent = true;
 			}
 		}
-		if (!StringUtils.isEmpty(criteria.getUserIds())) {
+		if (!CollectionUtils.isEmpty(criteria.getUserIds())) {
 			addORClauseIfRequired(preparedStatement, query);
 			if(!propertyIdsPresent)
 				query.append("(");
@@ -420,9 +420,9 @@ public class GcQueryBuilder {
 			offset = criteria.getOffset();
 
 		if (limit <= 0) {
-			return finalQuery.toString();
+			return queryString.toString();
 		} else {
-			finalQuery = new StringBuilder(PAGINATION_WRAPPER.replace("{}", query));
+			finalQuery = new StringBuilder(PAGINATION_WRAPPER.replace("{}", queryString.toString()));
 			preparedStmtList.add(offset);
 			preparedStmtList.add(limit + offset);
 		}

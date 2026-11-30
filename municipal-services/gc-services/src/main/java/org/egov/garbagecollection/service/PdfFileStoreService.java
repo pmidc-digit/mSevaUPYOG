@@ -105,17 +105,23 @@ public class PdfFileStoreService {
 				waterObject.put(applicationFee, cal.getFee());
 				waterObject.put(serviceFee, cal.getCharge());
 				waterObject.put(tax, cal.getTaxAmount());
-				cal.getTaxHeadEstimates().forEach(item -> {
-					//We need to remove WS_ --> So that PDF configuration refers the common for both Water & Sewerage
-					item.setTaxHeadCode(item.getTaxHeadCode().substring(3));
-				});
+				if (cal.getTaxHeadEstimates() != null) {
+					cal.getTaxHeadEstimates().forEach(item -> {
+						if (item != null && item.getTaxHeadCode() != null && (item.getTaxHeadCode().startsWith("WS_")
+								|| item.getTaxHeadCode().startsWith("GC_") || item.getTaxHeadCode().startsWith("SW_"))) {
+							item.setTaxHeadCode(item.getTaxHeadCode().substring(3));
+						}
+					});
+				}
 				waterObject.put(pdfTaxhead, cal.getTaxHeadEstimates());
 			}
 			waterObject.put(sanctionLetterDate, System.currentTimeMillis());
 			BigDecimal slaDays = workflowService.getSlaForState(garbageConnectionRequest.getGarbageConnection().getTenantId(), 
-					garbageConnectionRequest.getRequestInfo(),applicationStatus, config.getBusinessServiceValue());
-			waterObject.put(sla, slaDays.divide(BigDecimal.valueOf(GCConstants.DAYS_CONST)));
-			waterObject.put(slaDate, slaDays.add(new BigDecimal(System.currentTimeMillis())));
+					garbageConnectionRequest.getRequestInfo(), applicationStatus, config.getBusinessServiceValue());
+			if (slaDays != null) {
+				waterObject.put(sla, slaDays.divide(BigDecimal.valueOf(GCConstants.DAYS_CONST), 2, java.math.RoundingMode.HALF_UP));
+				waterObject.put(slaDate, slaDays.add(new BigDecimal(System.currentTimeMillis())));
+			}
 			String[] tenantDetails = property.getTenantId().split("\\."); 
 			String tenantId = tenantDetails[0];
 			if(tenantDetails.length > 1)
@@ -171,17 +177,22 @@ public class PdfFileStoreService {
 
 		Property property = validateProperty.getOrValidateProperty(garbageConnectionRequest);
 
-		HashMap<String, Object> addDetail = mapper
-				.convertValue(garbageConnectionRequest.getGarbageConnection().getAdditionalDetails(), HashMap.class);
-		if (garbageConnectionRequest.getGarbageConnection().getApplicationStatus()
-				.equalsIgnoreCase(GCConstants.PENDING_APPROVAL_FOR_CONNECTION_CODE)) {
+		HashMap<String, Object> addDetail = garbageConnectionRequest.getGarbageConnection().getAdditionalDetails() != null
+				? mapper.convertValue(garbageConnectionRequest.getGarbageConnection().getAdditionalDetails(), HashMap.class)
+				: null;
+		if (addDetail == null) {
+			addDetail = new HashMap<>();
+		}
+		if (GCConstants.PENDING_APPROVAL_FOR_CONNECTION_CODE
+				.equalsIgnoreCase(garbageConnectionRequest.getGarbageConnection().getApplicationStatus())) {
 			addDetail.put(GCConstants.ESTIMATION_DATE_CONST, System.currentTimeMillis());
 			garbageConnectionRequest.getGarbageConnection().setAdditionalDetails(addDetail);
 			addDetail.put(GCConstants.ESTIMATION_FILESTORE_ID,
 					getFileStoreId(garbageConnectionRequest, property, GCConstants.PDF_ESTIMATION_KEY));
 		}
-		if (garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAction()
-				.equalsIgnoreCase(GCConstants.ACTION_PAY)
+		if (garbageConnectionRequest.getGarbageConnection().getProcessInstance() != null
+				&& GCConstants.ACTION_PAY
+						.equalsIgnoreCase(garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAction())
 				&& addDetail.getOrDefault(GCConstants.SANCTION_LETTER_FILESTORE_ID, null) == null) {
 			addDetail.put(GCConstants.SANCTION_LETTER_FILESTORE_ID,
 					getFileStoreId(garbageConnectionRequest, property, GCConstants.PDF_SANCTION_KEY));

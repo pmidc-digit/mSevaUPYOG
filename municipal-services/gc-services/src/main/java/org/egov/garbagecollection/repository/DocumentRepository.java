@@ -26,12 +26,14 @@ public class DocumentRepository {
 	@Autowired
 	private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
 
-	private static final String WS_APP_DOC_INSERT_QUERY = "Insert into eg_ws_applicationdocument(id, tenantid,documenttype ,filestoreid,wsid,active ,applicationid ,createdby,lastmodifiedby,createdtime ,lastmodifiedtime) values(:id, :tenantid,:documenttype ,:filestoreid,:wsid,:active ,:applicationid ,:createdby,:lastmodifiedby,:createdtime ,:lastmodifiedtime);";
+	private static final String WS_APP_DOC_INSERT_QUERY = "Insert into eg_gc_applicationdocument(id, tenantid,documenttype ,filestoreid,gcid,active ,applicationid ,createdby,lastmodifiedby,createdtime ,lastmodifiedtime) values(:id, :tenantid,:documenttype ,:filestoreid,:gcid,:active ,:applicationid ,:createdby,:lastmodifiedby,:createdtime ,:lastmodifiedtime);";
 
 	private static final String WS_CONNECTION_UUID_QUERY = "select id,connectionno from eg_gc_connection where connectionno in(:connectionNo) and tenantid=:tenantId";
 
 	public void saveDocuments(List<DocumentDetails> documents) {
-
+		if (documents == null || documents.isEmpty()) {
+			return;
+		}
 		enrichDocumentsWithDetails(documents);
 		List<Map<String, Object>> documentBatchValues = new ArrayList<>(documents.size());
 		for (DocumentDetails document : documents) {
@@ -54,7 +56,10 @@ public class DocumentRepository {
 	private void enrichDocumentsWithDetails(List<DocumentDetails> documents) {
 
 		Set<String> connNos = documents.stream().map(conn -> conn.getConnectionNo()).collect(Collectors.toSet());
-		Optional<String> tenantId = documents.stream().map(conn -> conn.getTenantId()).findFirst();
+		Optional<String> tenantId = documents.stream().map(conn -> conn.getTenantId()).filter(t -> t != null).findFirst();
+		if (connNos.isEmpty() || !tenantId.isPresent()) {
+			return;
+		}
 
 		Map<String, String> resultMap = new HashMap<>();
 		Map<String, Object> params = new HashMap<>();

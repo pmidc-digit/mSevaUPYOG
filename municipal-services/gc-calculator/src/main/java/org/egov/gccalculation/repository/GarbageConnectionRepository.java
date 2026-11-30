@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -26,7 +27,12 @@ public class GarbageConnectionRepository {
 		query.append(" and connectionno =?");
 		presparedStmtList.add(tenantId);
 		presparedStmtList.add(connectionNumber);
-		return jdbcTemplate.queryForObject(query.toString(), presparedStmtList.toArray(), String.class);
+		try {
+			return jdbcTemplate.queryForObject(query.toString(), presparedStmtList.toArray(), String.class);
+		} catch (EmptyResultDataAccessException e) {
+			log.debug("No additional details found for connectionNumber: {} and tenantId: {}", connectionNumber, tenantId);
+			return null;
+		}
 	}
 
 }

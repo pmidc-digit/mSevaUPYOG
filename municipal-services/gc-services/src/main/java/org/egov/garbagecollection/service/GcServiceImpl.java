@@ -104,22 +104,26 @@ public class GcServiceImpl implements GcService {
 	 */
 	@Override
 	public List<GarbageConnection> createGarbageConnection(GarbageConnectionRequest garbageConnectionRequest) {
-		Boolean isMigration = false;
-		Object additionalDetailsObj = garbageConnectionRequest.getGarbageConnection().getAdditionalDetails();
-
-		if (additionalDetailsObj instanceof Map) {
-		    Map<String, Object> additionalDetails = (Map<String, Object>) additionalDetailsObj;
-
-		    if (additionalDetails.containsKey("isMigrated")) {
-		        Object migratedValue = additionalDetails.get("isMigrated");
-
-		        if (migratedValue instanceof Boolean) {
-		            isMigration = (Boolean) migratedValue;
-		        } else if (migratedValue instanceof String) {
-		            isMigration = Boolean.parseBoolean((String) migratedValue);
-		        }
-		    }
+		boolean isMigration = false;
+		if (garbageConnectionRequest != null && garbageConnectionRequest.getGarbageConnection() != null) {
+			Object additionalDetailsObj = garbageConnectionRequest.getGarbageConnection().getAdditionalDetails();
+			if (additionalDetailsObj instanceof Map) {
+				Map<String, Object> additionalDetails = (Map<String, Object>) additionalDetailsObj;
+				if (additionalDetails.containsKey("isMigrated")) {
+					Object migratedValue = additionalDetails.get("isMigrated");
+					if (migratedValue instanceof Boolean) {
+						isMigration = (Boolean) migratedValue;
+					} else if (migratedValue instanceof String) {
+						isMigration = Boolean.parseBoolean((String) migratedValue);
+					}
+				}
+			}
 		}
+		return createGarbageConnectionInternal(garbageConnectionRequest, isMigration);
+	}
+
+	private List<GarbageConnection> createGarbageConnectionInternal(GarbageConnectionRequest garbageConnectionRequest,
+			boolean isMigration) {
 		
 		
 		String applicationType = garbageConnectionRequest.getGarbageConnection().getApplicationType();
@@ -360,7 +364,8 @@ public class GcServiceImpl implements GcService {
 	public List<GarbageConnection> search(SearchCriteria criteria, RequestInfo requestInfo) {
 		List<GarbageConnection> garbageConnectionList;
 		if(StringUtils.isEmpty(criteria.getMobileNumber()) && StringUtils.isEmpty(criteria.getApplicationNumber()) 
-				&& StringUtils.isEmpty(criteria.getConnectionNumber()) && StringUtils.isEmpty(criteria.getPropertyId())){
+				&& StringUtils.isEmpty(criteria.getConnectionNumber()) && StringUtils.isEmpty(criteria.getPropertyId())
+				&& requestInfo != null && requestInfo.getUserInfo() != null){
 
 			criteria.setUserIds(Collections.singleton(requestInfo.getUserInfo().getUuid()));
 		}
@@ -387,7 +392,7 @@ public class GcServiceImpl implements GcService {
 		if (!StringUtils.isEmpty(criteria.getSearchType())
 				&& criteria.getSearchType().equals(GCConstants.SEARCH_TYPE_CONNECTION)) {
 			garbageConnectionList = enrichmentService.filterConnections(garbageConnectionList);
-			if (criteria.getIsPropertyDetailsRequired()) {
+			if (Boolean.TRUE.equals(criteria.getIsPropertyDetailsRequired())) {
 				garbageConnectionList = enrichmentService.enrichPropertyDetails(garbageConnectionList, criteria,
 						requestInfo);
 
@@ -1012,6 +1017,10 @@ public GarbageConnectionRequest updateConnectionStatusBasedOnActionDisconnection
 	private void swapConnHolders(GarbageConnectionRequest waterConnectionRequest,
 			List<GarbageConnection> previousConnectionsList) {
 
+		if (waterConnectionRequest == null || waterConnectionRequest.getGarbageConnection() == null
+				|| CollectionUtils.isEmpty(previousConnectionsList)) {
+			return;
+		}
 		if (!ObjectUtils.isEmpty(waterConnectionRequest.getGarbageConnection().getConnectionHolders())
 				&& !ObjectUtils.isEmpty(previousConnectionsList.get(0).getConnectionHolders())) {
 
@@ -1021,14 +1030,16 @@ public GarbageConnectionRequest updateConnectionStatusBasedOnActionDisconnection
 			if (!ObjectUtils.isEmpty(connHolders.get(0).getOwnerType())
 					&& !ObjectUtils.isEmpty(searchedConnHolders.get(0).getOwnerType())) {
 
-				int k = 0;
-				for (OwnerInfo holderInfo : connHolders) {
-					if (holderInfo.getOwnerType().contains("*"))
-						holderInfo.setOwnerType(searchedConnHolders.get(k).getOwnerType());
-					if (holderInfo.getRelationship().contains("*"))
-						holderInfo.setRelationship(searchedConnHolders.get(k).getRelationship());
-					k++;
-
+				for (int k = 0; k < connHolders.size() && k < searchedConnHolders.size(); k++) {
+					OwnerInfo holderInfo = connHolders.get(k);
+					OwnerInfo searchedHolder = searchedConnHolders.get(k);
+					if (holderInfo == null || searchedHolder == null) {
+						continue;
+					}
+					if (holderInfo.getOwnerType() != null && holderInfo.getOwnerType().contains("*"))
+						holderInfo.setOwnerType(searchedHolder.getOwnerType());
+					if (holderInfo.getRelationship() != null && holderInfo.getRelationship().contains("*"))
+						holderInfo.setRelationship(searchedHolder.getRelationship());
 				}
 			}
 		}
@@ -1092,8 +1103,7 @@ public GarbageConnectionRequest updateConnectionStatusBasedOnActionDisconnection
 	@Override
 	public List<GarbageConnection> createGarbageConnection(GarbageConnectionRequest waterConnectionRequest,
 			Boolean isMigration) {
-		// TODO Auto-generated method stub
-		return null;
+		return createGarbageConnectionInternal(waterConnectionRequest, Boolean.TRUE.equals(isMigration));
 	}
 
 }

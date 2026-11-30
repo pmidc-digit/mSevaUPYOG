@@ -145,25 +145,30 @@ public class CalculatorUtil {
 		if (response == null || CollectionUtils.isEmpty(response.getWaterConnection()))
 			return null;
 
-		Collections.sort(response.getWaterConnection(), Comparator.comparing(wc -> wc.getAuditDetails().getLastModifiedTime()));
-		
+		response.getWaterConnection().sort(Comparator.comparingLong(
+				wc -> wc.getAuditDetails() != null && wc.getAuditDetails().getLastModifiedTime() != null
+						? wc.getAuditDetails().getLastModifiedTime()
+						: 0L));
+
 		return response.getWaterConnection();
 	}
 
-	public GarbageConnection getWaterConnectionObject(List<GarbageConnection> waterConnectionList){
-		int size = waterConnectionList.size();
-		if(size>1){
-			GarbageConnection waterConnection = null;
-			if(waterConnectionList.get(size-1).getApplicationType().equalsIgnoreCase("MODIFY_WATER_CONNECTION") && waterConnectionList.get(size-1).getDateEffectiveFrom() > System.currentTimeMillis()){
-				waterConnection =  waterConnectionList.get(size-2);
-			}
-			else
-				waterConnection =  waterConnectionList.get(size-1);
-
-			return waterConnection;
+	public GarbageConnection getWaterConnectionObject(List<GarbageConnection> waterConnectionList) {
+		if (CollectionUtils.isEmpty(waterConnectionList)) {
+			return null;
 		}
-		else
-			return waterConnectionList.get(0);
+		int size = waterConnectionList.size();
+		if (size > 1) {
+			GarbageConnection latest = waterConnectionList.get(size - 1);
+			if (latest != null
+					&& GCCalculationConstant.MODIFY_WATER_CONNECTION.equalsIgnoreCase(latest.getApplicationType())
+					&& latest.getDateEffectiveFrom() != null
+					&& latest.getDateEffectiveFrom() > System.currentTimeMillis()) {
+				return waterConnectionList.get(size - 2);
+			}
+			return latest;
+		}
+		return waterConnectionList.get(0);
 	}
 	/**
 	 * Creates waterConnection search url based on tenantId and connectionNumber
@@ -269,7 +274,7 @@ public class CalculatorUtil {
 				.append(GCCalculationConstant.SEPARATER).append(GCCalculationConstant.CONSUMER_CODE_SEARCH_FIELD_NAME)
 				.append(consumerCode).append(GCCalculationConstant.SEPARATER)
 				.append(GCCalculationConstant.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)
-				.append("WSReconnection");
+				.append("GCReconnection");
 	}
 
 	/**
@@ -330,13 +335,14 @@ public class CalculatorUtil {
 		log.info("loadBillingFrequencyMasterData");
 		MdmsCriteriaReq mdmsCriteriaReq = getBillingFrequencyForScheduler(requestInfo, tenantId);
 		Object res = serviceRequestRepository.fetchResult(getMdmsSearchUrl(), mdmsCriteriaReq);
-		log.info("loadBillingFrequencyMasterData::"+res);
-		String jsonString = new JSONObject(res).toString();
-		log.info("loadBillingFrequencyMasterData"+jsonString);
 		if (res == null) {
 			throw new CustomException("MDMS_ERROR_FOR_BILLING_FREQUENCY", "ERROR IN FETCHING THE BILLING FREQUENCY");
 		}
+		log.info("loadBillingFrequencyMasterData:: {}", res);
 		List<Map<String, Object>> jsonOutput = JsonPath.read(res, GCCalculationConstant.JSONPATH_ROOT_FOR_BilingPeriod);
+		if (CollectionUtils.isEmpty(jsonOutput)) {
+			throw new CustomException("MDMS_ERROR_FOR_BILLING_FREQUENCY", "ERROR IN FETCHING THE BILLING FREQUENCY");
+		}
 		return jsonOutput.get(0);
 	}
 
@@ -392,16 +398,17 @@ public class CalculatorUtil {
 
 	public Map<String, Object> loadBillingFrequencyMasterDatas(SingleDemand singledemand, String tenantId) {
 		log.info("loadBillingFrequencyMasterData");
-		RequestInfo Req=singledemand.getRequestInfo();
+		RequestInfo Req = singledemand != null ? singledemand.getRequestInfo() : null;
 		MdmsCriteriaReq mdmsCriteriaReq = getBillingFrequencyForScheduler(Req, tenantId);
 		Object res = serviceRequestRepository.fetchResult(getMdmsSearchUrl(), mdmsCriteriaReq);
-		log.info("loadBillingFrequencyMasterData::"+res);
-		String jsonString = new JSONObject(res).toString();
-		log.info("loadBillingFrequencyMasterData"+jsonString);
 		if (res == null) {
 			throw new CustomException("MDMS_ERROR_FOR_BILLING_FREQUENCY", "ERROR IN FETCHING THE BILLING FREQUENCY");
 		}
+		log.info("loadBillingFrequencyMasterData:: {}", res);
 		List<Map<String, Object>> jsonOutput = JsonPath.read(res, GCCalculationConstant.JSONPATH_ROOT_FOR_BilingPeriod);
+		if (CollectionUtils.isEmpty(jsonOutput)) {
+			throw new CustomException("MDMS_ERROR_FOR_BILLING_FREQUENCY", "ERROR IN FETCHING THE BILLING FREQUENCY");
+		}
 		return jsonOutput.get(0);
 	}
 	
@@ -603,12 +610,20 @@ public class CalculatorUtil {
 	 */
 	public String getBillingCycle(Map<String, Object> masterMap)
 	{
-		Map<String, Object> financialYearMaster =  (Map<String, Object>) masterMap
+		if (masterMap == null || masterMap.get(GCCalculationConstant.BILLING_PERIOD) == null) {
+			return "";
+		}
+		Map<String, Object> financialYearMaster = (Map<String, Object>) masterMap
 				.get(GCCalculationConstant.BILLING_PERIOD);
-		Long fromDateLong = (Long) financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
-		Long toDateLong = (Long) financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES);
+		Object fromObj = financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
+		Object toObj = financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES);
+		if (!(fromObj instanceof Number) || !(toObj instanceof Number)) {
+			return "";
+		}
+		Long fromDateLong = ((Number) fromObj).longValue();
+		Long toDateLong = ((Number) toObj).longValue();
 
-		return epochToDate(fromDateLong) + "-" +epochToDate(toDateLong) ;
+		return epochToDate(fromDateLong) + "-" + epochToDate(toDateLong);
 	}
 
 	/**

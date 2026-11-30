@@ -68,114 +68,149 @@ public class PaymentNotificationService {
 	 */
 	@SuppressWarnings("unchecked")
 	public void process(HashMap<String, Object> record, String topic) {
+		if (record == null) {
+			return;
+		}
+		RequestInfo requestInfo = null;
+		org.egov.common.contract.request.User userInfoCopy = null;
 		try {
 			HashMap<String, Object> billRes = (HashMap<String, Object>) record.get("billResponse");
+			if (billRes == null) {
+				return;
+			}
 			String jsonString = new JSONObject(billRes).toString();
 			DocumentContext context = JsonPath.parse(jsonString);
 			HashMap<String, String> mappedRecord = mapRecords(context);
 			Map<String, Object> info = (Map<String, Object>) record.get("requestInfo");
-			RequestInfo requestInfo = mapper.convertValue(info, RequestInfo.class);
+			requestInfo = mapper.convertValue(info, RequestInfo.class);
+			if (requestInfo == null) {
+				requestInfo = new RequestInfo();
+			}
 
-			org.egov.common.contract.request.User userInfoCopy = requestInfo.getUserInfo();
-			org.egov.common.contract.request.User userInfo = notificationUtil.getInternalMicroserviceUser(requestInfo.getUserInfo().getTenantId());
+			userInfoCopy = requestInfo.getUserInfo();
+			String searchTenantId = userInfoCopy != null && !StringUtils.isEmpty(userInfoCopy.getTenantId())
+					? userInfoCopy.getTenantId()
+					: mappedRecord.get(tenantId);
+			org.egov.common.contract.request.User userInfo = notificationUtil.getInternalMicroserviceUser(searchTenantId);
 			requestInfo.setUserInfo(userInfo);
 
 			List<GarbageConnection> waterConnectionList = calculatorUtil.getWaterConnection(requestInfo,
 					mappedRecord.get(consumerCode), mappedRecord.get(tenantId));
-			int size = waterConnectionList.size();
-			GarbageConnection waterConnection = waterConnectionList.get(size - 1);
+			if (CollectionUtils.isEmpty(waterConnectionList)) {
+				log.info("No garbage connection found for consumerCode {}", mappedRecord.get(consumerCode));
+				return;
+			}
+			GarbageConnection waterConnection = waterConnectionList.get(waterConnectionList.size() - 1);
 			GarbageConnectionRequest waterConnectionRequest = GarbageConnectionRequest.builder()
 					.waterConnection(waterConnection).requestInfo(requestInfo).build();
 
 			Property property = wSCalculationUtil.getProperty(waterConnectionRequest);
 
-			waterConnectionRequest.getRequestInfo().setUserInfo(userInfoCopy);
+			requestInfo.setUserInfo(userInfoCopy);
 
-			List<String> configuredChannelNames = notificationUtil.fetchChannelList(waterConnectionRequest.getRequestInfo(), waterConnectionRequest.getWaterConnection().getTenantId(), "WS", waterConnectionRequest.getWaterConnection().getProcessInstance().getAction());
+			String actionName = waterConnection.getProcessInstance() != null
+					? waterConnection.getProcessInstance().getAction()
+					: null;
+			List<String> configuredChannelNames = notificationUtil.fetchChannelList(
+					waterConnectionRequest.getRequestInfo(), waterConnection.getTenantId(),
+					GCCalculationConstant.SERVICE_FIELD_VALUE_WS, actionName);
 
-			if (configuredChannelNames.contains(CHANNEL_NAME_EVENT)) {
-				if (config.getIsUserEventsNotificationEnabled() != null && config.getIsUserEventsNotificationEnabled()) {
-					if (mappedRecord.get(serviceName).equalsIgnoreCase(GCCalculationConstant.SERVICE_FIELD_VALUE_WS)) {
-						if (waterConnection == null) {
-							throw new CustomException("EG_WS_WATER_CONNECTION_NOT_FOUND",
-									"Water Connection are not present for " + mappedRecord.get(consumerCode)
-											+ " connection no");
-						}
-						EventRequest eventRequest = getEventRequest(mappedRecord, waterConnectionRequest, topic, property);
-						if (eventRequest != null) {
-							log.info("In App Notification :: -> " + mapper.writeValueAsString(eventRequest));
-							notificationUtil.sendEventNotification(eventRequest);
-						}
-					}
+			if (configuredChannelNames.contains(CHANNEL_NAME_EVENT)
+					&& Boolean.TRUE.equals(config.getIsUserEventsNotificationEnabled())
+					&& GCCalculationConstant.SERVICE_FIELD_VALUE_WS.equalsIgnoreCase(mappedRecord.get(serviceName))) {
+				EventRequest eventRequest = getEventRequest(mappedRecord, waterConnectionRequest, topic, property);
+				if (eventRequest != null) {
+					log.info("In App Notification :: -> {}", mapper.writeValueAsString(eventRequest));
+					notificationUtil.sendEventNotification(eventRequest);
 				}
 			}
 
-			if (configuredChannelNames.contains(CHANNEL_NAME_SMS)) {
-				if (config.getIsSMSEnabled() != null && config.getIsSMSEnabled()) {
-					if (mappedRecord.get(serviceName).equalsIgnoreCase(GCCalculationConstant.SERVICE_FIELD_VALUE_WS)) {
-						if (waterConnection == null) {
-							throw new CustomException("EG_WS_WATER_CONNECTION_NOT_FOUND",
-									"Water Connection are not present for " + mappedRecord.get(consumerCode)
-											+ " connection no");
-						}
-						List<SMSRequest> smsRequests = getSmsRequest(mappedRecord, waterConnectionRequest, topic, property);
-						if (!CollectionUtils.isEmpty(smsRequests)) {
-							log.info("SMS Notification :: -> " + mapper.writeValueAsString(smsRequests));
-							notificationUtil.sendSMS(smsRequests);
-						}
-					}
+			if (configuredChannelNames.contains(CHANNEL_NAME_SMS)
+					&& Boolean.TRUE.equals(config.getIsSMSEnabled())
+					&& GCCalculationConstant.SERVICE_FIELD_VALUE_WS.equalsIgnoreCase(mappedRecord.get(serviceName))) {
+				List<SMSRequest> smsRequests = getSmsRequest(mappedRecord, waterConnectionRequest, topic, property);
+				if (!CollectionUtils.isEmpty(smsRequests)) {
+					log.info("SMS Notification :: -> {}", mapper.writeValueAsString(smsRequests));
+					notificationUtil.sendSMS(smsRequests);
 				}
 			}
 
 		} catch (Exception ex) {
 			log.error("Error occurred while processing the record: ", ex);
+		} finally {
+			if (requestInfo != null && userInfoCopy != null) {
+				requestInfo.setUserInfo(userInfoCopy);
+			}
 		}
 	}
-	/**
-	 * @param mappedRecord           List of events
-	 * @param waterConnectionRequest GarbageConnectionRequest
-	 * @param topic                  Name of the Topic
-	 * @param property               Property Object
-	 * @return returns the EventRequest
-	 */
+
+	private Map<String, String> collectRecipientMobileAndNames(GarbageConnectionRequest waterConnectionRequest,
+			Property property) {
+		Map<String, String> mobileNumbersAndNames = new HashMap<>();
+		if (property != null && !CollectionUtils.isEmpty(property.getOwners())) {
+			property.getOwners().forEach(owner -> {
+				if (owner != null && notificationUtil.hasValidMobileNumber(owner.getMobileNumber())) {
+					mobileNumbersAndNames.put(owner.getMobileNumber(),
+							StringUtils.isEmpty(owner.getName()) ? "Citizen" : owner.getName());
+				}
+			});
+		}
+		if (waterConnectionRequest.getWaterConnection() != null
+				&& !CollectionUtils.isEmpty(waterConnectionRequest.getWaterConnection().getConnectionHolders())) {
+			waterConnectionRequest.getWaterConnection().getConnectionHolders().forEach(holder -> {
+				if (holder != null && notificationUtil.hasValidMobileNumber(holder.getMobileNumber())) {
+					mobileNumbersAndNames.put(holder.getMobileNumber(),
+							StringUtils.isEmpty(holder.getName()) ? "Citizen" : holder.getName());
+				}
+			});
+		}
+		if (waterConnectionRequest.getRequestInfo() != null
+				&& waterConnectionRequest.getRequestInfo().getUserInfo() != null) {
+			org.egov.common.contract.request.User reqUser = waterConnectionRequest.getRequestInfo().getUserInfo();
+			if (notificationUtil.hasValidMobileNumber(reqUser.getMobileNumber())) {
+				String defaultName = resolveFallbackRecipientName(reqUser.getType(), reqUser.getRoles());
+				mobileNumbersAndNames.put(reqUser.getMobileNumber(),
+						StringUtils.isEmpty(reqUser.getName()) ? defaultName : reqUser.getName());
+			}
+		}
+		return mobileNumbersAndNames;
+	}
+
+	private String resolveFallbackRecipientName(String userType, List<org.egov.common.contract.request.Role> roles) {
+		if ("EMPLOYEE".equalsIgnoreCase(userType)) {
+			return "Employee";
+		}
+		if (roles != null) {
+			for (org.egov.common.contract.request.Role role : roles) {
+				if (role != null && role.getCode() != null && !"CITIZEN".equalsIgnoreCase(role.getCode())) {
+					return "Employee";
+				}
+			}
+		}
+		return "Citizen";
+	}
+
 	private EventRequest getEventRequest(HashMap<String, String> mappedRecord, GarbageConnectionRequest waterConnectionRequest, String topic,
 										 Property property) {
 
-		//If bill amount is 0 then do not send any notification
-		Double zero = Double.valueOf(0);
-		if(Double.parseDouble(mappedRecord.get(totalBillAmount)) == zero)
+		// If bill amount is 0 then do not send any notification
+		if (mappedRecord.get(totalBillAmount) == null || Double.parseDouble(mappedRecord.get(totalBillAmount)) == 0.0)
 			return null;
 
 		String localizationMessage = notificationUtil.getLocalizationMessages(mappedRecord.get(tenantId), waterConnectionRequest.getRequestInfo());
 		String message = notificationUtil.getCustomizedMsgForInApp(topic, localizationMessage);
-		if (message == null) {
-			log.info("No message Found For Topic : " + topic);
+		if (message == null || message.trim().isEmpty()) {
 			return null;
 		}
-		Map<String, String> mobileNumbersAndNames = new HashMap<>();
-		property.getOwners().forEach(owner -> {
-			if (owner.getMobileNumber() != null)
-				mobileNumbersAndNames.put(owner.getMobileNumber(), owner.getName());
-		});
-		//send the notification to the connection holders
-		if (!CollectionUtils.isEmpty(waterConnectionRequest.getWaterConnection().getConnectionHolders())) {
-			waterConnectionRequest.getWaterConnection().getConnectionHolders().forEach(holder -> {
-				if (!StringUtils.isEmpty(holder.getMobileNumber())) {
-					mobileNumbersAndNames.put(holder.getMobileNumber(), holder.getName());
-				}
-			});
-		}
-		//Send the notification to applicant
-		if(!org.apache.commons.lang.StringUtils.isEmpty(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber()))
-		{
-			mobileNumbersAndNames.put(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), waterConnectionRequest.getRequestInfo().getUserInfo().getName());
-		}
+		Map<String, String> mobileNumbersAndNames = collectRecipientMobileAndNames(waterConnectionRequest, property);
 
 		Map<String, String> mobileNumberAndMessage = getMessageForMobileNumber(mobileNumbersAndNames, mappedRecord,
 				message);
 		Set<String> mobileNumbers = new HashSet<>(mobileNumberAndMessage.keySet());
+		String propTenantId = property != null && property.getTenantId() != null ? property.getTenantId()
+				: mappedRecord.get(tenantId);
 		Map<String, String> mapOfPhoneNoAndUUIDs = fetchUserUUIDs(mobileNumbers, waterConnectionRequest.getRequestInfo(),
-				property.getTenantId());
+				propTenantId);
 		if (CollectionUtils.isEmpty(mapOfPhoneNoAndUUIDs.keySet())) {
 			log.info("UUID search failed!");
 		}
@@ -189,17 +224,19 @@ public class PaymentNotificationService {
 			toUsers.add(mapOfPhoneNoAndUUIDs.get(mobile));
 			Recipient recepient = Recipient.builder().toUsers(toUsers).toRoles(null).build();
 			List<ActionItem> items = new ArrayList<>();
-			String connectionNo = waterConnectionRequest.getWaterConnection().getConnectionNo();
-			String actionLink = config.getBillDetailsLink()
+			String connectionNo = org.apache.commons.lang3.StringUtils
+					.defaultString(waterConnectionRequest.getWaterConnection().getConnectionNo());
+			String actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getBillDetailsLink())
 					.replace("$consumerCode", connectionNo.replace("/", "+"))
-					.replace("$tenantId", property.getTenantId())
-					.replace("$consumerName", mobileNumbersAndNames.get(mobile));
+					.replace("$tenantId", org.apache.commons.lang3.StringUtils.defaultString(propTenantId))
+					.replace("$consumerName",
+							org.apache.commons.lang3.StringUtils.defaultString(mobileNumbersAndNames.get(mobile)));
 
-			actionLink = config.getNotificationUrl() + actionLink;
+			actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl()) + actionLink;
 			ActionItem item = ActionItem.builder().actionUrl(actionLink).code(config.getPayCode()).build();
 			items.add(item);
 			Action action = Action.builder().actionUrls(items).build();
-			events.add(Event.builder().tenantId(property.getTenantId())
+			events.add(Event.builder().tenantId(propTenantId)
 					.description(mobileNumberAndMessage.get(mobile))
 					.eventType(GCCalculationConstant.USREVENTS_EVENT_TYPE)
 					.name(GCCalculationConstant.USREVENTS_EVENT_NAME)
@@ -218,54 +255,39 @@ public class PaymentNotificationService {
 	 * @param waterConnectionRequest WaterCs connectionRequest Object
 	 * @param topic                  Name of the Topic
 	 * @param property               Property object
-	 * @return Returns theList of MSM[[ ss]
+	 * @return Returns theList of SMSRequests
 	 */
 	private List<SMSRequest> getSmsRequest(HashMap<String, String> mappedRecord, GarbageConnectionRequest waterConnectionRequest, String topic,
 										   Property property) {
 
-		//If bill amount is 0 then do not send any notification
-		Double zero = Double.valueOf(0);
-		if(Double.parseDouble(mappedRecord.get(totalBillAmount)) == zero)
-			return null;
+		// If bill amount is 0 then do not send any notification
+		if (mappedRecord.get(totalBillAmount) == null || Double.parseDouble(mappedRecord.get(totalBillAmount)) == 0.0)
+			return Collections.emptyList();
 
 		String localizationMessage = notificationUtil.getLocalizationMessages(mappedRecord.get(tenantId), waterConnectionRequest.getRequestInfo());
 		String message = notificationUtil.getCustomizedMsgForSMS(topic, localizationMessage);
-		if (message == null) {
-			log.info("No message Found For Topic : " + topic);
+		if (message == null || message.trim().isEmpty()) {
 			return Collections.emptyList();
 		}
-		Map<String, String> mobileNumbersAndNames = new HashMap<>();
-		property.getOwners().forEach(owner -> {
-			if (owner.getMobileNumber() != null)
-				mobileNumbersAndNames.put(owner.getMobileNumber(), owner.getName());
-		});
-		//send the notification to the connection holders
-		if (!CollectionUtils.isEmpty(waterConnectionRequest.getWaterConnection().getConnectionHolders())) {
-			waterConnectionRequest.getWaterConnection().getConnectionHolders().forEach(holder -> {
-				if (!StringUtils.isEmpty(holder.getMobileNumber())) {
-					mobileNumbersAndNames.put(holder.getMobileNumber(), holder.getName());
-				}
-			});
-		}
-		//Send the notification to applicant
-		if(!org.apache.commons.lang.StringUtils.isEmpty(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber()))
-		{
-			mobileNumbersAndNames.put(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), waterConnectionRequest.getRequestInfo().getUserInfo().getName());
-		}
+		Map<String, String> mobileNumbersAndNames = collectRecipientMobileAndNames(waterConnectionRequest, property);
 		Map<String, String> mobileNumberAndMessage = getMessageForMobileNumber(mobileNumbersAndNames, mappedRecord,
 				message);
 		List<SMSRequest> smsRequest = new ArrayList<>();
-		String connectionNo = waterConnectionRequest.getWaterConnection().getConnectionNo();
+		String connectionNo = org.apache.commons.lang3.StringUtils
+				.defaultString(waterConnectionRequest.getWaterConnection().getConnectionNo());
+		String propTenantId = property != null && property.getTenantId() != null ? property.getTenantId()
+				: mappedRecord.get(tenantId);
 
 		mobileNumberAndMessage.forEach((mobileNumber, msg) -> {
-			if (msg.contains("{Link to Bill}")) {
-				String actionLink = config.getBillDetailsLink()
+			if (msg != null && msg.contains("{Link to Bill}")) {
+				String actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getBillDetailsLink())
 						.replace("$consumerCode", connectionNo.replace("/", "+"))
-						.replace("$tenantId", property.getTenantId())
-						.replace("$consumerName", mobileNumbersAndNames.get(mobileNumber));
-				actionLink = config.getNotificationUrl() + actionLink;
+						.replace("$tenantId", org.apache.commons.lang3.StringUtils.defaultString(propTenantId))
+						.replace("$consumerName",
+								org.apache.commons.lang3.StringUtils.defaultString(mobileNumbersAndNames.get(mobileNumber)));
+				actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl()) + actionLink;
 				actionLink = notificationUtil.getShortnerURL(actionLink);
-				msg = msg.replace("{Link to Bill}", actionLink);
+				msg = msg.replace("{Link to Bill}", org.apache.commons.lang3.StringUtils.defaultString(actionLink));
 			}
 			SMSRequest req = SMSRequest.builder().mobileNumber(mobileNumber).message(msg).category(Category.TRANSACTION).build();
 			smsRequest.add(req);
@@ -276,16 +298,22 @@ public class PaymentNotificationService {
 	public Map<String, String> getMessageForMobileNumber(Map<String, String> mobileNumbersAndNames,
 														 HashMap<String, String> mapRecords, String message) {
 		Map<String, String> messageToReturn = new HashMap<>();
+		if (message == null || CollectionUtils.isEmpty(mobileNumbersAndNames)) {
+			return messageToReturn;
+		}
+		String billAmt = mapRecords != null ? org.apache.commons.lang3.StringUtils.defaultString(mapRecords.get(totalBillAmount)) : "";
+		String billDueDate = mapRecords != null ? org.apache.commons.lang3.StringUtils.defaultString(mapRecords.get(dueDate)) : "";
 		for (Entry<String, String> mobileAndName : mobileNumbersAndNames.entrySet()) {
 			String messageToReplace = message;
 			if (messageToReplace.contains("{Owner Name}"))
-				messageToReplace = messageToReplace.replace("{Owner Name}", mobileAndName.getValue());
+				messageToReplace = messageToReplace.replace("{Owner Name}",
+						org.apache.commons.lang3.StringUtils.defaultString(mobileAndName.getValue(), "Citizen"));
 			if (messageToReplace.contains("{Service}"))
 				messageToReplace = messageToReplace.replace("{Service}", GCCalculationConstant.SERVICE_FIELD_VALUE_WS);
 			if (messageToReplace.contains("{bill amount}"))
-				messageToReplace = messageToReplace.replace("{bill amount}", mapRecords.get(totalBillAmount));
+				messageToReplace = messageToReplace.replace("{bill amount}", billAmt);
 			if (messageToReplace.contains("{Due Date}"))
-				messageToReplace = messageToReplace.replace("{Due Date}", mapRecords.get(dueDate));
+				messageToReplace = messageToReplace.replace("{Due Date}", billDueDate);
 			messageToReturn.put(mobileAndName.getKey(), messageToReplace);
 		}
 		return messageToReturn;
@@ -313,12 +341,18 @@ public class PaymentNotificationService {
 
 	private String getLatestBillDetails(String billDetails) {
 		DateFormat formatter = new SimpleDateFormat("dd/MM/yyyy");
-		log.info("Bill Details : -> " + billDetails);
+		log.debug("Bill Details : -> {}", billDetails);
 		JSONArray jsonArray = new JSONArray(billDetails);
 		ArrayList<Long> billDates = new ArrayList<>();
 		for (int i = 0; i < jsonArray.length(); i++) {
 			JSONObject jsonObj = jsonArray.getJSONObject(i);
-			billDates.add((Long) jsonObj.get("expiryDate"));
+			Object expiryObj = jsonObj.opt("expiryDate");
+			if (expiryObj instanceof Number) {
+				billDates.add(((Number) expiryObj).longValue());
+			}
+		}
+		if (billDates.isEmpty()) {
+			return "";
 		}
 		billDates.sort(Collections.reverseOrder());
 
@@ -367,23 +401,37 @@ public class PaymentNotificationService {
 	 * @return message after replacing placeholder with values
 	 *
 	 */
-	public String getBillNotificationMessage(String message,Map<String, Object> masterMap,User user) {
+	public String getBillNotificationMessage(String message, Map<String, Object> masterMap, User user) {
+		if (StringUtils.isEmpty(message) || user == null) {
+			return message;
+		}
+		String fallbackName = resolveFallbackRecipientName(user.getType(), user.getRoles());
+		String name = !StringUtils.isEmpty(user.getName()) ? user.getName() : fallbackName;
 		if (message.contains("{Name}"))
-			message = message.replace("{Name}", user.getName());
+			message = message.replace("{Name}", name);
 		if (message.contains("{Service}"))
 			message = message.replace("{Service}", GCCalculationConstant.SERVICE_FIELD_VALUE_WS);
-		if (message.contains("{ULB}"))
-			message = message.replace("{ULB}", capitalize(user.getTenantId().split("\\.")[1]));
-		if (message.contains("{billing cycle}"))
-		{
-			String billingCycle = calculatorUtil.getBillingCycle(masterMap);
-			message = message.replace("{billing cycle}",billingCycle);
+		if (message.contains("{ULB}")) {
+			String ulb = "";
+			if (user.getTenantId() != null) {
+				String[] tenantParts = user.getTenantId().split("\\.");
+				if (tenantParts.length > 1) {
+					ulb = capitalize(tenantParts[1]);
+				} else if (tenantParts.length == 1) {
+					ulb = capitalize(tenantParts[0]);
+				}
+			}
+			message = message.replace("{ULB}", ulb);
+		}
+		if (message.contains("{billing cycle}")) {
+			String billingCycle = org.apache.commons.lang3.StringUtils
+					.defaultString(calculatorUtil.getBillingCycle(masterMap));
+			message = message.replace("{billing cycle}", billingCycle);
 		}
 
 		return message;
 
 	}
-
 
 	/**
 	 * Sends Bill Generation Success/Failure Notification
@@ -395,71 +443,50 @@ public class PaymentNotificationService {
 	 *
 	 */
 	public void sendBillNotification(RequestInfo requestInfo, String uuid, String tenantId, Map<String, Object> masterMap, Boolean isSuccess) {
-log.info("Sending Bill Notification");
-		List<String> configuredChannelNames = notificationUtil.fetchChannelList(requestInfo, tenantId, SERVICE_FIELD_VALUE_WS, ACTION_FOR_BILL);
+		try {
+			log.info("Sending Bill Notification");
+			List<String> configuredChannelNames = notificationUtil.fetchChannelList(requestInfo, tenantId,
+					SERVICE_FIELD_VALUE_WS, ACTION_FOR_BILL);
 
-		User user = notificationUtil.fetchUserByUUID(uuid, requestInfo, tenantId);
-		if(user == null)
-		{
-			log.info("No user found for uuid - "+ uuid);
-			return;
-		}
-		if (configuredChannelNames.contains(CHANNEL_NAME_SMS)) {
-			if (config.getIsSMSEnabled() != null && config.getIsSMSEnabled()) {
-				String localizationMessage = notificationUtil.getLocalizationMessages(tenantId, requestInfo);
-				String messageString = null;
-				if (isSuccess) {
-					 messageString = notificationUtil.getMessageTemplate(BILL_SUCCESS_MESSAGE_SMS, localizationMessage);
-				} else {
-					 messageString = notificationUtil.getMessageTemplate(BILL_FAILURE_MESSAGE_SMS, localizationMessage);
-				}
-				if (messageString == null) {
-					log.info("EG_WS No message Found For " + GCCalculationConstant.BILL_FAILURE_MESSAGE_SMS+" or "+BILL_SUCCESS_MESSAGE_SMS);
-					return;
-				}
-
-				messageString = getBillNotificationMessage(messageString,masterMap,user);
-				log.info(messageString);
-				SMSRequest req = SMSRequest.builder().mobileNumber(user.getMobileNumber()).message(messageString).category(Category.NOTIFICATION).build();
-				List<SMSRequest> smsRequests = new ArrayList<>();
-				smsRequests.add(req);
-
-				if (!CollectionUtils.isEmpty(smsRequests)) {
-					log.info("SMS Notification :: -> ");
-					notificationUtil.sendSMS(smsRequests);
-				}
+			User user = notificationUtil.fetchUserByUUID(uuid, requestInfo, tenantId);
+			if (user == null) {
+				log.info("No user found for uuid - {}", uuid);
+				return;
 			}
-		}
-
-		if (configuredChannelNames.contains(CHANNEL_NAME_EMAIL)) {
-			if (config.getIsEmailEnabled() != null && config.getIsEmailEnabled()) {
+			boolean successFlag = Boolean.TRUE.equals(isSuccess);
+			if (configuredChannelNames.contains(CHANNEL_NAME_SMS)
+					&& Boolean.TRUE.equals(config.getIsSMSEnabled())
+					&& notificationUtil.hasValidMobileNumber(user.getMobileNumber())) {
 				String localizationMessage = notificationUtil.getLocalizationMessages(tenantId, requestInfo);
-				String messageString = null;
-				if (isSuccess) {
-					messageString = notificationUtil.getMessageTemplate(BILL_SUCCESS_MESSAGE_EMAIL, localizationMessage);
-				} else {
-					messageString = notificationUtil.getMessageTemplate(BILL_FAILURE_MESSAGE_EMAIL, localizationMessage);
-				}
-				if (messageString == null) {
-					log.info("EG_WS No message Found For " + GCCalculationConstant.BILL_SUCCESS_MESSAGE_EMAIL+" or "+BILL_FAILURE_MESSAGE_EMAIL );
-					return;
-				}
-				String customizedMsg = getBillNotificationMessage(messageString,masterMap,user);
-
-				String subject = customizedMsg.substring(customizedMsg.indexOf("<h2>")+4,customizedMsg.indexOf("</h2>"));
-				String body = customizedMsg.substring(customizedMsg.indexOf("</h2>")+5);
-				Email emailobj = Email.builder().emailTo(Collections.singleton(user.getEmailId())).isHTML(true).body(body).subject(subject).build();
-				EmailRequest email = new EmailRequest(requestInfo,emailobj);
-
-				List<EmailRequest> emailRequests = new ArrayList<>();
-				emailRequests.add(email);
-
-				if (!CollectionUtils.isEmpty(emailRequests)) {
-					log.info("Email Notification :: -> ");
-					notificationUtil.sendEmail(emailRequests);
+				String messageString = successFlag
+						? notificationUtil.getMessageTemplate(BILL_SUCCESS_MESSAGE_SMS, localizationMessage)
+						: notificationUtil.getMessageTemplate(BILL_FAILURE_MESSAGE_SMS, localizationMessage);
+				if (!StringUtils.isEmpty(messageString)) {
+					messageString = getBillNotificationMessage(messageString, masterMap, user);
+					SMSRequest req = SMSRequest.builder().mobileNumber(user.getMobileNumber()).message(messageString)
+							.category(Category.NOTIFICATION).build();
+					notificationUtil.sendSMS(Collections.singletonList(req));
 				}
 			}
 
+			if (configuredChannelNames.contains(CHANNEL_NAME_EMAIL)
+					&& Boolean.TRUE.equals(config.getIsEmailEnabled())
+					&& notificationUtil.hasValidEmail(user.getEmailId())) {
+				String localizationMessage = notificationUtil.getLocalizationMessages(tenantId, requestInfo);
+				String messageString = successFlag
+						? notificationUtil.getMessageTemplate(BILL_SUCCESS_MESSAGE_EMAIL, localizationMessage)
+						: notificationUtil.getMessageTemplate(BILL_FAILURE_MESSAGE_EMAIL, localizationMessage);
+				if (!StringUtils.isEmpty(messageString)) {
+					String customizedMsg = getBillNotificationMessage(messageString, masterMap, user);
+					String[] subjectAndBody = notificationUtil.extractEmailSubjectAndBody(customizedMsg);
+					Email emailobj = Email.builder().emailTo(Collections.singleton(user.getEmailId())).isHTML(true)
+							.body(subjectAndBody[1]).subject(subjectAndBody[0]).build();
+					EmailRequest email = new EmailRequest(requestInfo, emailobj);
+					notificationUtil.sendEmail(Collections.singletonList(email));
+				}
+			}
+		} catch (Exception e) {
+			log.error("Error occurred while sending bill notification for uuid {} tenantId {}", uuid, tenantId, e);
 		}
 	}
 

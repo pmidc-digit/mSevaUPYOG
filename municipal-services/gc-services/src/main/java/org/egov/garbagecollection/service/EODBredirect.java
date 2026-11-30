@@ -48,13 +48,17 @@ public class EODBredirect {
         if (token != null && !token.isEmpty()) {
             return updateStatusWithToken(token, connection);
         } else {
-            System.out.println("Token fetch failed.");
+            log.warn("EODB token fetch failed.");
             return false;
         }
     }
 
     private String fetchToken() {
         String apiUrl = tokenUrl;
+        if (apiUrl == null || apiUrl.trim().isEmpty()) {
+            log.warn("EODB token URL is empty");
+            return null;
+        }
         String integrationKeyJson = "{\"IntegrationKey\":\"" + integrationKey + "\"}";
 
         try {
@@ -62,6 +66,8 @@ public class EODBredirect {
             HttpURLConnection con = (HttpURLConnection) url.openConnection();
             con.setRequestMethod("POST");
             con.setRequestProperty("Content-Type", "application/json");
+            con.setConnectTimeout(10000);
+            con.setReadTimeout(10000);
             con.setDoOutput(true);
 
             try (OutputStream os = con.getOutputStream()) {
@@ -80,12 +86,12 @@ public class EODBredirect {
                 JSONObject jsonResponse = new JSONObject(response.toString());
                 return jsonResponse.optString("token"); // Adjust key if token is nested
             } else {
-                System.out.println("Token API failed. HTTP code: " + responseCode);
+                log.error("EODB Token API failed. HTTP code: {}", responseCode);
                 return null;
             }
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Exception while fetching EODB token", e);
             return null;
         }
     }
@@ -160,8 +166,12 @@ public class EODBredirect {
         String receiverName = "LG";
         String designation = "NA";
 
+        String actorName = connection.getRequestInfo() != null && connection.getRequestInfo().getUserInfo() != null
+                && connection.getRequestInfo().getUserInfo().getName() != null
+                        ? connection.getRequestInfo().getUserInfo().getName()
+                        : "Citizen";
         if ("PENDING_FOR_CITIZEN_ACTION".equals(applicationStatus)) {
-            receiverName = connection.getRequestInfo().getUserInfo().getName();
+            receiverName = actorName;
         }
 
         switch (applicationStatus) {
@@ -194,7 +204,7 @@ public class EODBredirect {
             jsonInput.put("statusId", statusId);
             jsonInput.put("statusDesc", statusDesc);
             jsonInput.put("comments", "NA");
-            jsonInput.put("senderName", connection.getRequestInfo().getUserInfo().getName());
+            jsonInput.put("senderName", actorName);
             jsonInput.put("senderDesignation", "NA");
             jsonInput.put("receiverName", receiverName);
             jsonInput.put("receiverDesignation", designation);
@@ -206,12 +216,18 @@ public class EODBredirect {
             jsonInput.put("integrationSource", "LG");
             jsonInput.put("deemedApproval", "false");
 
+            if (apiUrl == null || apiUrl.trim().isEmpty()) {
+                log.warn("EODB update URL is empty");
+                return false;
+            }
             // Call the API with the constructed JSON payload
             URL url = new URL(apiUrl);
             HttpURLConnection con = (HttpURLConnection) url.openConnection();
             con.setRequestMethod("POST");
             con.setRequestProperty("Content-Type", "application/json");
             con.setRequestProperty("Authorization", token);
+            con.setConnectTimeout(10000);
+            con.setReadTimeout(10000);
             con.setDoOutput(true);
 
             try (OutputStream os = con.getOutputStream()) {

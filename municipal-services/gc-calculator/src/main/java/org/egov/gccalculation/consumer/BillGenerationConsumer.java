@@ -38,43 +38,49 @@ public class BillGenerationConsumer {
 	@KafkaListener(topics = {
 	"${egov.garbagecalculatorservice.billgenerate.topic}" }, containerFactory = "kafkaListenerContainerFactoryBatch")
 	public void listen(final List<Message<?>> records) {
-		try {
-			log.info("bill generator consumer received records:  " + records.size());
-
-			BillGeneratorReq billGeneratorReq = mapper.convertValue(records.get(0).getPayload(), BillGeneratorReq.class);
-			log.info("Number of batch records:  " + billGeneratorReq.getConsumerCodes().size());
-			long timeSTamp=System.currentTimeMillis();
-			if(billGeneratorReq.getConsumerCodes() != null && !billGeneratorReq.getConsumerCodes().isEmpty() && billGeneratorReq.getTenantId() != null) {
+		if (records == null || records.isEmpty()) {
+			return;
+		}
+		log.info("bill generator consumer received records: {}", records.size());
+		for (Message<?> record : records) {
+			try {
+				if (record == null || record.getPayload() == null) {
+					continue;
+				}
+				BillGeneratorReq billGeneratorReq = mapper.convertValue(record.getPayload(), BillGeneratorReq.class);
+				if (billGeneratorReq == null || billGeneratorReq.getConsumerCodes() == null
+						|| billGeneratorReq.getConsumerCodes().isEmpty() || billGeneratorReq.getTenantId() == null
+						|| billGeneratorReq.getBillSchedular() == null) {
+					continue;
+				}
+				log.info("Number of batch records: {}", billGeneratorReq.getConsumerCodes().size());
+				long timeSTamp = System.currentTimeMillis();
 				log.info("Fetch Bill generator initiated for Consumers: {}", billGeneratorReq.getConsumerCodes());
 				List<String> failureConsumerCodes = new ArrayList<>();
-				  billGeneratorDao.insertBillSchedulerConnectionStatus(
-			                new ArrayList<>(billGeneratorReq.getConsumerCodes()),
-					        billGeneratorReq.getBillSchedular().getId(),
-					        billGeneratorReq.getBillSchedular().getLocality(),
-					        GCCalculationConstant.INITIATED,
-					        billGeneratorReq.getBillSchedular().getTenantId(),
-					        GCCalculationConstant.INITIATED,
-					        timeSTamp
-					    );
-				 
+				billGeneratorDao.insertBillSchedulerConnectionStatus(
+						new ArrayList<>(billGeneratorReq.getConsumerCodes()),
+						billGeneratorReq.getBillSchedular().getId(),
+						billGeneratorReq.getBillSchedular().getLocality(),
+						GCCalculationConstant.INITIATED,
+						billGeneratorReq.getBillSchedular().getTenantId(),
+						GCCalculationConstant.INITIATED,
+						timeSTamp);
+
 				List<String> fetchBillSuccessConsumercodes = demandService.fetchBillSchedulerSingle(
-					    billGeneratorReq.getConsumerCodes(),
-					    billGeneratorReq.getTenantId(),
-					    billGeneratorReq.getRequestInfoWrapper().getRequestInfo(),
-					    failureConsumerCodes ,
-					    billGeneratorReq.getBillSchedular().getId(),
-					    billGeneratorReq.getBillSchedular().getLocality()
-					);	
-				
+						billGeneratorReq.getConsumerCodes(),
+						billGeneratorReq.getTenantId(),
+						billGeneratorReq.getRequestInfoWrapper() != null
+								? billGeneratorReq.getRequestInfoWrapper().getRequestInfo()
+								: null,
+						failureConsumerCodes,
+						billGeneratorReq.getBillSchedular().getId(),
+						billGeneratorReq.getBillSchedular().getLocality());
+
 				log.info("Fetch Bill generator completed fetchBillConsumers: {}", fetchBillSuccessConsumercodes);
+			} catch (Exception exception) {
+				log.error("Exception occurred while generating bills in the gc bill generator consumer", exception);
 			}
-		}catch(Exception exception) {
-			log.error("Exception occurred while generating bills in the sw bill generator consumer");
-			
 		}
-
-
-
 	}
 
 }

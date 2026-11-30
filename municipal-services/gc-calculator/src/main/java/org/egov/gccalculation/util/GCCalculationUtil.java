@@ -95,7 +95,7 @@ public class GCCalculationUtil {
 					.append(getBillCriteria.getConnectionNumber())
 					.append(GCCalculationConstant.SEPARATER)
 					.append(GCCalculationConstant.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)
-					.append("WS")
+					.append(configurations.getBusinessService())
 				
 						;
 
@@ -108,7 +108,7 @@ public class GCCalculationUtil {
 					.append(StringUtils.join(getBillCriteria.getConsumerCodes(), ","))
 					.append(GCCalculationConstant.SEPARATER)
 					.append(GCCalculationConstant.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)
-					.append("WS");
+					.append(configurations.getBusinessService());
 
 			 if(getBillCriteria.getIsPaymentCompleted() != null)
 				 url.append(GCCalculationConstant.SEPARATER)
@@ -237,9 +237,14 @@ public class GCCalculationUtil {
 				"Unit ID is required for garbage connection calculation");
 		}
 		
+		if (property == null || property.getUnits() == null) {
+			throw new CustomException("UNIT_NOT_FOUND",
+					"No units found in property " + (property != null ? property.getPropertyId() : "null"));
+		}
+
 		// Find the specific unit
 		Optional<Unit> unit = property.getUnits().stream()
-			.filter(u -> u.getId().equals(unitId))
+			.filter(u -> u != null && unitId.equals(u.getId()))
 			.findFirst();
 		
 		if (!unit.isPresent()) {

@@ -93,51 +93,64 @@ public class WorkflowNotificationService {
      * @param topic topic is bill generation topic for water.
      */
     public void process(GarbageConnectionRequest request, String topic) {
-        try {
-        	log.info("In process of consumer to generate notifications");
-            String applicationStatus = request.getGarbageConnection().getApplicationStatus();
-            List<String> configuredChannelNames=new ArrayList<String>();
-            
-            log.info("configuredChannelNames for request Type " + request.getGarbageConnection().getApplicationType() + " is :: "  + businessService+" action :  : " +request.getGarbageConnection().getProcessInstance().getAction());
-            
-            
-			if(request.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.GARBAGE_RECONNECTION) || request.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.DISCONNECT_GARBAGE_CONNECTION))
-            	configuredChannelNames=  notificationUtil.fetchChannelList(request.getRequestInfo(), request.getGarbageConnection().getTenantId(), "GC.CREATE", request.getGarbageConnection().getProcessInstance().getAction());
-            else
-                configuredChannelNames =  notificationUtil.fetchChannelList(request.getRequestInfo(), request.getGarbageConnection().getTenantId(), businessService, request.getGarbageConnection().getProcessInstance().getAction());
-            log.info("configuredChannelNames for request Type " + request.getGarbageConnection().getApplicationType() + " is :: "  + configuredChannelNames);
-			User userInfoCopy = request.getRequestInfo().getUserInfo();
-            User userInfo = notificationUtil.getInternalMicroserviceUser(request.getGarbageConnection().getTenantId());
-            request.getRequestInfo().setUserInfo(userInfo);
-
-            Property property = validateProperty.getOrValidateProperty(request);
-
-            request.getRequestInfo().setUserInfo(userInfoCopy);
-            if(configuredChannelNames.contains(CHANNEL_NAME_EVENT)){
-                if (config.getIsUserEventsNotificationEnabled() != null && config.getIsUserEventsNotificationEnabled()) {
-                    EventRequest eventRequest = getEventRequest(request, topic, property, applicationStatus);
-                    if (eventRequest != null) {
-                        notificationUtil.sendEventNotification(eventRequest);
-                    }
-                }}
-            if(configuredChannelNames.contains(CHANNEL_NAME_SMS)){
-                if (config.getIsSMSEnabled() != null && config.getIsSMSEnabled()) {
-                    List<SMSRequest> smsRequests = getSmsRequest(request, topic, property, applicationStatus);
-                    if (!CollectionUtils.isEmpty(smsRequests)) {
-                        notificationUtil.sendSMS(smsRequests);
-                    }
-                }}
-            if(configuredChannelNames.contains(CHANNEL_NAME_EMAIL)){
-                if (config.getIsEmailNotificationEnabled() != null && config.getIsEmailNotificationEnabled()) {
-                    List<EmailRequest> emailRequests = getEmailRequest(request, topic, property, applicationStatus);
-                    if (!CollectionUtils.isEmpty(emailRequests)) {
-                        notificationUtil.sendEmail(emailRequests);
-                    }
-                }}
-        } catch (Exception ex) {
-            log.error("Error occured while processing the record from topic : " + topic, ex);
+        if (request == null || request.getGarbageConnection() == null || request.getRequestInfo() == null) {
+            return;
         }
+        User userInfoCopy = request.getRequestInfo().getUserInfo();
+        try {
+            log.info("In process of consumer to generate notifications");
+            String applicationStatus = request.getGarbageConnection().getApplicationStatus();
+            String applicationType = request.getGarbageConnection().getApplicationType();
+            String action = request.getGarbageConnection().getProcessInstance() != null
+                    ? request.getGarbageConnection().getProcessInstance().getAction()
+                    : null;
+            List<String> configuredChannelNames;
 
+            log.info("configuredChannelNames for request Type {} is :: {} action :: {}", applicationType, businessService, action);
+
+            if (GCConstants.GARBAGE_RECONNECTION.equalsIgnoreCase(applicationType)
+                    || GCConstants.DISCONNECT_GARBAGE_CONNECTION.equalsIgnoreCase(applicationType))
+                configuredChannelNames = notificationUtil.fetchChannelList(request.getRequestInfo(),
+                        request.getGarbageConnection().getTenantId(), "GC.CREATE", action);
+            else
+                configuredChannelNames = notificationUtil.fetchChannelList(request.getRequestInfo(),
+                        request.getGarbageConnection().getTenantId(), businessService, action);
+            log.info("configuredChannelNames for request Type {} is :: {}", applicationType, configuredChannelNames);
+
+            Property property;
+            try {
+                User userInfo = notificationUtil.getInternalMicroserviceUser(request.getGarbageConnection().getTenantId());
+                request.getRequestInfo().setUserInfo(userInfo);
+                property = validateProperty.getOrValidateProperty(request);
+            } finally {
+                request.getRequestInfo().setUserInfo(userInfoCopy);
+            }
+            if (configuredChannelNames.contains(CHANNEL_NAME_EVENT)
+                    && Boolean.TRUE.equals(config.getIsUserEventsNotificationEnabled())) {
+                EventRequest eventRequest = getEventRequest(request, topic, property, applicationStatus);
+                if (eventRequest != null) {
+                    notificationUtil.sendEventNotification(eventRequest);
+                }
+            }
+            if (configuredChannelNames.contains(CHANNEL_NAME_SMS)
+                    && Boolean.TRUE.equals(config.getIsSMSEnabled())) {
+                List<SMSRequest> smsRequests = getSmsRequest(request, topic, property, applicationStatus);
+                if (!CollectionUtils.isEmpty(smsRequests)) {
+                    notificationUtil.sendSMS(smsRequests);
+                }
+            }
+            if (configuredChannelNames.contains(CHANNEL_NAME_EMAIL)
+                    && Boolean.TRUE.equals(config.getIsEmailNotificationEnabled())) {
+                List<EmailRequest> emailRequests = getEmailRequest(request, topic, property, applicationStatus);
+                if (!CollectionUtils.isEmpty(emailRequests)) {
+                    notificationUtil.sendEmail(emailRequests);
+                }
+            }
+        } catch (Exception ex) {
+            log.error("Error occurred while processing the record from topic : {}", topic, ex);
+        } finally {
+            request.getRequestInfo().setUserInfo(userInfoCopy);
+        }
     }
 
     /**
@@ -275,32 +288,39 @@ public class WorkflowNotificationService {
                                                 String mobileNumber, GarbageConnectionRequest connectionRequest, Property property) {
         String messageTemplate = mobileNumberAndMessage.get(mobileNumber);
         List<ActionItem> items = new ArrayList<>();
-        if (messageTemplate.contains("{Action Button}")) {
+        if (messageTemplate != null && messageTemplate.contains("{Action Button}")) {
             String code = StringUtils.substringBetween(messageTemplate, "{Action Button}", "{/Action Button}");
             messageTemplate = messageTemplate.replace("{Action Button}", "");
             messageTemplate = messageTemplate.replace("{/Action Button}", "");
-            messageTemplate = messageTemplate.replace(code, "");
+            if (code != null) {
+                messageTemplate = messageTemplate.replace(code, "");
+            }
+            String appNo = connectionRequest.getGarbageConnection() != null
+                    ? org.apache.commons.lang3.StringUtils.defaultString(connectionRequest.getGarbageConnection().getApplicationNo())
+                    : "";
+            String propTenantId = property != null
+                    ? org.apache.commons.lang3.StringUtils.defaultString(property.getTenantId())
+                    : "";
             String actionLink = "";
-            if (code.equalsIgnoreCase("Download Application")) {
-                actionLink = config.getNotificationUrl() + config.getViewHistoryLink();
-                actionLink = actionLink.replace(applicationNumberReplacer, connectionRequest.getGarbageConnection().getApplicationNo());
-            }
-            if (code.equalsIgnoreCase("PAY NOW")||code.equalsIgnoreCase("Pay Dues")) {
-                actionLink = config.getNotificationUrl() + config.getViewHistoryLink();
-                actionLink = actionLink.replace(applicationNumberReplacer, connectionRequest.getGarbageConnection().getApplicationNo());
-            }
-            if (code.equalsIgnoreCase("DOWNLOAD RECEIPT")) {
-                actionLink = config.getNotificationUrl() + config.getMyPaymentsLink();
-            }
-            if (code.equalsIgnoreCase("View History Link")) {
-                actionLink = config.getNotificationUrl() + config.getViewHistoryLink();
-                actionLink = actionLink.replace(mobileNoReplacer, mobileNumber);
-                actionLink = actionLink.replace(applicationNumberReplacer, connectionRequest.getGarbageConnection().getApplicationNo());
-                actionLink = actionLink.replace(tenantIdReplacer, property.getTenantId());
-            }
-            if (code.equalsIgnoreCase("Connection Detail Page")) {
-                actionLink = config.getNotificationUrl() + config.getConnectionDetailsLink();
-                actionLink = actionLink.replace(applicationNumberReplacer, connectionRequest.getGarbageConnection().getApplicationNo());
+            if ("Download Application".equalsIgnoreCase(code)
+                    || "PAY NOW".equalsIgnoreCase(code)
+                    || "Pay Dues".equalsIgnoreCase(code)) {
+                actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getViewHistoryLink());
+                actionLink = actionLink.replace(applicationNumberReplacer, appNo);
+            } else if ("DOWNLOAD RECEIPT".equalsIgnoreCase(code)) {
+                actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getMyPaymentsLink());
+            } else if ("View History Link".equalsIgnoreCase(code)) {
+                actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getViewHistoryLink());
+                actionLink = actionLink.replace(mobileNoReplacer, org.apache.commons.lang3.StringUtils.defaultString(mobileNumber));
+                actionLink = actionLink.replace(applicationNumberReplacer, appNo);
+                actionLink = actionLink.replace(tenantIdReplacer, propTenantId);
+            } else if ("Connection Detail Page".equalsIgnoreCase(code)) {
+                actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getConnectionDetailsLink());
+                actionLink = actionLink.replace(applicationNumberReplacer, appNo);
             }
             ActionItem item = ActionItem.builder().actionUrl(actionLink).code(code).build();
             items.add(item);
@@ -363,29 +383,35 @@ public class WorkflowNotificationService {
         }
         log.info("SMS body is "+message);
 
-           //Send the notification to all owners
+            //Send the notification to all owners
             Map<String, String> mobileNumbersAndNames = new HashMap<>();
-            property.getOwners().forEach(owner -> {
-                if (owner.getMobileNumber() != null)
-                {
-                    mobileNumbersAndNames.put(owner.getMobileNumber(),owner.getName());
-                }
-            });
-
-            //send the notification to the connection holders
-            if (!CollectionUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getConnectionHolders())) {
-                garbageConnectionRequest.getGarbageConnection().getConnectionHolders().forEach(holder -> {
-                    if (!StringUtils.isEmpty(holder.getMobileNumber())) {
-                        mobileNumbersAndNames.put(holder.getMobileNumber(),holder.getName());
+            if (property != null && !CollectionUtils.isEmpty(property.getOwners())) {
+                property.getOwners().forEach(owner -> {
+                    if (owner != null && notificationUtil.hasValidMobileNumber(owner.getMobileNumber())) {
+                        mobileNumbersAndNames.put(owner.getMobileNumber(),
+                                !StringUtils.isEmpty(owner.getName()) ? owner.getName() : "Citizen");
                     }
                 });
             }
 
-            
+            //send the notification to the connection holders
+            if (!CollectionUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getConnectionHolders())) {
+                garbageConnectionRequest.getGarbageConnection().getConnectionHolders().forEach(holder -> {
+                    if (holder != null && notificationUtil.hasValidMobileNumber(holder.getMobileNumber())) {
+                        mobileNumbersAndNames.put(holder.getMobileNumber(),
+                                !StringUtils.isEmpty(holder.getName()) ? holder.getName() : "Citizen");
+                    }
+                });
+            }
+
             //Send the notification to applicant
-            if(!StringUtils.isEmpty(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber())&& garbageConnectionRequest.getRequestInfo().getUserInfo().getType().equalsIgnoreCase("CITIZEN"))
-            {
-                mobileNumbersAndNames.put(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), garbageConnectionRequest.getRequestInfo().getUserInfo().getName());
+            if (garbageConnectionRequest.getRequestInfo() != null
+                    && garbageConnectionRequest.getRequestInfo().getUserInfo() != null
+                    && notificationUtil.hasValidMobileNumber(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber())
+                    && "CITIZEN".equalsIgnoreCase(garbageConnectionRequest.getRequestInfo().getUserInfo().getType())) {
+                User reqUser = garbageConnectionRequest.getRequestInfo().getUserInfo();
+                mobileNumbersAndNames.put(reqUser.getMobileNumber(),
+                        !StringUtils.isEmpty(reqUser.getName()) ? reqUser.getName() : "Citizen");
             }
 
 
@@ -458,41 +484,54 @@ public class WorkflowNotificationService {
         //Send the notification to all owners
         Set<String> ownersUuids = new HashSet<>();
 
-        property.getOwners().forEach(owner -> {
-            if (owner.getUuid() != null)
-                ownersUuids.add(owner.getUuid());
-        });
+        if (property != null && !CollectionUtils.isEmpty(property.getOwners())) {
+            property.getOwners().forEach(owner -> {
+                if (owner != null && owner.getUuid() != null)
+                    ownersUuids.add(owner.getUuid());
+            });
+        }
 
         //send the notification to the connection holders
         if (!CollectionUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getConnectionHolders())) {
             garbageConnectionRequest.getGarbageConnection().getConnectionHolders().forEach(holder -> {
-                if (!StringUtils.isEmpty(holder.getUuid())) {
+                if (holder != null && !StringUtils.isEmpty(holder.getUuid())) {
                     ownersUuids.add(holder.getUuid());
                 }
             });
         }
 
-        UserDetailResponse userDetailResponse = fetchUserByUUID(ownersUuids,garbageConnectionRequest.getRequestInfo(),garbageConnectionRequest.getGarbageConnection().getTenantId());
         Map<String, String> mobileNumbersAndNames = new HashMap<>();
-        for(OwnerInfo user:userDetailResponse.getUser())
-        {
-            mobileNumbersAndNames.put(user.getMobileNumber(),user.getName());
-        }
-
-        Set<String> mobileNumbers = new HashSet<String>();
-        mobileNumbers.addAll(mobileNumbersAndNames.keySet());
-
-        Map<String,String> mobileNumberAndEmailId = new HashMap<>();
-        for(OwnerInfo user:userDetailResponse.getUser()) {
-            mobileNumberAndEmailId.put(user.getMobileNumber(), user.getEmailId());
+        Set<String> mobileNumbers = new HashSet<>();
+        Map<String, String> mobileNumberAndEmailId = new HashMap<>();
+        if (!ownersUuids.isEmpty()) {
+            UserDetailResponse userDetailResponse = fetchUserByUUID(ownersUuids,
+                    garbageConnectionRequest.getRequestInfo(), garbageConnectionRequest.getGarbageConnection().getTenantId());
+            if (userDetailResponse != null && !CollectionUtils.isEmpty(userDetailResponse.getUser())) {
+                for (OwnerInfo user : userDetailResponse.getUser()) {
+                    if (user != null && notificationUtil.hasValidMobileNumber(user.getMobileNumber())) {
+                        mobileNumbersAndNames.put(user.getMobileNumber(),
+                                !StringUtils.isEmpty(user.getName()) ? user.getName() : "Citizen");
+                        mobileNumbers.add(user.getMobileNumber());
+                        if (notificationUtil.hasValidEmail(user.getEmailId())) {
+                            mobileNumberAndEmailId.put(user.getMobileNumber(), user.getEmailId().trim());
+                        }
+                    }
+                }
+            }
         }
 
         //Send the notification to applicant
-        if(!StringUtils.isEmpty(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber()))
-        {
-            mobileNumbersAndNames.put(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), garbageConnectionRequest.getRequestInfo().getUserInfo().getName());
-            mobileNumbers.add(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber());
-            mobileNumberAndEmailId.put(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), garbageConnectionRequest.getRequestInfo().getUserInfo().getEmailId());
+        if (garbageConnectionRequest.getRequestInfo() != null
+                && garbageConnectionRequest.getRequestInfo().getUserInfo() != null
+                && notificationUtil.hasValidMobileNumber(garbageConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber())) {
+            User reqUser = garbageConnectionRequest.getRequestInfo().getUserInfo();
+            String name = !StringUtils.isEmpty(reqUser.getName()) ? reqUser.getName()
+                    : notificationUtil.resolveFallbackRecipientName(reqUser);
+            mobileNumbersAndNames.put(reqUser.getMobileNumber(), name);
+            mobileNumbers.add(reqUser.getMobileNumber());
+            if (notificationUtil.hasValidEmail(reqUser.getEmailId())) {
+                mobileNumberAndEmailId.put(reqUser.getMobileNumber(), reqUser.getEmailId().trim());
+            }
         }
 
         Map<String, String> mobileNumberAndMessage = getMessageForMobileNumber(mobileNumbersAndNames,
@@ -504,10 +543,13 @@ public class WorkflowNotificationService {
         List<EmailRequest> emailRequest = new LinkedList<>();
         for (Map.Entry<String, String> entryset : mobileNumberAndEmailId.entrySet()) {
             String customizedMsg = mobileNumberAndMessage.get(entryset.getKey());
-            String subject = customizedMsg.substring(customizedMsg.indexOf("<h2>")+4,customizedMsg.indexOf("</h2>"));
-            String body = customizedMsg.substring(customizedMsg.indexOf("</h2>")+5);
-            Email emailobj = Email.builder().emailTo(Collections.singleton(entryset.getValue())).isHTML(true).body(body).subject(subject).build();
-            EmailRequest email = new EmailRequest(garbageConnectionRequest.getRequestInfo(),emailobj);
+            if (StringUtils.isEmpty(customizedMsg) || !notificationUtil.hasValidEmail(entryset.getValue())) {
+                continue;
+            }
+            String[] subjectAndBody = notificationUtil.extractEmailSubjectAndBody(customizedMsg);
+            Email emailobj = Email.builder().emailTo(Collections.singleton(entryset.getValue().trim())).isHTML(true)
+                    .body(subjectAndBody[1]).subject(subjectAndBody[0]).build();
+            EmailRequest email = new EmailRequest(garbageConnectionRequest.getRequestInfo(), emailobj);
             emailRequest.add(email);
         }
         return emailRequest;
@@ -517,77 +559,85 @@ public class WorkflowNotificationService {
     public Map<String, String> getMessageForMobileNumber(Map<String, String> mobileNumbersAndNames,
                                                          GarbageConnectionRequest garbageConnectionRequest, String message, Property property) {
         Map<String, String> messageToReturn = new HashMap<>();
+        if (StringUtils.isEmpty(message) || CollectionUtils.isEmpty(mobileNumbersAndNames)
+                || garbageConnectionRequest == null || garbageConnectionRequest.getGarbageConnection() == null) {
+            return messageToReturn;
+        }
+        GarbageConnection conn = garbageConnectionRequest.getGarbageConnection();
+        boolean isConnectionNoPresent = !StringUtils.isEmpty(conn.getConnectionNo());
+        String appNo = org.apache.commons.lang3.StringUtils.defaultString(conn.getApplicationNo());
+        String connNo = isConnectionNoPresent ? conn.getConnectionNo() : "NA";
+        String comment = conn.getProcessInstance() != null ? conn.getProcessInstance().getComment() : null;
+        String propTenantId = property != null ? org.apache.commons.lang3.StringUtils.defaultString(property.getTenantId()) : "";
+
         for (Entry<String, String> mobileAndName : mobileNumbersAndNames.entrySet()) {
             String messageToReplace = message;
-            Boolean isConnectionNoPresent = !StringUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getConnectionNo());
 
             if (messageToReplace.contains("{Owner Name}"))
-                messageToReplace = messageToReplace.replace("{Owner Name}", mobileAndName.getValue());
+                messageToReplace = messageToReplace.replace("{Owner Name}",
+                        org.apache.commons.lang3.StringUtils.defaultString(mobileAndName.getValue(), "Citizen"));
             if (messageToReplace.contains("{Service}"))
                 messageToReplace = messageToReplace.replace("{Service}", GCConstants.SERVICE_FIELD_VALUE_NOTIFICATION);
 
-//            if (messageToReplace.contains("{Plumb Info}"))
-//                messageToReplace = getMessageForPlumberInfo(garbageConnectionRequest.getGarbageConnection(), messageToReplace);
-
             if (messageToReplace.contains("{SLA}"))
-                messageToReplace = messageToReplace.replace("{SLA}", getSLAForState(garbageConnectionRequest, property, config.getBusinessServiceValue()));
+                messageToReplace = messageToReplace.replace("{SLA}",
+                        org.apache.commons.lang3.StringUtils.defaultString(
+                                getSLAForState(garbageConnectionRequest, property, config.getBusinessServiceValue())));
 
             if (messageToReplace.contains("{Application number}"))
-                messageToReplace = messageToReplace.replace("{Application number}", garbageConnectionRequest.getGarbageConnection().getApplicationNo());
+                messageToReplace = messageToReplace.replace("{Application number}", appNo);
 
             if (messageToReplace.contains("{Connection number}"))
-                messageToReplace = messageToReplace.replace("{Connection number}", isConnectionNoPresent ? garbageConnectionRequest.getGarbageConnection().getConnectionNo() : "NA");
+                messageToReplace = messageToReplace.replace("{Connection number}", connNo);
 
-            if(messageToReplace.contains("{Reason for Rejection}"))
-                messageToReplace = messageToReplace.replace("{Reason for Rejection}",  garbageConnectionRequest.getGarbageConnection().getProcessInstance().getComment());
+            messageToReplace = notificationUtil.applyDynamicComments(messageToReplace, comment);
 
             if (messageToReplace.contains("{Application download link}")) {
-                String actionLink = config.getNotificationUrl() + config.getViewHistoryLink();
-                actionLink = actionLink.replace(applicationNumberReplacer, garbageConnectionRequest.getGarbageConnection().getApplicationNo());
-                messageToReplace = messageToReplace.replace("{Application download link}", gcServicesUtil.getShortnerURL(actionLink));
+                String actionLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getViewHistoryLink());
+                actionLink = actionLink.replace(applicationNumberReplacer, appNo);
+                messageToReplace = messageToReplace.replace("{Application download link}",
+                        org.apache.commons.lang3.StringUtils.defaultString(gcServicesUtil.getShortnerURL(actionLink)));
             }
 
             if (messageToReplace.contains("{mseva URL}"))
                 messageToReplace = messageToReplace.replace("{mseva URL}",
-                        gcServicesUtil.getShortnerURL(config.getNotificationUrl()));
+                        org.apache.commons.lang3.StringUtils.defaultString(gcServicesUtil.getShortnerURL(config.getNotificationUrl())));
 
             if (messageToReplace.contains("{mseva app link}"))
                 messageToReplace = messageToReplace.replace("{mseva app link}",
-                        gcServicesUtil.getShortnerURL(config.getMSevaAppLink()));
+                        org.apache.commons.lang3.StringUtils.defaultString(gcServicesUtil.getShortnerURL(config.getMSevaAppLink())));
 
             if (messageToReplace.contains("{View History Link}")) {
-                String historyLink = config.getNotificationUrl() + config.getViewHistoryLink();
-                historyLink = historyLink.replace(mobileNoReplacer, mobileAndName.getKey());
-                historyLink = historyLink.replace(applicationNumberReplacer, garbageConnectionRequest.getGarbageConnection().getApplicationNo());
-                historyLink = historyLink.replace(tenantIdReplacer, property.getTenantId());
+                String historyLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getViewHistoryLink());
+                historyLink = historyLink.replace(mobileNoReplacer, org.apache.commons.lang3.StringUtils.defaultString(mobileAndName.getKey()));
+                historyLink = historyLink.replace(applicationNumberReplacer, appNo);
+                historyLink = historyLink.replace(tenantIdReplacer, propTenantId);
                 messageToReplace = messageToReplace.replace("{View History Link}",
-                        gcServicesUtil.getShortnerURL(historyLink));
+                        org.apache.commons.lang3.StringUtils.defaultString(gcServicesUtil.getShortnerURL(historyLink)));
             }
             if (messageToReplace.contains("{payment link}")) {
-                String paymentLink = config.getNotificationUrl() +  config.getViewHistoryLink();
-                paymentLink = paymentLink.replace(mobileNoReplacer, mobileAndName.getKey());
-                paymentLink = paymentLink.replace(applicationNumberReplacer, garbageConnectionRequest.getGarbageConnection().getApplicationNo());
-                paymentLink = paymentLink.replace(tenantIdReplacer, property.getTenantId());
+                String paymentLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getViewHistoryLink());
+                paymentLink = paymentLink.replace(mobileNoReplacer, org.apache.commons.lang3.StringUtils.defaultString(mobileAndName.getKey()));
+                paymentLink = paymentLink.replace(applicationNumberReplacer, appNo);
+                paymentLink = paymentLink.replace(tenantIdReplacer, propTenantId);
                 messageToReplace = messageToReplace.replace("{payment link}",
-                        gcServicesUtil.getShortnerURL(paymentLink));
+                        org.apache.commons.lang3.StringUtils.defaultString(gcServicesUtil.getShortnerURL(paymentLink)));
             }
-			/*if (messageToReplace.contains("{receipt download link}")){
-				messageToReplace = messageToReplace.replace("{receipt download link}",
-						gcServicesUtil.getShortnerURL(config.getNotificationUrl()));
-			}*/
             if (messageToReplace.contains("{connection details page}")) {
-                String connectionDetaislLink = config.getNotificationUrl() + config.getConnectionDetailsLink();
-                connectionDetaislLink = connectionDetaislLink.replace(applicationNumberReplacer,
-                        garbageConnectionRequest.getGarbageConnection().getApplicationNo());
+                String connectionDetaislLink = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+                        + org.apache.commons.lang3.StringUtils.defaultString(config.getConnectionDetailsLink());
+                connectionDetaislLink = connectionDetaislLink.replace(applicationNumberReplacer, appNo);
                 messageToReplace = messageToReplace.replace("{connection details page}",
-                        gcServicesUtil.getShortnerURL(connectionDetaislLink));
+                        org.apache.commons.lang3.StringUtils.defaultString(gcServicesUtil.getShortnerURL(connectionDetaislLink)));
             }
             if (messageToReplace.contains("{Date effective from}")) {
-                if (garbageConnectionRequest.getGarbageConnection().getDateEffectiveFrom() != null) {
+                if (conn.getDateEffectiveFrom() != null) {
+                    long effectiveTs = conn.getDateEffectiveFrom();
                     LocalDate date = Instant
-                            .ofEpochMilli(garbageConnectionRequest.getGarbageConnection().getDateEffectiveFrom() > 10
-                                    ? garbageConnectionRequest.getGarbageConnection().getDateEffectiveFrom()
-                                    : garbageConnectionRequest.getGarbageConnection().getDateEffectiveFrom() * 1000)
+                            .ofEpochMilli(effectiveTs >= 100000000000L ? effectiveTs : effectiveTs * 1000L)
                             .atZone(ZoneId.systemDefault()).toLocalDate();
                     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
                     messageToReplace = messageToReplace.replace("{Date effective from}", date.format(formatter));
@@ -725,7 +775,9 @@ public class WorkflowNotificationService {
             waterObject.put(serviceFee, calResponse.getCalculation().get(0).getCharge());
             waterObject.put(tax, calResponse.getCalculation().get(0).getTaxAmount());
             waterObject.put(propertyKey, property);
-            String tenantId = property.getTenantId().split("\\.")[0];
+            String tenantId = property != null && property.getTenantId() != null
+                    ? property.getTenantId().split("\\.")[0]
+                    : "";
             String fileStoreId = getFielStoreIdFromPDFService(waterObject, garbageConnectionRequest.getRequestInfo(), tenantId);
             return getApplicationDownloadLink(tenantId, fileStoreId);
         } catch (Exception ex) {
@@ -823,9 +875,14 @@ public class WorkflowNotificationService {
         URL.append(service).append("/_search").append("?").append("consumerCodes=").append(consumerCode)
                 .append("&").append("tenantId=").append(garbageConnectionRequest.getGarbageConnection().getTenantId());
         RequestInfoWrapper requestInfoWrapper = RequestInfoWrapper.builder().requestInfo(garbageConnectionRequest.getRequestInfo()).build();
-        Object response = serviceRequestRepository.fetchResult(URL,requestInfoWrapper);
-        PaymentResponse paymentResponse = mapper.convertValue(response, PaymentResponse.class);
-        return paymentResponse.getPayments().get(0).getPaymentDetails().get(0).getReceiptNumber();
+        Object response = serviceRequestRepository.fetchResult(URL, requestInfoWrapper);
+        PaymentResponse paymentResponse = response != null ? mapper.convertValue(response, PaymentResponse.class) : null;
+        if (paymentResponse != null && !CollectionUtils.isEmpty(paymentResponse.getPayments())
+                && !CollectionUtils.isEmpty(paymentResponse.getPayments().get(0).getPaymentDetails())) {
+            return org.apache.commons.lang3.StringUtils
+                    .defaultString(paymentResponse.getPayments().get(0).getPaymentDetails().get(0).getReceiptNumber());
+        }
+        return "";
     }
 
     /**
@@ -838,16 +895,17 @@ public class WorkflowNotificationService {
      */
     public UserDetailResponse fetchUserByUUID(Set<String> uuids, RequestInfo requestInfo, String tenantId) {
         User userInfoCopy = requestInfo.getUserInfo();
+        try {
+            User userInfo = notificationUtil.getInternalMicroserviceUser(tenantId);
+            requestInfo.setUserInfo(userInfo);
 
-        User userInfo = notificationUtil.getInternalMicroserviceUser(tenantId);
-        requestInfo.setUserInfo(userInfo);
+            UserSearchRequest userSearchRequest = userService.getBaseUserSearchRequest(tenantId, requestInfo);
+            userSearchRequest.setUuid(uuids);
 
-        UserSearchRequest userSearchRequest = userService.getBaseUserSearchRequest(tenantId, requestInfo);
-        userSearchRequest.setUuid(uuids);
-
-        UserDetailResponse userDetailResponse = userService.getUser(userSearchRequest);
-        requestInfo.setUserInfo(userInfoCopy);
-        return userDetailResponse;
+            return userService.getUser(userSearchRequest);
+        } finally {
+            requestInfo.setUserInfo(userInfoCopy);
+        }
     }
 
     /**
@@ -860,16 +918,17 @@ public class WorkflowNotificationService {
      */
     public UserDetailResponse fetchUserByUsername(String username, RequestInfo requestInfo, String tenantId) {
         User userInfoCopy = requestInfo.getUserInfo();
+        try {
+            User userInfo = notificationUtil.getInternalMicroserviceUser(tenantId);
+            requestInfo.setUserInfo(userInfo);
 
-        User userInfo = notificationUtil.getInternalMicroserviceUser(tenantId);
-        requestInfo.setUserInfo(userInfo);
+            UserSearchRequest userSearchRequest = userService.getBaseUserSearchRequest(tenantId, requestInfo);
+            userSearchRequest.setUserName(username);
 
-        UserSearchRequest userSearchRequest = userService.getBaseUserSearchRequest(tenantId, requestInfo);
-        userSearchRequest.setUserName(username);
-
-        UserDetailResponse userDetailResponse = userService.getUser(userSearchRequest);
-        requestInfo.setUserInfo(userInfoCopy);
-        return userDetailResponse;
+            return userService.getUser(userSearchRequest);
+        } finally {
+            requestInfo.setUserInfo(userInfoCopy);
+        }
     }
 
 }

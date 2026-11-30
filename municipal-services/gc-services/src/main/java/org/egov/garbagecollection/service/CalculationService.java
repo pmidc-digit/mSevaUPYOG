@@ -58,13 +58,17 @@ public class CalculationService {
 	 *
 	 */
 	public void calculateFeeAndGenerateDemand(GarbageConnectionRequest request, Property property) {
+		if (request == null || request.getGarbageConnection() == null
+				|| request.getGarbageConnection().getProcessInstance() == null) {
+			return;
+		}
 		String action = request.getGarbageConnection().getProcessInstance().getAction();
+		String applicationType = request.getGarbageConnection().getApplicationType();
 		boolean isReconnect = request.isReconnectRequest()
-				|| request.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.GARBAGE_RECONNECTION);
+				|| GCConstants.GARBAGE_RECONNECTION.equalsIgnoreCase(applicationType);
 
 		boolean isNewGcSubmit = GCConstants.SUBMIT_APPLICATION_CONST.equalsIgnoreCase(action)
-				&& request.getGarbageConnection().getApplicationType()
-						.equalsIgnoreCase(GCConstants.NEW_GARBAGE_CONNECTION);
+				&& GCConstants.NEW_GARBAGE_CONNECTION.equalsIgnoreCase(applicationType);
 
 		if ((GCConstants.APPROVE_CONNECTION_CONST.equalsIgnoreCase(action) && !isReconnect) || isNewGcSubmit) {
 			CalculationCriteria criteria = CalculationCriteria.builder()
@@ -80,7 +84,7 @@ public class CalculationService {
 				log.error("Calculation response error!!", ex);
 				throw new CustomException("WATER_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
 			}
-		} else if (GCConstants.APPROVE_DISCONNECTION_CONST.equalsIgnoreCase(request.getGarbageConnection().getProcessInstance().getAction())) {
+		} else if (GCConstants.APPROVE_DISCONNECTION_CONST.equalsIgnoreCase(action)) {
 			CalculationCriteria criteria = CalculationCriteria.builder()
 					.applicationNo(request.getGarbageConnection().getApplicationNo())
 					.garbageConnection(request.getGarbageConnection())
@@ -98,7 +102,7 @@ public class CalculationService {
 				throw new CustomException("WATER_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
 			}
 		}
-		else if (GCConstants.RECONNECT_DISCONNECTION_CONST.equalsIgnoreCase(request.getGarbageConnection().getProcessInstance().getAction()) && (request.isReconnectRequest() || request.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.GARBAGE_RECONNECTION))) {
+		else if (GCConstants.RECONNECT_DISCONNECTION_CONST.equalsIgnoreCase(action) && isReconnect) {
 			CalculationCriteria criteria = CalculationCriteria.builder()
 					.applicationNo(request.getGarbageConnection().getApplicationNo())
 					.garbageConnection(request.getGarbageConnection())
@@ -123,9 +127,11 @@ public class CalculationService {
 			Object result = serviceRequestRepository.fetchResult(getFetchBillURL(tenantId, connectionNo)
 					, RequestInfoWrapper.builder().requestInfo(requestInfo).build());
 			BillResponse billResponse = mapper.convertValue(result, BillResponse.class);
-			for (Bill bill : billResponse.getBill()) {
-				if (bill.getTotalAmount().equals(BigDecimal.valueOf(0.0))) {
-					isNoPayment = true;
+			if (billResponse != null && billResponse.getBill() != null) {
+				for (Bill bill : billResponse.getBill()) {
+					if (bill.getTotalAmount() != null && bill.getTotalAmount().compareTo(BigDecimal.ZERO) == 0) {
+						isNoPayment = true;
+					}
 				}
 			}
 		} catch (Exception ex) {
@@ -140,9 +146,11 @@ public class CalculationService {
 			Object result = serviceRequestRepository.fetchResult(getFetchBillURLForReconnect(tenantId, connectionNo)
 					, RequestInfoWrapper.builder().requestInfo(requestInfo).build());
 			BillResponse billResponse = mapper.convertValue(result, BillResponse.class);
-			for (Bill bill : billResponse.getBill()) {
-				if (bill.getTotalAmount().equals(BigDecimal.valueOf(0.0))) {
-					isNoPayment = true;
+			if (billResponse != null && billResponse.getBill() != null) {
+				for (Bill bill : billResponse.getBill()) {
+					if (bill.getTotalAmount() != null && bill.getTotalAmount().compareTo(BigDecimal.ZERO) == 0) {
+						isNoPayment = true;
+					}
 				}
 			}
 		} catch (Exception ex) {
@@ -170,7 +178,7 @@ public class CalculationService {
 				.append(GCConstants.SEPARATER).append(GCConstants.CONSUMER_CODE_SEARCH_FIELD_NAME)
 				.append(connectionNo).append(GCConstants.SEPARATER)
 				.append(GCConstants.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)
-				.append("WSReconnection");
+				.append(config.getReconnectBusinessServiceName() != null ? config.getReconnectBusinessServiceName() : "GCReconnection");
 	}
 
 	/**
@@ -191,8 +199,8 @@ public class CalculationService {
 
 		// Tax period convention: fromDate = UTC midnight (1st of month),
 		//                        toDate   = IST 23:59:59 (last day) → UTC epoch ms
-		java.time.YearMonth prevMonth = java.time.YearMonth.now().minusMonths(1);
 		java.time.ZoneId ist = java.time.ZoneId.of("Asia/Kolkata");
+		java.time.YearMonth prevMonth = java.time.YearMonth.now(ist).minusMonths(1);
 
 		long fromDate = prevMonth.atDay(1)
 				.atStartOfDay(java.time.ZoneOffset.UTC)   // 00:00:00 UTC

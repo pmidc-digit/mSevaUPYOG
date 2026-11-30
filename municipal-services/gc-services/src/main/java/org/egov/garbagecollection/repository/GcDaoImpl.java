@@ -114,12 +114,14 @@ public class GcDaoImpl implements GcDao {
 			return 0;
 
 		Integer count = jdbcTemplate.queryForObject(query, preparedStatement.toArray(), Integer.class);
-		return count;
+		return count != null ? count : 0;
 	}
 	
 	@Override
 	public void updateGarbageConnection(GarbageConnectionRequest garbageConnectionRequest, boolean isStateUpdatable) {
-		String reqAction = garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAction();
+		String reqAction = garbageConnectionRequest.getGarbageConnection().getProcessInstance() != null
+				? garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAction()
+				: null;
 		
 		if (isStateUpdatable) 
 		{
@@ -127,7 +129,10 @@ public class GcDaoImpl implements GcDao {
 			{
 				garbageConnectionRequest.getGarbageConnection().setStatus(Connection.StatusEnum.INACTIVE);
 			}
-			if ((garbageConnectionRequest.isReconnectRequest() || garbageConnectionRequest.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.GARBAGE_RECONNECTION)) && GCConstants.ACTIVATE_CONNECTION_CONST.equalsIgnoreCase(reqAction)) {
+			if ((garbageConnectionRequest.isReconnectRequest()
+					|| GCConstants.GARBAGE_RECONNECTION.equalsIgnoreCase(
+							garbageConnectionRequest.getGarbageConnection().getApplicationType()))
+					&& GCConstants.ACTIVATE_CONNECTION_CONST.equalsIgnoreCase(reqAction)) {
 				garbageConnectionRequest.getGarbageConnection().setStatus(Connection.StatusEnum.ACTIVE);
 			}
 			else if(garbageConnectionRequest.getGarbageConnection().isIsworkflowdisabled())
@@ -203,14 +208,14 @@ public class GcDaoImpl implements GcDao {
 	}
 
 	public Boolean isSearchOpen(User userInfo) {
-
-		return userInfo.getType().equalsIgnoreCase("SYSTEM")
+		return userInfo != null && "SYSTEM".equalsIgnoreCase(userInfo.getType())
+				&& userInfo.getRoles() != null
 				&& userInfo.getRoles().stream().map(Role::getCode).collect(Collectors.toSet()).contains("ANONYMOUS");
 	}
 
 	public Boolean iscitizenSearch(User userInfo) {
-
-		return userInfo.getType().equalsIgnoreCase("CITIZEN")
+		return userInfo != null && "CITIZEN".equalsIgnoreCase(userInfo.getType())
+				&& userInfo.getRoles() != null
 				&& userInfo.getRoles().stream().map(Role::getCode).collect(Collectors.toSet()).contains("CITIZEN");
 	}
 	
@@ -328,8 +333,7 @@ public class GcDaoImpl implements GcDao {
 
 	@Override
 	public List<String> fetchGarbageConnectionIds(SearchCriteria criteria) {
-		// TODO Auto-generated method stub
-		return null;
+		return fetchGarbageConIds(criteria);
 	}
 	
 }

@@ -45,33 +45,41 @@ public class EditNotificationService {
 	
 
 	public void sendEditNotification(GarbageConnectionRequest request) {
+		if (request == null || request.getGarbageConnection() == null || request.getRequestInfo() == null) {
+			return;
+		}
+		User userInfoCopy = request.getRequestInfo().getUserInfo();
 		try {
-			String applicationStatus = request.getGarbageConnection().getApplicationStatus();
-			List<String> configuredChannelNames =  notificationUtil.fetchChannelList(request.getRequestInfo(), request.getGarbageConnection().getTenantId(), GARBAGE_SERVICE_BUSINESS_ID, request.getGarbageConnection().getProcessInstance().getAction());
+			String action = request.getGarbageConnection().getProcessInstance() != null
+					? request.getGarbageConnection().getProcessInstance().getAction()
+					: null;
+			List<String> configuredChannelNames = notificationUtil.fetchChannelList(request.getRequestInfo(),
+					request.getGarbageConnection().getTenantId(), GARBAGE_SERVICE_BUSINESS_ID, action);
 
-			User userInfoCopy = request.getRequestInfo().getUserInfo();
-			User userInfo = notificationUtil.getInternalMicroserviceUser(request.getGarbageConnection().getTenantId());
-			request.getRequestInfo().setUserInfo(userInfo);
+			Property property;
+			try {
+				User userInfo = notificationUtil
+						.getInternalMicroserviceUser(request.getGarbageConnection().getTenantId());
+				request.getRequestInfo().setUserInfo(userInfo);
+				property = validateProperty.getOrValidateProperty(request);
+			} finally {
+				request.getRequestInfo().setUserInfo(userInfoCopy);
+			}
 
-			Property property = validateProperty.getOrValidateProperty(request);
-
-			request.getRequestInfo().setUserInfo(userInfoCopy);
-
-			if(configuredChannelNames.contains(CHANNEL_NAME_EVENT)) {
-				if (config.getIsUserEventsNotificationEnabled() != null && config.getIsUserEventsNotificationEnabled()) {
-					EventRequest eventRequest = getEventRequest(request, property);
-					if (eventRequest != null) {
-						notificationUtil.sendEventNotification(eventRequest);
-					}
+			if (configuredChannelNames.contains(CHANNEL_NAME_EVENT)
+					&& Boolean.TRUE.equals(config.getIsUserEventsNotificationEnabled())) {
+				EventRequest eventRequest = getEventRequest(request, property);
+				if (eventRequest != null) {
+					notificationUtil.sendEventNotification(eventRequest);
 				}
 			}
-			if(configuredChannelNames.contains(CHANNEL_NAME_SMS)){
-				if (config.getIsSMSEnabled() != null && config.getIsSMSEnabled()) {
+			if (configuredChannelNames.contains(CHANNEL_NAME_SMS)
+					&& Boolean.TRUE.equals(config.getIsSMSEnabled())) {
 				List<SMSRequest> smsRequests = getSmsRequest(request, property);
 				if (!CollectionUtils.isEmpty(smsRequests)) {
 					notificationUtil.sendSMS(smsRequests);
 				}
-			}}
+			}
 		} catch (Exception ex) {
 			log.error("Exception when trying to send notification. ", ex);
 		}
@@ -82,38 +90,43 @@ public class EditNotificationService {
 				.getLocalizationMessages(property.getTenantId(), waterConnectionRequest.getRequestInfo());
 		ProcessInstance workflow = waterConnectionRequest.getGarbageConnection().getProcessInstance();
 
+		String workflowAction = workflow != null ? workflow.getAction() : "";
 		String code = GCConstants.WS_EDIT_IN_APP;
-		if ((!workflow.getAction().equalsIgnoreCase(GCConstants.ACTIVATE_CONNECTION))
+		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& gcServicesUtil.isModifyConnectionRequestForNotification(waterConnectionRequest)) {
 			code = GCConstants.WS_MODIFY_IN_APP;
 		}
-		if ((!workflow.getAction().equalsIgnoreCase(GCConstants.ACTIVATE_CONNECTION)) &&
-				(!workflow.getAction().equalsIgnoreCase(APPROVE_CONNECTION)) && gcServicesUtil.isDisconnectConnectionRequest(waterConnectionRequest)) {
+		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
+				&& (!APPROVE_CONNECTION.equalsIgnoreCase(workflowAction))
+				&& gcServicesUtil.isDisconnectConnectionRequest(waterConnectionRequest)) {
 			code = WS_DISCONNECT_EDIT_INAPP;
 		}
 
 		String message = notificationUtil.getCustomizedMsg(code, localizationMessage);
 		if (message == null) {
-			log.info("No localized message found!!, Using default message");
 			message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_EDIT_APP_MSG, localizationMessage);
-			if(code.equalsIgnoreCase(GCConstants.WS_MODIFY_IN_APP))
+			if (code.equalsIgnoreCase(GCConstants.WS_MODIFY_IN_APP))
 				message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_MODIFY_APP_MSG, localizationMessage);
+		}
+		if (message == null || message.trim().isEmpty()) {
+			return null;
 		}
 
 		Map<String, String> mobileNumbersAndNames = new HashMap<>();
 		Map<String, String> mapOfPhoneNoAndUUIDs = new HashMap<>();
 
 		Set<String> ownersMobileNumbers = new HashSet<>();
-		//Send the notification to all owners
-		property.getOwners().forEach(owner -> {
-			if (owner.getMobileNumber() != null)
-				ownersMobileNumbers.add(owner.getMobileNumber());
-		});
+		if (property != null && !CollectionUtils.isEmpty(property.getOwners())) {
+			property.getOwners().forEach(owner -> {
+				if (owner != null && owner.getMobileNumber() != null)
+					ownersMobileNumbers.add(owner.getMobileNumber());
+			});
+		}
 
 		//send the notification to the connection holders
 		if (!CollectionUtils.isEmpty(waterConnectionRequest.getGarbageConnection().getConnectionHolders())) {
 			waterConnectionRequest.getGarbageConnection().getConnectionHolders().forEach(holder -> {
-				if (!StringUtils.isEmpty(holder.getMobileNumber())) {
+				if (holder != null && !StringUtils.isEmpty(holder.getMobileNumber())) {
 					ownersMobileNumbers.add(holder.getMobileNumber());
 				}
 			});
@@ -121,9 +134,10 @@ public class EditNotificationService {
 
 		for (String mobileNumber : ownersMobileNumbers) {
 			UserDetailResponse userDetailResponse = workflowNotificationService.fetchUserByUsername(mobileNumber, waterConnectionRequest.getRequestInfo(), waterConnectionRequest.getGarbageConnection().getTenantId());
-			if (!CollectionUtils.isEmpty(userDetailResponse.getUser())) {
+			if (userDetailResponse != null && !CollectionUtils.isEmpty(userDetailResponse.getUser())) {
 				OwnerInfo user = userDetailResponse.getUser().get(0);
-				mobileNumbersAndNames.put(user.getMobileNumber(), user.getName());
+				mobileNumbersAndNames.put(user.getMobileNumber(),
+						!StringUtils.isEmpty(user.getName()) ? user.getName() : "Citizen");
 				mapOfPhoneNoAndUUIDs.put(user.getMobileNumber(), user.getUuid());
 			} else {
 				log.info("No User for mobile {} skipping event", mobileNumber);
@@ -131,9 +145,13 @@ public class EditNotificationService {
 		}
 
 		//Send the notification to applicant
-		if (!StringUtils.isEmpty(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber())) {
-			mobileNumbersAndNames.put(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), waterConnectionRequest.getRequestInfo().getUserInfo().getName());
-			mapOfPhoneNoAndUUIDs.put(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), waterConnectionRequest.getRequestInfo().getUserInfo().getUuid());
+		if (waterConnectionRequest.getRequestInfo().getUserInfo() != null
+				&& !StringUtils.isEmpty(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber())) {
+			User reqUser = waterConnectionRequest.getRequestInfo().getUserInfo();
+			String name = !StringUtils.isEmpty(reqUser.getName()) ? reqUser.getName()
+					: notificationUtil.resolveFallbackRecipientName(reqUser);
+			mobileNumbersAndNames.put(reqUser.getMobileNumber(), name);
+			mapOfPhoneNoAndUUIDs.put(reqUser.getMobileNumber(), reqUser.getUuid());
 		}
 
 		Map<String, String> mobileNumberAndMessage = workflowNotificationService.getMessageForMobileNumber(mobileNumbersAndNames, waterConnectionRequest, message, property);
@@ -171,54 +189,68 @@ public class EditNotificationService {
 				.getLocalizationMessages(property.getTenantId(), waterConnectionRequest.getRequestInfo());
 		ProcessInstance workflow = waterConnectionRequest.getGarbageConnection().getProcessInstance();
 
+		String workflowAction = workflow != null ? workflow.getAction() : "";
 		String code = GCConstants.WS_EDIT_SMS;
-		if ((!workflow.getAction().equalsIgnoreCase(GCConstants.ACTIVATE_CONNECTION))
+		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& gcServicesUtil.isModifyConnectionRequestForNotification(waterConnectionRequest)) {
 			code = WS_MODIFY_SMS;
 		}
-		if ((!workflow.getAction().equalsIgnoreCase(GCConstants.ACTIVATE_CONNECTION)) &&
-				(!workflow.getAction().equalsIgnoreCase(APPROVE_CONNECTION)) && gcServicesUtil.isDisconnectConnectionRequest(waterConnectionRequest)) {
+		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
+				&& (!APPROVE_CONNECTION.equalsIgnoreCase(workflowAction))
+				&& gcServicesUtil.isDisconnectConnectionRequest(waterConnectionRequest)) {
 			code = WS_DISCONNECT_EDIT_SMS;
 		}
 		
 		String message = notificationUtil.getCustomizedMsg(code, localizationMessage);
 		if (message == null) {
-			log.info("No localized message found!!, Using default message");
 			message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_EDIT_SMS_MSG, localizationMessage);
-			if(code.equalsIgnoreCase(GCConstants.WS_MODIFY_SMS))
+			if (code.equalsIgnoreCase(GCConstants.WS_MODIFY_SMS))
 				message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_MODIFY_SMS_MSG, localizationMessage);
 		}
+		if (message == null || message.trim().isEmpty()) {
+			return Collections.emptyList();
+		}
 
-			//Send the notification to all owners
 		Set<String> ownersUuids = new HashSet<>();
-		property.getOwners().forEach(owner -> {
-				if (owner.getUuid() != null)
-				{
+		if (property != null && !CollectionUtils.isEmpty(property.getOwners())) {
+			property.getOwners().forEach(owner -> {
+				if (owner != null && owner.getUuid() != null) {
 					ownersUuids.add(owner.getUuid());
 				}
 			});
+		}
 
-			//send the notification to the connection holders
-			if(!CollectionUtils.isEmpty(waterConnectionRequest.getGarbageConnection().getConnectionHolders())) {
-				waterConnectionRequest.getGarbageConnection().getConnectionHolders().forEach(holder -> {
-					if (!org.apache.commons.lang.StringUtils.isEmpty(holder.getUuid())) {
-						ownersUuids.add(holder.getUuid());
+		//send the notification to the connection holders
+		if (!CollectionUtils.isEmpty(waterConnectionRequest.getGarbageConnection().getConnectionHolders())) {
+			waterConnectionRequest.getGarbageConnection().getConnectionHolders().forEach(holder -> {
+				if (holder != null && !org.apache.commons.lang.StringUtils.isEmpty(holder.getUuid())) {
+					ownersUuids.add(holder.getUuid());
+				}
+			});
+		}
+
+		Map<String, String> mobileNumbersAndNames = new HashMap<>();
+		if (!ownersUuids.isEmpty()) {
+			UserDetailResponse userDetailResponse = workflowNotificationService.fetchUserByUUID(ownersUuids,
+					waterConnectionRequest.getRequestInfo(), waterConnectionRequest.getGarbageConnection().getTenantId());
+			if (userDetailResponse != null && !CollectionUtils.isEmpty(userDetailResponse.getUser())) {
+				for (OwnerInfo user : userDetailResponse.getUser()) {
+					if (user != null && notificationUtil.hasValidMobileNumber(user.getMobileNumber())) {
+						mobileNumbersAndNames.put(user.getMobileNumber(),
+								!StringUtils.isEmpty(user.getName()) ? user.getName() : "Citizen");
 					}
-				});
+				}
 			}
+		}
 
-			UserDetailResponse userDetailResponse = workflowNotificationService.fetchUserByUUID(ownersUuids,waterConnectionRequest.getRequestInfo(),waterConnectionRequest.getGarbageConnection().getTenantId());
-			Map<String, String> mobileNumbersAndNames = new HashMap<>();
-			for(OwnerInfo user:userDetailResponse.getUser())
-			{
-				mobileNumbersAndNames.put(user.getMobileNumber(),user.getName());
-			}
-
-			//Send the notification to applicant
-			if(!org.apache.commons.lang.StringUtils.isEmpty(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber()))
-			{
-				mobileNumbersAndNames.put(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber(), waterConnectionRequest.getRequestInfo().getUserInfo().getName());
-			}
+		//Send the notification to applicant
+		if (waterConnectionRequest.getRequestInfo().getUserInfo() != null
+				&& !org.apache.commons.lang.StringUtils.isEmpty(waterConnectionRequest.getRequestInfo().getUserInfo().getMobileNumber())) {
+			User reqUser = waterConnectionRequest.getRequestInfo().getUserInfo();
+			String name = !StringUtils.isEmpty(reqUser.getName()) ? reqUser.getName()
+					: notificationUtil.resolveFallbackRecipientName(reqUser);
+			mobileNumbersAndNames.put(reqUser.getMobileNumber(), name);
+		}
 
 		Map<String, String> mobileNumberAndMessage = workflowNotificationService
 				.getMessageForMobileNumber(mobileNumbersAndNames, waterConnectionRequest, message, property);

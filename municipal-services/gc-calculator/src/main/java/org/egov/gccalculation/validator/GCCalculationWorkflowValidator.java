@@ -31,7 +31,7 @@ public class GCCalculationWorkflowValidator {
 	    Map<String,String> errorMap = new HashMap<>();
 		 List<GarbageConnection> waterConnectionList = util.getWaterConnection(requestInfo,connectionNo,tenantId);
 		 GarbageConnection waterConnection = null;
-		 if(waterConnectionList != null){
+		 if(!CollectionUtils.isEmpty(waterConnectionList)){
 			 int size = waterConnectionList.size();
 			 waterConnection = waterConnectionList.get(size-1);
 
@@ -40,8 +40,11 @@ public class GCCalculationWorkflowValidator {
 
 			 String propertyId = waterConnection.getPropertyId();
 			 Property property = util.getProperty(requestInfo,tenantId,propertyId);
-			 //String propertyApplicationNumber = property.getAcknowldgementNumber();
-			 propertyValidation(requestInfo,tenantId,property,errorMap);
+			 if (property != null) {
+				 propertyValidation(requestInfo,tenantId,property,errorMap);
+			 } else {
+				 errorMap.put("PROPERTY_ERROR", "Property object is null");
+			 }
 		 }
 		 else{
 			 errorMap.put("WATER_CONNECTION_ERROR",
@@ -66,16 +69,16 @@ public class GCCalculationWorkflowValidator {
 	public void propertyValidation(RequestInfo requestInfo, String tenantId, Property property,
 			Map<String, String> errorMap) {
 		Boolean isApplicationApproved = propertyWorkflowValidation(requestInfo, tenantId, property.getAcknowldgementNumber());
-		JSONObject mdmsResponse=getWnsPTworkflowConfig(requestInfo,tenantId);
-		log.info("Property details "+property.getStatus());
-		if(mdmsResponse.getBoolean("inWorkflowStatusAllowed")&&!isApplicationApproved){
-			if(property.getStatus()!=null && property.getStatus().equals(Status.INWORKFLOW))
-				isApplicationApproved=true;
+		JSONObject mdmsResponse = getWnsPTworkflowConfig(requestInfo, tenantId);
+		log.info("Property details {}", property.getStatus());
+		if (mdmsResponse.optBoolean("inWorkflowStatusAllowed", false) && !isApplicationApproved) {
+			if (property.getStatus() != null && property.getStatus().equals(Status.INWORKFLOW))
+				isApplicationApproved = true;
 		}
 
-		if((property.getStatus().equals(Status.PENDINGWS)))
-                       isApplicationApproved=true;
-		
+		if (property.getStatus() != null && property.getStatus().equals(Status.PENDINGWS))
+			isApplicationApproved = true;
+
 		if (!isApplicationApproved)
 			errorMap.put("PROPERTY_APPLICATION_ERROR",
 					"Demand cannot be generated as property application with application number "
@@ -83,12 +86,14 @@ public class GCCalculationWorkflowValidator {
 	}
 
 	public Boolean workflowValidation(RequestInfo requestInfo, String tenantId, String businessIds) {
-		List<ProcessInstance> processInstancesList = util.getWorkFlowProcessInstance(requestInfo,tenantId,businessIds);
+		List<ProcessInstance> processInstancesList = util.getWorkFlowProcessInstance(requestInfo, tenantId, businessIds);
 		Boolean isAddingMeterReadingAllowed = false;
-
+		if (CollectionUtils.isEmpty(processInstancesList)) {
+			return isAddingMeterReadingAllowed;
+		}
 		for (ProcessInstance processInstances : processInstancesList) {
-				
-			if (processInstances.getState().getIsTerminateState()) {
+			if (processInstances != null && processInstances.getState() != null
+					&& Boolean.TRUE.equals(processInstances.getState().getIsTerminateState())) {
 				isAddingMeterReadingAllowed = true;
 			}
 		}
@@ -97,28 +102,39 @@ public class GCCalculationWorkflowValidator {
 	}
 
 	public Boolean propertyWorkflowValidation(RequestInfo requestInfo, String tenantId, String businessIds) {
-		List<ProcessInstance> processInstancesList = util.getWorkFlowProcessInstance(requestInfo,tenantId,businessIds);
+		List<ProcessInstance> processInstancesList = util.getWorkFlowProcessInstance(requestInfo, tenantId, businessIds);
 		Boolean isApplicationApproved = false;
-
+		if (CollectionUtils.isEmpty(processInstancesList)) {
+			return isApplicationApproved;
+		}
 		for (ProcessInstance processInstances : processInstancesList) {
-			if (processInstances.getState().getIsTerminateState()) {
+			if (processInstances != null && processInstances.getState() != null
+					&& Boolean.TRUE.equals(processInstances.getState().getIsTerminateState())) {
 				isApplicationApproved = true;
 			}
 		}
 
 		return isApplicationApproved;
 	}
-	public JSONObject getWnsPTworkflowConfig(RequestInfo requestInfo, String tenantId){
-		tenantId = tenantId.split("\\.")[0];
+
+	public JSONObject getWnsPTworkflowConfig(RequestInfo requestInfo, String tenantId) {
+		String stateTenant = (tenantId != null && tenantId.contains(".")) ? tenantId.split("\\.")[0] : tenantId;
 		List<String> propertyModuleMasters = new ArrayList<>(Arrays.asList("PTWorkflow"));
-		Map<String, List<String>> codes = mdmsValidator.getAttributeValues(tenantId,MRConstants.PROPERTY_MASTER_MODULE, propertyModuleMasters, "$.*",
-				MRConstants.PROPERTY_JSONPATH_ROOT,requestInfo);
-		JSONObject obj = new JSONObject(codes);
-		JSONArray configArray = obj.getJSONArray("PTWorkflow");
+		Map<String, List<String>> codes = mdmsValidator.getAttributeValues(stateTenant, MRConstants.PROPERTY_MASTER_MODULE,
+				propertyModuleMasters, "$.*", MRConstants.PROPERTY_JSONPATH_ROOT, requestInfo);
 		JSONObject response = new JSONObject();
-		for(int i=0;i<configArray.length();i++){
-			if(configArray.getJSONObject(i).getBoolean("enable"))
-				response=configArray.getJSONObject(i);
+		if (codes == null) {
+			return response;
+		}
+		JSONObject obj = new JSONObject(codes);
+		JSONArray configArray = obj.optJSONArray("PTWorkflow");
+		if (configArray != null) {
+			for (int i = 0; i < configArray.length(); i++) {
+				JSONObject cfg = configArray.optJSONObject(i);
+				if (cfg != null && cfg.optBoolean("enable", false)) {
+					response = cfg;
+				}
+			}
 		}
 		return response;
 	}

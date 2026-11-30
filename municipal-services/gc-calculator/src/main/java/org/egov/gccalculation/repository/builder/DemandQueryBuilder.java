@@ -80,7 +80,7 @@ public class DemandQueryBuilder {
 		query.append(" dmd.status='ACTIVE' ");
 
 		addAndClause(query);
-		query.append(" dmd.businessservice='WS' ");
+		query.append(" dmd.businessservice='GC' ");
 
 //		addAndClause(query);
 //		query.append(" sum (dmd.taxamount - dmd.collectionamount) > 0 ");
@@ -92,8 +92,8 @@ public class DemandQueryBuilder {
 
 		if(consumerCodes!=null && !consumerCodes.isEmpty()){
 			addAndClause(query);
-			query.append(" dmd.consumercode IN ("
-					+getIdQueryForStrings(consumerCodes));
+			query.append(" dmd.consumercode IN (" + createQuery(consumerCodes) + ")");
+			addToPreparedStatement(preparedStmtList, consumerCodes);
 		}
 		log.info("Fetch Demands scheduler query: {}", query.toString());
 
@@ -105,17 +105,19 @@ public class DemandQueryBuilder {
 		return true;
 	}
 
-	private static String getIdQueryForStrings(Set<String> idList) {
-
-		StringBuilder query = new StringBuilder();
-		if (!idList.isEmpty()) {
-
-			String[] list = idList.toArray(new String[idList.size()]);
-			query.append("'"+list[0]+"'");
-			for (int i = 1; i < idList.size(); i++) {
-				query.append("," + "'"+list[i]+"'");
+	private String createQuery(Set<String> ids) {
+		StringBuilder builder = new StringBuilder();
+		int length = ids.size();
+		for (int i = 0; i < length; i++) {
+			builder.append("?");
+			if (i != length - 1) {
+				builder.append(", ");
 			}
 		}
-		return query.append(")").toString();
+		return builder.toString();
+	}
+
+	private void addToPreparedStatement(List<Object> preparedStatement, Set<String> ids) {
+		preparedStatement.addAll(ids);
 	}
 }

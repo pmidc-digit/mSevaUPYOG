@@ -31,8 +31,11 @@ public class EnrichmentService {
 	private ObjectMapper mapper;
 
 	public void enrichMeterReadingRequest(MeterConnectionRequest meterConnectionRequest) {
-		AuditDetails auditDetails = getAuditDetails(meterConnectionRequest.getRequestInfo().getUserInfo().getUuid(),
-				true);
+		String uuid = meterConnectionRequest.getRequestInfo() != null
+				&& meterConnectionRequest.getRequestInfo().getUserInfo() != null
+						? meterConnectionRequest.getRequestInfo().getUserInfo().getUuid()
+						: null;
+		AuditDetails auditDetails = getAuditDetails(uuid, true);
 		meterConnectionRequest.getMeterReading().setId(UUID.randomUUID().toString());
 		if (meterConnectionRequest.getMeterReading().getLastReadingDate() == null
 				|| meterConnectionRequest.getMeterReading().getLastReadingDate() == 0) {
@@ -58,34 +61,41 @@ public class EnrichmentService {
     }
 
 	public List<GarbageConnection> filterConnections(List<GarbageConnection> connectionList) {
-		HashMap<String, Connection> connectionHashMap = new HashMap<>();
+		HashMap<String, GarbageConnection> connectionHashMap = new HashMap<>();
+		if (connectionList == null || connectionList.isEmpty()) {
+			return new ArrayList<>();
+		}
 		connectionList.forEach(connection -> {
-			if (!StringUtils.isEmpty(connection.getConnectionNo())) {
-				if (connectionHashMap.get(connection.getConnectionNo()) == null
-						&& FINAL_CONNECTION_STATES.contains(connection.getApplicationStatus())) {
+			if (connection != null && !StringUtils.isEmpty(connection.getConnectionNo())) {
+				GarbageConnection existing = connectionHashMap.get(connection.getConnectionNo());
+				if (existing == null && FINAL_CONNECTION_STATES.contains(connection.getApplicationStatus())) {
 					connectionHashMap.put(connection.getConnectionNo(), connection);
-				} else if (connectionHashMap.get(connection.getConnectionNo()) != null
-						&& FINAL_CONNECTION_STATES.contains(connection.getApplicationStatus())) {
-					if (connectionHashMap.get(connection.getConnectionNo()).getApplicationStatus()
-							.equals(connection.getApplicationStatus())) {
-						HashMap additionalDetail1 = new HashMap<>();
-						HashMap additionalDetail2 = new HashMap<>();
-						additionalDetail1 = mapper.convertValue(
-								connectionHashMap.get(connection.getConnectionNo()).getAdditionalDetails(),
-								HashMap.class);
-						additionalDetail2 = mapper.convertValue(connection.getAdditionalDetails(), HashMap.class);
-						BigDecimal creationDate1 = (BigDecimal) additionalDetail1.get(APP_CREATED_DATE);
-						BigDecimal creationDate2 = (BigDecimal) additionalDetail2.get(APP_CREATED_DATE);
-						if (creationDate1.compareTo(creationDate2) == -1) {
+				} else if (existing != null && FINAL_CONNECTION_STATES.contains(connection.getApplicationStatus())) {
+					if (connection.getApplicationStatus().equals(existing.getApplicationStatus())) {
+						BigDecimal creationDate1 = extractAppCreatedDate(existing);
+						BigDecimal creationDate2 = extractAppCreatedDate(connection);
+						if (creationDate1 == null
+								|| (creationDate2 != null && creationDate1.compareTo(creationDate2) < 0)) {
 							connectionHashMap.put(connection.getConnectionNo(), connection);
 						}
 					} else if (connection.getApplicationStatus().equals(MODIFIED_FINAL_STATE)) {
-							connectionHashMap.put(connection.getConnectionNo(), connection);
-						}
+						connectionHashMap.put(connection.getConnectionNo(), connection);
+					}
 				}
 			}
 		});
-		return new ArrayList(connectionHashMap.values());
+		return new ArrayList<>(connectionHashMap.values());
+	}
+
+	private BigDecimal extractAppCreatedDate(Connection connection) {
+		if (connection == null || connection.getAdditionalDetails() == null) {
+			return null;
+		}
+		HashMap additionalDetail = mapper.convertValue(connection.getAdditionalDetails(), HashMap.class);
+		if (additionalDetail == null || additionalDetail.get(APP_CREATED_DATE) == null) {
+			return null;
+		}
+		return new BigDecimal(String.valueOf(additionalDetail.get(APP_CREATED_DATE)));
 	}
 
 }

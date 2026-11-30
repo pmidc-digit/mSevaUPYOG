@@ -86,30 +86,52 @@ public class PaymentUpdateService {
 	public void process(HashMap<String, Object> record) {
 		try {
 			PaymentRequest paymentRequest = mapper.convertValue(record, PaymentRequest.class);
+			if (paymentRequest == null || paymentRequest.getPayment() == null
+					|| CollectionUtils.isEmpty(paymentRequest.getPayment().getPaymentDetails())) {
+				return;
+			}
 			boolean isServiceMatched = false;
 			for (PaymentDetail paymentDetail : paymentRequest.getPayment().getPaymentDetails()) {
-				if (GCConstants.GARBAGE_SERVICE_BUSINESS_ID.equals(paymentDetail.getBusinessService()) ||
-            paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptBusinessservice()) || paymentDetail.getBusinessService().equalsIgnoreCase(config.getReconnectBusinessServiceName())) {
+				String businessService = paymentDetail.getBusinessService();
+				if (GCConstants.GARBAGE_SERVICE_BUSINESS_ID.equalsIgnoreCase(businessService)
+						|| (config.getReceiptBusinessservice() != null && config.getReceiptBusinessservice().equalsIgnoreCase(businessService))
+						|| (config.getReconnectBusinessServiceName() != null && config.getReconnectBusinessServiceName().equalsIgnoreCase(businessService))
+						|| (config.getReceiptDisconnectionBusinessservice() != null && config.getReceiptDisconnectionBusinessservice().equalsIgnoreCase(businessService))
+						|| (config.getReceiptReconnectionBusinessservice() != null && config.getReceiptReconnectionBusinessservice().equalsIgnoreCase(businessService))) {
 					isServiceMatched = true;
+					break;
 				}
 			}
 			if (!isServiceMatched)
 				return;
-			paymentRequest.getRequestInfo().setUserInfo(fetchUser(
-					paymentRequest.getRequestInfo().getUserInfo().getUuid(), paymentRequest.getRequestInfo()));
+			if (paymentRequest.getRequestInfo() != null && paymentRequest.getRequestInfo().getUserInfo() != null) {
+				paymentRequest.getRequestInfo().setUserInfo(fetchUser(
+						paymentRequest.getRequestInfo().getUserInfo().getUuid(), paymentRequest.getRequestInfo()));
+			}
 			for (PaymentDetail paymentDetail : paymentRequest.getPayment().getPaymentDetails()) {
-				log.info("Consuming Business Service : {}" , paymentDetail.getBusinessService());
+				log.info("Consuming Business Service : {}", paymentDetail.getBusinessService());
+				if (GCConstants.GARBAGE_SERVICE_BUSINESS_ID.equalsIgnoreCase(paymentDetail.getBusinessService())) {
+					// Regular recurring GC bill payments do not advance workflow states; handled by sendNotificationForPayment
+					continue;
+				}
 				SearchCriteria criteria = new SearchCriteria();
-				if (paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptDisconnectionBusinessservice())) {
+				if (config.getReceiptDisconnectionBusinessservice() != null
+						&& paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptDisconnectionBusinessservice())) {
 					criteria = SearchCriteria.builder()
 							.tenantId(paymentRequest.getPayment().getTenantId())
 							.connectionNumber(Stream.of(paymentDetail.getBill().getConsumerCode().toString()).collect(Collectors.toSet()))
 							.applicationStatus(Collections.singleton(PENDING_FOR_PAYMENT_STATUS_CODE)).build();
-				}
-				if (paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptReconnectionBusinessservice()) || paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptBusinessservice())) {
+				} else if ((config.getReceiptReconnectionBusinessservice() != null
+						&& paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptReconnectionBusinessservice()))
+						|| (config.getReconnectBusinessServiceName() != null
+								&& paymentDetail.getBusinessService().equalsIgnoreCase(config.getReconnectBusinessServiceName()))
+						|| (config.getReceiptBusinessservice() != null
+								&& paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptBusinessservice()))) {
 					criteria = SearchCriteria.builder()
 							.tenantId(paymentRequest.getPayment().getTenantId())
 							.applicationNumber(Stream.of(paymentDetail.getBill().getConsumerCode().toString()).collect(Collectors.toSet())).build();
+				} else {
+					continue;
 				}
 				criteria.setIsInternalCall(Boolean.TRUE);
 				List<GarbageConnection> garbageConnections = gcService.search(criteria,
@@ -124,7 +146,12 @@ public class PaymentUpdateService {
 						throw new CustomException("INVALID_RECEIPT",
 								"More than one application found on consumerCode " + criteria.getApplicationNumber());
 					}
-					garbageConnections.forEach(waterConnection -> waterConnection.getProcessInstance().setAction((GCConstants.ACTION_PAY)));
+					garbageConnections.forEach(gcConn -> {
+						if (gcConn.getProcessInstance() == null) {
+							gcConn.setProcessInstance(new ProcessInstance());
+						}
+						gcConn.getProcessInstance().setAction(GCConstants.ACTION_PAY);
+					});
 					GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder()
 							.garbageConnection(connection).requestInfo(paymentRequest.getRequestInfo())
 							.build();
@@ -138,10 +165,21 @@ public class PaymentUpdateService {
 
 					// Enrich tenantId in userInfo for workflow call
 					RequestInfo requestInfo = garbageConnectionRequest.getRequestInfo();
-					Role role = Role.builder().code("SYSTEM_PAYMENT").tenantId(property.getTenantId()).build();
-					requestInfo.getUserInfo().getRoles().add(role);
-					if(paymentDetail.getBusinessService().equalsIgnoreCase(config.getReconnectBusinessServiceName()))
+					String roleTenantId = property != null ? property.getTenantId() : paymentRequest.getPayment().getTenantId();
+					Role role = Role.builder().code("SYSTEM_PAYMENT").tenantId(roleTenantId).build();
+					if (requestInfo.getUserInfo() != null) {
+						List<Role> mutableRoles = requestInfo.getUserInfo().getRoles() != null
+								? new ArrayList<>(requestInfo.getUserInfo().getRoles())
+								: new ArrayList<>();
+						mutableRoles.add(role);
+						requestInfo.getUserInfo().setRoles(mutableRoles);
+					}
+					if ((config.getReconnectBusinessServiceName() != null
+							&& paymentDetail.getBusinessService().equalsIgnoreCase(config.getReconnectBusinessServiceName()))
+							|| (config.getReceiptReconnectionBusinessservice() != null
+									&& paymentDetail.getBusinessService().equalsIgnoreCase(config.getReceiptReconnectionBusinessservice()))) {
 						garbageConnectionRequest.setReconnectRequest(true);
+					}
 					wfIntegrator.callWorkFlow(garbageConnectionRequest, property);
 					// For trimmed NewGC workflow: PAY → CONNECTION_ACTIVATED directly.
 					// postStatusEnrichment generates the connection number and sets execution date.
@@ -227,14 +265,18 @@ public class PaymentUpdateService {
 						throw new CustomException("INVALID_RECEIPT",
 								"No garbageConnection found for the consumerCode " + paymentDetail.getBill().getConsumerCode());
 					}
-					Collections.sort(waterConnections, Comparator.comparing(wc -> wc.getAuditDetails().getLastModifiedTime()));
-					long count = waterConnections.stream().count();
-					Optional<GarbageConnection> connections = Optional.of(waterConnections.stream().skip(count - 1).findFirst().get());
+					Collections.sort(waterConnections, Comparator.comparingLong(wc -> wc.getAuditDetails() != null
+							&& wc.getAuditDetails().getLastModifiedTime() != null
+									? wc.getAuditDetails().getLastModifiedTime()
+									: 0L));
+					GarbageConnection latestConnection = waterConnections.get(waterConnections.size() - 1);
 					GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder()
-							.garbageConnection(connections.get()).requestInfo(paymentRequest.getRequestInfo())
+							.garbageConnection(latestConnection).requestInfo(paymentRequest.getRequestInfo())
 							.build();
-					if(!(garbageConnectionRequest.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.GARBAGE_RECONNECTION)) && !(garbageConnectionRequest.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.DISCONNECT_GARBAGE_CONNECTION)) )
-					sendPaymentNotification(garbageConnectionRequest, paymentDetail);
+					String appType = latestConnection.getApplicationType();
+					if (!GCConstants.GARBAGE_RECONNECTION.equalsIgnoreCase(appType)
+							&& !GCConstants.DISCONNECT_GARBAGE_CONNECTION.equalsIgnoreCase(appType))
+						sendPaymentNotification(garbageConnectionRequest, paymentDetail);
 				}
 			}
 		} catch (Exception ex) {
@@ -533,10 +575,16 @@ public class PaymentUpdateService {
 		List<EmailRequest> emailRequest = new LinkedList<>();
 		for (Map.Entry<String, String> entryset : mobileNumberAndEmailId.entrySet()) {
 			String customizedMsg = mobileNumberAndMessage.get(entryset.getKey());
-			String subject = customizedMsg.substring(customizedMsg.indexOf("<h2>")+4,customizedMsg.indexOf("</h2>"));
-			String body = customizedMsg.substring(customizedMsg.indexOf("</h2>")+5);
-			Email emailobj = Email.builder().emailTo(Collections.singleton(entryset.getValue())).isHTML(true).body(body).subject(subject).build();
-			EmailRequest email = new EmailRequest(garbageConnectionRequest.getRequestInfo(),emailobj);
+			String emailAddr = entryset.getValue();
+			if (customizedMsg == null || emailAddr == null || emailAddr.trim().isEmpty() || !emailAddr.contains("@")) {
+				continue;
+			}
+			int h2Start = customizedMsg.indexOf("<h2>");
+			int h2End = customizedMsg.indexOf("</h2>");
+			String subject = (h2Start >= 0 && h2End > h2Start) ? customizedMsg.substring(h2Start + 4, h2End) : "";
+			String body = (h2End >= 0) ? customizedMsg.substring(h2End + 5) : customizedMsg;
+			Email emailobj = Email.builder().emailTo(Collections.singleton(emailAddr.trim())).isHTML(true).body(body).subject(subject).build();
+			EmailRequest email = new EmailRequest(garbageConnectionRequest.getRequestInfo(), emailobj);
 			emailRequest.add(email);
 		}
 		return emailRequest;
@@ -553,19 +601,28 @@ public class PaymentUpdateService {
 		Map<String, String> messageToReturn = new HashMap<>();
 		for (Map.Entry<String, String> mobAndMesg : mobileAndMessage.entrySet()) {
 			String message = mobAndMesg.getValue();
-			if (message.contains("{Amount paid}")) {
-				message = message.replace("{Amount paid}", paymentDetail.getTotalAmountPaid().toString());
+			if (message == null) {
+				continue;
 			}
-			if (message.contains("{Billing Period}")) {
-				int fromDateLength = (int) (Math.log10(paymentDetail.getBill().getBillDetails().get(0).getFromPeriod()) + 1);
+			if (message.contains("{Amount paid}")) {
+				String amountStr = paymentDetail.getTotalAmountPaid() != null ? paymentDetail.getTotalAmountPaid().toString() : "0";
+				message = message.replace("{Amount paid}", amountStr);
+			}
+			if (message.contains("{Billing Period}") && paymentDetail.getBill() != null
+					&& !CollectionUtils.isEmpty(paymentDetail.getBill().getBillDetails())
+					&& paymentDetail.getBill().getBillDetails().get(0).getFromPeriod() != null
+					&& paymentDetail.getBill().getBillDetails().get(0).getToPeriod() != null
+					&& paymentDetail.getBill().getBillDetails().get(0).getFromPeriod() > 0
+					&& paymentDetail.getBill().getBillDetails().get(0).getToPeriod() > 0) {
+				long rawFrom = paymentDetail.getBill().getBillDetails().get(0).getFromPeriod();
+				int fromDateLength = (int) (Math.log10(rawFrom) + 1);
 				LocalDate fromDate = Instant
-						.ofEpochMilli(fromDateLength > 10 ? paymentDetail.getBill().getBillDetails().get(0).getFromPeriod() :
-								paymentDetail.getBill().getBillDetails().get(0).getFromPeriod() * 1000)
+						.ofEpochMilli(fromDateLength > 10 ? rawFrom : rawFrom * 1000)
 						.atZone(ZoneId.systemDefault()).toLocalDate();
-				int toDateLength = (int) (Math.log10(paymentDetail.getBill().getBillDetails().get(0).getToPeriod()) + 1);
+				long rawTo = paymentDetail.getBill().getBillDetails().get(0).getToPeriod();
+				int toDateLength = (int) (Math.log10(rawTo) + 1);
 				LocalDate toDate = Instant
-						.ofEpochMilli(toDateLength > 10 ? paymentDetail.getBill().getBillDetails().get(0).getToPeriod() :
-								paymentDetail.getBill().getBillDetails().get(0).getToPeriod() * 1000)
+						.ofEpochMilli(toDateLength > 10 ? rawTo : rawTo * 1000)
 						.atZone(ZoneId.systemDefault()).toLocalDate();
 				StringBuilder builder = new StringBuilder();
 				DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -574,14 +631,18 @@ public class PaymentUpdateService {
 			}
 
 			if (message.contains("{receipt download link}")){
-				String link = config.getNotificationUrl() + config.getMyPaymentsLink();
-				link = link.replace("$consumerCode", paymentDetail.getBill().getConsumerCode());
-				link = link.replace("$tenantId", paymentDetail.getTenantId());
-				link = link.replace("$businessService",paymentDetail.getBusinessService());
-				link = link.replace("$receiptNumber",paymentDetail.getReceiptNumber());
-				link = link.replace("$mobile", mobAndMesg.getKey());
-				link = gcServiceUtil.getShortnerURL(link);
-				message = message.replace("{receipt download link}",link);
+				String consumerCodeVal = paymentDetail.getBill() != null && paymentDetail.getBill().getConsumerCode() != null
+						? paymentDetail.getBill().getConsumerCode()
+						: "";
+				String link = org.apache.commons.lang3.StringUtils.defaultString(config.getNotificationUrl())
+						+ org.apache.commons.lang3.StringUtils.defaultString(config.getMyPaymentsLink());
+				link = link.replace("$consumerCode", consumerCodeVal);
+				link = link.replace("$tenantId", org.apache.commons.lang3.StringUtils.defaultString(paymentDetail.getTenantId()));
+				link = link.replace("$businessService", org.apache.commons.lang3.StringUtils.defaultString(paymentDetail.getBusinessService()));
+				link = link.replace("$receiptNumber", org.apache.commons.lang3.StringUtils.defaultString(paymentDetail.getReceiptNumber()));
+				link = link.replace("$mobile", org.apache.commons.lang3.StringUtils.defaultString(mobAndMesg.getKey()));
+				link = org.apache.commons.lang3.StringUtils.defaultString(gcServiceUtil.getShortnerURL(link));
+				message = message.replace("{receipt download link}", link);
 			}
 
 			messageToReturn.put(mobAndMesg.getKey(), message);
@@ -592,26 +653,38 @@ public class PaymentUpdateService {
 	public void noPaymentWorkflow(GarbageConnectionRequest request, Property property, RequestInfo requestInfo) {
 		//Updating the workflow from approve for disconnection to pending for disconnection execution when there are no dues
 		GarbageConnection waterRequest = request.getGarbageConnection();
-		SearchCriteria criteria = new SearchCriteria();
-		criteria = SearchCriteria.builder()
+		SearchCriteria criteria = SearchCriteria.builder()
 				.tenantId(waterRequest.getTenantId())
-				.connectionNumber(Stream.of(waterRequest.getConnectionNo().toString()).collect(Collectors.toSet()))
+				.connectionNumber(Stream.of(waterRequest.getConnectionNo()).collect(Collectors.toSet()))
 				.applicationStatus(Collections.singleton(PENDING_FOR_PAYMENT_STATUS_CODE)).build();
-		List<GarbageConnection> waterConnections = gcService.search(criteria,
-				requestInfo);
-		waterConnections.forEach(waterConnection -> waterConnection.getProcessInstance().setAction((GCConstants.ACTION_PAY)));
-		Optional<GarbageConnection> connections = waterConnections.stream().findFirst();
-		GarbageConnection connection = connections.get();
+		List<GarbageConnection> waterConnections = gcService.search(criteria, requestInfo);
+		if (CollectionUtils.isEmpty(waterConnections)) {
+			throw new CustomException("INVALID_CONNECTION", "No garbage connection found for disconnection workflow update");
+		}
+		waterConnections.forEach(gcConn -> {
+			if (gcConn.getProcessInstance() == null) {
+				gcConn.setProcessInstance(new ProcessInstance());
+			}
+			gcConn.getProcessInstance().setAction(GCConstants.ACTION_PAY);
+		});
+		GarbageConnection connection = waterConnections.get(0);
 		GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder()
 				.garbageConnection(connection).requestInfo(requestInfo)
 				.build();
 		ProcessInstance processInstanceReq = garbageConnectionRequest.getGarbageConnection().getProcessInstance();
 		processInstanceReq.setComment(WORKFLOW_NO_PAYMENT_CODE + " : " +WORKFLOW_NODUE_COMMENT);
 		// Enrich tenantId in userInfo for workflow call
-		Role role = Role.builder().code("SYSTEM_PAYMENT").tenantId(property.getTenantId()).build();
-		Role counterEmployeeRole = Role.builder().name(COUNTER_EMPLOYEE_ROLE_NAME).code(COUNTER_EMPLOYEE_ROLE_CODE).tenantId(property.getTenantId()).build();
-		requestInfo.getUserInfo().getRoles().add(role);
-		requestInfo.getUserInfo().getRoles().add(counterEmployeeRole);
+		String roleTenantId = property != null ? property.getTenantId() : waterRequest.getTenantId();
+		Role role = Role.builder().code("SYSTEM_PAYMENT").tenantId(roleTenantId).build();
+		Role counterEmployeeRole = Role.builder().name(COUNTER_EMPLOYEE_ROLE_NAME).code(COUNTER_EMPLOYEE_ROLE_CODE).tenantId(roleTenantId).build();
+		if (requestInfo.getUserInfo() != null) {
+			List<Role> mutableRoles = requestInfo.getUserInfo().getRoles() != null
+					? new ArrayList<>(requestInfo.getUserInfo().getRoles())
+					: new ArrayList<>();
+			mutableRoles.add(role);
+			mutableRoles.add(counterEmployeeRole);
+			requestInfo.getUserInfo().setRoles(mutableRoles);
+		}
 		//move the workflow
 		wfIntegrator.callWorkFlow(garbageConnectionRequest, property);
 		enrichmentService.enrichFileStoreIds(garbageConnectionRequest);

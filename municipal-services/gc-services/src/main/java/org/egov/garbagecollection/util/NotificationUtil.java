@@ -60,12 +60,16 @@ public class NotificationUtil {
 	 */
 	public StringBuilder getUri(String tenantId, RequestInfo requestInfo) {
 
-		if (config.getIsLocalizationStateLevel())
+		if (Boolean.TRUE.equals(config.getIsLocalizationStateLevel()) && tenantId != null && tenantId.contains("."))
 			tenantId = tenantId.split("\\.")[0];
 
 		String locale = GCConstants.NOTIFICATION_LOCALE;
-		if (!StringUtils.isEmpty(requestInfo.getMsgId()) && requestInfo.getMsgId().split("|").length >= 2)
-			locale = requestInfo.getMsgId().split("\\|")[1];
+		if (requestInfo != null && !StringUtils.isEmpty(requestInfo.getMsgId())) {
+			String[] parts = requestInfo.getMsgId().split("\\|");
+			if (parts.length >= 2 && !StringUtils.isEmpty(parts[1])) {
+				locale = parts[1];
+			}
+		}
 		StringBuilder uri = new StringBuilder();
 		uri.append(config.getLocalizationHost()).append(config.getLocalizationContextPath())
 				.append(config.getLocalizationSearchEndpoint()).append("?").append("locale=").append(locale)
@@ -78,7 +82,7 @@ public class NotificationUtil {
 	 * Fetches messages from localization service
 	 * 
 	 * @param tenantId
-	 *            tenantId of the tradeLicense
+	 *            tenantId of the connection
 	 * @param requestInfo
 	 *            The requestInfo of the request
 	 * @return Localization messages for the module
@@ -87,7 +91,7 @@ public class NotificationUtil {
 		@SuppressWarnings("rawtypes")
 		LinkedHashMap responseMap = (LinkedHashMap) serviceRequestRepository.fetchResult(getUri(tenantId, requestInfo),
 				requestInfo);
-		return new JSONObject(responseMap).toString();
+		return responseMap != null ? new JSONObject(responseMap).toString() : "{}";
 	}
 	
 	/**
@@ -95,37 +99,96 @@ public class NotificationUtil {
 	 * 
 	 * @param notificationCode The code for which message is required
 	 * @param localizationMessage The localization messages
-	 * @return message for the specific code
+	 * @return message for the specific code, or null silently if absent
 	 */
+	@SuppressWarnings("unchecked")
 	public String getMessageTemplate(String notificationCode, String localizationMessage) {
+		if (StringUtils.isEmpty(notificationCode) || StringUtils.isEmpty(localizationMessage)) {
+			return null;
+		}
 		String path = "$..messages[?(@.code==\"{}\")].message";
 		path = path.replace("{}", notificationCode);
-		String message = null;
 		try {
-			ArrayList<String> messageObj = (ArrayList<String>) JsonPath.parse(localizationMessage).read(path);
-			if(messageObj != null && messageObj.size() > 0) {
-				message = messageObj.get(0);
+			List<String> messageObj = (List<String>) JsonPath.parse(localizationMessage).read(path);
+			if (messageObj != null && !messageObj.isEmpty()) {
+				return messageObj.get(0);
 			}
 		} catch (Exception e) {
-			log.warn("Fetching from localization failed", e);
+			log.debug("Localization template lookup returned no message for code {}", notificationCode);
 		}
-		return message;
+		return null;
 	}
-	
+
+	public boolean hasValidEmail(String email) {
+		return email != null && !email.trim().isEmpty() && email.contains("@");
+	}
+
+	public boolean hasValidMobileNumber(String mobileNumber) {
+		return mobileNumber != null && !mobileNumber.trim().isEmpty();
+	}
+
+	public String[] extractEmailSubjectAndBody(String rawMessage) {
+		String safeMessage = StringUtils.defaultString(rawMessage);
+		int startIdx = safeMessage.indexOf("<h2>");
+		int endIdx = safeMessage.indexOf("</h2>");
+		if (startIdx >= 0 && endIdx > startIdx) {
+			String subject = safeMessage.substring(startIdx + 4, endIdx);
+			String body = safeMessage.substring(endIdx + 5);
+			return new String[] { subject, body };
+		}
+		return new String[] { "", safeMessage };
+	}
+
+	public String resolveFallbackRecipientName(User user) {
+		if (user != null) {
+			if ("EMPLOYEE".equalsIgnoreCase(user.getType())) {
+				return "Employee";
+			}
+			if (user.getRoles() != null) {
+				for (Role role : user.getRoles()) {
+					if (role != null && role.getCode() != null && !"CITIZEN".equalsIgnoreCase(role.getCode())) {
+						return "Employee";
+					}
+				}
+			}
+		}
+		return "Citizen";
+	}
+
+	public String applyDynamicComments(String message, String comments) {
+		String safeMessage = StringUtils.defaultString(message);
+		if (StringUtils.isBlank(comments)) {
+			safeMessage = safeMessage.replaceAll(
+					"(?is)(<div[^>]*>\\s*)?(?:Additional\\s+Comments|Remarks)\\s*:?\\s*\\{?(?:Additional Comments|additionalComments|Remarks|remarks|COMMENTS|Reason for Rejection)?\\}?\\s*(</div>|<br\\s*/?>)?",
+					"");
+			safeMessage = safeMessage.replace("{Additional Comments}", "").replace("{Remarks}", "")
+					.replace("{Reason for Rejection}", "");
+			return safeMessage.trim();
+		}
+		return safeMessage.replace("{Additional Comments}", comments).replace("{Remarks}", comments)
+				.replace("{Reason for Rejection}", comments);
+	}
 	
 	/**
 	 * Send the SMSRequest on the SMSNotification kafka topic
 	 * @param smsRequestList The list of SMSRequest to be sent
 	 */
 	public void sendSMS(List<SMSRequest> smsRequestList) {
-		if (config.getIsSMSEnabled()) {
+		if (Boolean.TRUE.equals(config.getIsSMSEnabled())) {
 			if (CollectionUtils.isEmpty(smsRequestList)) {
-				log.info("Messages from localization couldn't be fetched!");
 				return;
 			}
 			for (SMSRequest smsRequest : smsRequestList) {
-				producer.push(config.getSmsNotifTopic(),smsRequest.getMobileNumber(), smsRequest);
-				log.info("SMS Sent! Messages: " + smsRequest.getMessage());
+				if (smsRequest == null || !hasValidMobileNumber(smsRequest.getMobileNumber())
+						|| StringUtils.isEmpty(smsRequest.getMessage())) {
+					continue;
+				}
+				try {
+					producer.push(config.getSmsNotifTopic(), smsRequest.getMobileNumber(), smsRequest);
+					log.info("SMS Sent! Messages: {}", smsRequest.getMessage());
+				} catch (Exception e) {
+					log.error("Failed to push SMS notification to Kafka topic {}", config.getSmsNotifTopic(), e);
+				}
 			}
 		}
 	}
@@ -225,24 +288,33 @@ public class NotificationUtil {
 	 * @param request EventRequest Object
 	 */
 	public void sendEventNotification(EventRequest request) {
-		log.info("Pushing Event: " + request.toString());
-		producer.push(config.getSaveUserEventsTopic(), request.getEvents().get(0).getId(),request);
+		if (request == null || CollectionUtils.isEmpty(request.getEvents())) {
+			return;
+		}
+		try {
+			log.info("Pushing Event: {}", request);
+			producer.push(config.getSaveUserEventsTopic(), request.getEvents().get(0).getId(), request);
+		} catch (Exception e) {
+			log.error("Failed to push user event notification to Kafka topic {}", config.getSaveUserEventsTopic(), e);
+		}
 	}
-	public List<EmailRequest> createEmailRequest(GarbageConnectionRequest garbageConnectionRequest, String message, Map<String, String> mobileNumberToEmailId) {
 
+	public List<EmailRequest> createEmailRequest(GarbageConnectionRequest garbageConnectionRequest, String message, Map<String, String> mobileNumberToEmailId) {
 		List<EmailRequest> emailRequest = new LinkedList<>();
+		if (StringUtils.isEmpty(message) || CollectionUtils.isEmpty(mobileNumberToEmailId)) {
+			return emailRequest;
+		}
 		for (Map.Entry<String, String> entryset : mobileNumberToEmailId.entrySet()) {
-			String customizedMsg = message.replace("XXXX",entryset.getValue());
-			customizedMsg = customizedMsg.replace("{MOBILE_NUMBER}",entryset.getKey());
-//			if (customizedMsg.contains("<RECEIPT_DOWNLOAD_LINK>")) {
-//				String linkToReplace = getRecepitDownloadLink(bpaRequest, entryset.getKey());
-////				log.info("Link to replace - "+linkToReplace);
-//				customizedMsg = customizedMsg.replace("{RECEIPT_DOWNLOAD_LINK}",linkToReplace);
-//			}
-			String subject = customizedMsg.substring(customizedMsg.indexOf("<h2>")+4,customizedMsg.indexOf("</h2>"));
-			String body = customizedMsg.substring(customizedMsg.indexOf("</h2>")+5);
-			Email emailobj = Email.builder().emailTo(Collections.singleton(entryset.getValue())).isHTML(true).body(body).subject(subject).build();
-			EmailRequest email = new EmailRequest(garbageConnectionRequest.getRequestInfo(),emailobj);
+			if (!hasValidEmail(entryset.getValue())) {
+				continue;
+			}
+			String customizedMsg = message.replace("XXXX", StringUtils.defaultString(entryset.getValue()));
+			customizedMsg = customizedMsg.replace("{MOBILE_NUMBER}", StringUtils.defaultString(entryset.getKey()));
+			String[] subjectAndBody = extractEmailSubjectAndBody(customizedMsg);
+			Email emailobj = Email.builder().emailTo(Collections.singleton(entryset.getValue().trim())).isHTML(true)
+					.body(subjectAndBody[1]).subject(subjectAndBody[0]).build();
+			EmailRequest email = new EmailRequest(
+					garbageConnectionRequest != null ? garbageConnectionRequest.getRequestInfo() : null, emailobj);
 			emailRequest.add(email);
 		}
 		return emailRequest;
@@ -256,47 +328,75 @@ public class NotificationUtil {
 	 */
 	public void sendEmail(List<EmailRequest> emailRequestList) {
 
-		if (config.getIsEmailNotificationEnabled()) {
-			if (CollectionUtils.isEmpty(emailRequestList))
-				log.info("Messages from localization couldn't be fetched!");
+		if (Boolean.TRUE.equals(config.getIsEmailNotificationEnabled())) {
+			if (CollectionUtils.isEmpty(emailRequestList)) {
+				return;
+			}
 			for (EmailRequest emailRequest : emailRequestList) {
-				producer.push(config.getEmailNotifTopic(),String.valueOf(emailRequest.getEmail()),emailRequest);
-				log.info("Email Request -> "+emailRequest.toString());
-				log.info("EMAIL notification sent!");
+				if (emailRequest == null || emailRequest.getEmail() == null
+						|| CollectionUtils.isEmpty(emailRequest.getEmail().getEmailTo())
+						|| StringUtils.isEmpty(emailRequest.getEmail().getBody())) {
+					continue;
+				}
+				Set<String> validEmails = new LinkedHashSet<>();
+				for (String emailAddr : emailRequest.getEmail().getEmailTo()) {
+					if (hasValidEmail(emailAddr)) {
+						validEmails.add(emailAddr.trim());
+					}
+				}
+				if (validEmails.isEmpty()) {
+					continue;
+				}
+				Email filteredEmail = Email.builder()
+						.emailTo(validEmails)
+						.subject(emailRequest.getEmail().getSubject())
+						.body(emailRequest.getEmail().getBody())
+						.isHTML(emailRequest.getEmail().isHTML())
+						.build();
+				EmailRequest filteredReq = new EmailRequest(emailRequest.getRequestInfo(), filteredEmail);
+				try {
+					producer.push(config.getEmailNotifTopic(), String.valueOf(filteredEmail), filteredReq);
+					log.info("EMAIL notification sent to {} recipient(s)", validEmails.size());
+				} catch (Exception e) {
+					log.error("Failed to push Email notification to Kafka topic {}", config.getEmailNotifTopic(), e);
+				}
 			}
 		}
 	}
 
 	public Map<String, String> fetchUserEmailIds(Set<String> mobileNumbers, RequestInfo requestInfo, String tenantId) {
 		Map<String, String> mapOfPhnoAndEmailIds = new HashMap<>();
+		if (CollectionUtils.isEmpty(mobileNumbers) || requestInfo == null) {
+			return mapOfPhnoAndEmailIds;
+		}
 		StringBuilder uri = new StringBuilder();
 		uri.append(config.getUserHost()).append(config.getUserSearchEndpoint());
 		Map<String, Object> userSearchRequest = new HashMap<>();
 		User userInfoCopy = requestInfo.getUserInfo();
-		User userInfo = getInternalMicroserviceUser(tenantId);
-		requestInfo.setUserInfo(userInfo);
+		try {
+			User userInfo = getInternalMicroserviceUser(tenantId);
+			requestInfo.setUserInfo(userInfo);
 
-		userSearchRequest.put("RequestInfo", requestInfo);
-		userSearchRequest.put("tenantId", tenantId);
-		userSearchRequest.put("userType", "CITIZEN");
-		for(String mobileNo: mobileNumbers) {
-			userSearchRequest.put("userName", mobileNo);
-			try {
-				Object user = serviceRequestRepository.fetchResult(uri, userSearchRequest);
-				if(null != user) {
-					if(JsonPath.read(user, "$.user[0].emailId")!=null) {
-						String email = JsonPath.read(user, "$.user[0].emailId");
-						mapOfPhnoAndEmailIds.put(mobileNo, email);
+			userSearchRequest.put("RequestInfo", requestInfo);
+			userSearchRequest.put("tenantId", tenantId);
+			userSearchRequest.put("userType", "CITIZEN");
+			for (String mobileNo : mobileNumbers) {
+				userSearchRequest.put("userName", mobileNo);
+				try {
+					Object user = serviceRequestRepository.fetchResult(uri, userSearchRequest);
+					if (null != user) {
+						Object emailObj = JsonPath.read(user, "$.user[0].emailId");
+						if (emailObj != null && hasValidEmail(emailObj.toString())) {
+							mapOfPhnoAndEmailIds.put(mobileNo, emailObj.toString().trim());
+						}
+					} else {
+						log.error("Service returned null while fetching user for username - {}", mobileNo);
 					}
-				}else {
-					log.error("Service returned null while fetching user for username - "+mobileNo);
+				} catch (Exception e) {
+					log.error("Exception while fetching user for username - {}", mobileNo, e);
 				}
-			}catch(Exception e) {
-				log.error("Exception while fetching user for username - "+mobileNo);
-				log.error("Exception trace: ",e);
-				continue;
 			}
-
+		} finally {
 			requestInfo.setUserInfo(userInfoCopy);
 		}
 		return mapOfPhnoAndEmailIds;

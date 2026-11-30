@@ -65,12 +65,16 @@ public class NotificationUtil {
 	 */
 	public StringBuilder getUri(String tenantId, RequestInfo requestInfo) {
 
-		if (config.getIsLocalizationStateLevel())
+		if (Boolean.TRUE.equals(config.getIsLocalizationStateLevel()) && tenantId != null && tenantId.contains("."))
 			tenantId = tenantId.split("\\.")[0];
 
 		String locale = GCCalculationConstant.NOTIFICATION_LOCALE;
-		if (!StringUtils.isEmpty(requestInfo.getMsgId()) && requestInfo.getMsgId().split("|").length >= 2)
-			locale = requestInfo.getMsgId().split("\\|")[1];
+		if (requestInfo != null && !StringUtils.isEmpty(requestInfo.getMsgId())) {
+			String[] msgParts = requestInfo.getMsgId().split("\\|");
+			if (msgParts.length >= 2 && !StringUtils.isEmpty(msgParts[1])) {
+				locale = msgParts[1];
+			}
+		}
 
 		StringBuilder uri = new StringBuilder();
 		uri.append(config.getLocalizationHost()).append(config.getLocalizationContextPath())
@@ -79,42 +83,78 @@ public class NotificationUtil {
 
 		return uri;
 	}
-	
+
 	/**
 	 * Fetches messages from localization service
 	 * 
 	 * @param tenantId
-	 *            tenantId of the tradeLicense
+	 *            tenantId of the connection
 	 * @param requestInfo
 	 *            The requestInfo of the request
 	 * @return Localization messages for the module
 	 */
 	public String getLocalizationMessages(String tenantId, RequestInfo requestInfo) {
 		@SuppressWarnings("rawtypes")
-	
 		LinkedHashMap responseMap = (LinkedHashMap) serviceRequestRepository.fetchResult(getUri(tenantId, requestInfo),
 				requestInfo);
-		return new JSONObject(responseMap).toString();
+		return responseMap != null ? new JSONObject(responseMap).toString() : "{}";
 	}
-	
+
 	/**
 	 * Extracts message for the specific code
 	 * 
 	 * @param notificationCode The code for which message is required
 	 * @param localizationMessage The localization messages
-	 * @return message for the specific code
+	 * @return message for the specific code, or null silently if absent
 	 */
+	@SuppressWarnings("unchecked")
 	public String getMessageTemplate(String notificationCode, String localizationMessage) {
+		if (StringUtils.isEmpty(notificationCode) || StringUtils.isEmpty(localizationMessage)) {
+			return null;
+		}
 		String path = "$..messages[?(@.code==\"{}\")].message";
 		path = path.replace("{}", notificationCode);
-		String message = null;
 		try {
 			Object messageObj = JsonPath.parse(localizationMessage).read(path);
-			message = ((ArrayList<String>) messageObj).get(0);
+			if (messageObj instanceof List && !((List<?>) messageObj).isEmpty()) {
+				return String.valueOf(((List<?>) messageObj).get(0));
+			}
 		} catch (Exception e) {
-			log.warn("Fetching from localization failed", e);
+			log.debug("Localization template lookup returned no message for code {}", notificationCode);
 		}
-		return message;
+		return null;
+	}
+
+	public boolean hasValidEmail(String email) {
+		return email != null && !email.trim().isEmpty() && email.contains("@");
+	}
+
+	public boolean hasValidMobileNumber(String mobileNumber) {
+		return mobileNumber != null && !mobileNumber.trim().isEmpty();
+	}
+
+	public String[] extractEmailSubjectAndBody(String rawMessage) {
+		String safeMessage = StringUtils.defaultString(rawMessage);
+		int startIdx = safeMessage.indexOf("<h2>");
+		int endIdx = safeMessage.indexOf("</h2>");
+		if (startIdx >= 0 && endIdx > startIdx) {
+			String subject = safeMessage.substring(startIdx + 4, endIdx);
+			String body = safeMessage.substring(endIdx + 5);
+			return new String[] { subject, body };
+		}
+		return new String[] { "", safeMessage };
+	}
+
+	public String applyDynamicComments(String message, String comments) {
+		String safeMessage = StringUtils.defaultString(message);
+		if (StringUtils.isBlank(comments)) {
+			safeMessage = safeMessage.replaceAll(
+					"(?is)(<div[^>]*>\\s*)?(?:Additional\\s+Comments|Remarks)\\s*:?\\s*\\{?(?:Additional Comments|additionalComments|Remarks|remarks|COMMENTS)?\\}?\\s*(</div>|<br\\s*/?>)?",
+					"");
+			safeMessage = safeMessage.replace("{Additional Comments}", "").replace("{Remarks}", "");
+			return safeMessage.trim();
+		}
+		return safeMessage.replace("{Additional Comments}", comments).replace("{Remarks}", comments);
 	}
 	
 	public String getCustomizedMsgForSMS(String topic, String localizationMessage) {
@@ -160,63 +200,120 @@ public class NotificationUtil {
 	 * @return - Returns the proper message
 	 */
 	public String getAppliedMsg(NotificationReceiver receiver, String message, DemandNotificationObj obj) {
-		log.info("receive - "+receiver.toString());
-		message = message.replace("{First Name}", receiver.getFirstName() == null ? "" : receiver.getFirstName());
-		message = message.replace("{Last Name}", receiver.getLastName() == null ? "" : receiver.getLastName());
-		message = message.replace("{Service}", receiver.getServiceName() == null ? "" : receiver.getServiceName());
-		message = message.replace("{ULB}", receiver.getUlbName() == null ? "" : receiver.getUlbName());
-		message = message.replace("{billing cycle}", obj.getBillingCycle() == null ? "" : obj.getBillingCycle());
-		log.info("message -------- "+ message);
+		if (StringUtils.isEmpty(message)) {
+			return message;
+		}
+		String firstName = receiver != null ? StringUtils.defaultString(receiver.getFirstName()) : "";
+		String lastName = receiver != null ? StringUtils.defaultString(receiver.getLastName()) : "";
+		String serviceName = receiver != null ? StringUtils.defaultString(receiver.getServiceName()) : "";
+		String ulbName = receiver != null ? StringUtils.defaultString(receiver.getUlbName()) : "";
+		String billingCycle = obj != null ? StringUtils.defaultString(obj.getBillingCycle()) : "";
+		message = message.replace("{First Name}", firstName);
+		message = message.replace("{Last Name}", lastName);
+		message = message.replace("{Service}", serviceName);
+		message = message.replace("{ULB}", ulbName);
+		message = message.replace("{billing cycle}", billingCycle);
+		log.debug("Applied demand notification message generated");
 		return message;
 	}
-	
-	
+
 	/**
 	 * Send the SMSRequest on the SMSNotification kafka topic
 	 * @param smsRequestList The list of SMSRequest to be sent
 	 */
 	public void sendSMS(List<SMSRequest> smsRequestList) {
-		if (config.getIsSMSEnabled()) {
-			if (CollectionUtils.isEmpty(smsRequestList))
-				 log.info("Messages from localization couldn't be fetched!");
+		if (Boolean.TRUE.equals(config.getIsSMSEnabled())) {
+			if (CollectionUtils.isEmpty(smsRequestList)) {
+				return;
+			}
 			for (SMSRequest smsRequest : smsRequestList) {
-				producer.push(config.getSmsNotifTopic(), smsRequest);
-				log.debug("Sending SMS Messages: " + smsRequest.getMessage());
+				if (smsRequest == null || !hasValidMobileNumber(smsRequest.getMobileNumber())
+						|| StringUtils.isEmpty(smsRequest.getMessage())) {
+					continue;
+				}
+				try {
+					producer.push(config.getSmsNotifTopic(), smsRequest);
+					log.debug("Sending SMS Messages: {}", smsRequest.getMessage());
+				} catch (Exception e) {
+					log.error("Failed to push SMS notification to Kafka topic {}", config.getSmsNotifTopic(), e);
+				}
 			}
 		}
 	}
+
 	/**
-	 * Send the SMSRequest on the EmailNotification kafka topic
+	 * Send the EmailRequest on the EmailNotification kafka topic
 	 * @param emailRequestList The list of EmailRequest to be sent
 	 */
 	public void sendEmail(List<EmailRequest> emailRequestList) {
-			if (config.getIsEmailEnabled()) {
-				if (CollectionUtils.isEmpty(emailRequestList))
-					log.info("Messages from localization couldn't be fetched!");
-				emailRequestList.forEach(emailRequest -> {
-					producer.push(config.getEmailNotifyTopic(), emailRequest);
-					log.info("Email To : " + emailRequest.getEmail() + " Body: " + emailRequest.getEmail().getBody() + " Subject: " + emailRequest.getEmail().getSubject());
-				});
-
+		if (Boolean.TRUE.equals(config.getIsEmailEnabled())) {
+			if (CollectionUtils.isEmpty(emailRequestList)) {
+				return;
+			}
+			for (EmailRequest emailRequest : emailRequestList) {
+				if (emailRequest == null || emailRequest.getEmail() == null
+						|| CollectionUtils.isEmpty(emailRequest.getEmail().getEmailTo())
+						|| StringUtils.isEmpty(emailRequest.getEmail().getBody())) {
+					continue;
+				}
+				Set<String> validEmails = new LinkedHashSet<>();
+				for (String emailAddr : emailRequest.getEmail().getEmailTo()) {
+					if (hasValidEmail(emailAddr)) {
+						validEmails.add(emailAddr.trim());
+					}
+				}
+				if (validEmails.isEmpty()) {
+					continue;
+				}
+				Email filteredEmail = Email.builder()
+						.emailTo(validEmails)
+						.subject(emailRequest.getEmail().getSubject())
+						.body(emailRequest.getEmail().getBody())
+						.isHTML(emailRequest.getEmail().isHTML())
+						.build();
+				EmailRequest filteredRequest = new EmailRequest(emailRequest.getRequestInfo(), filteredEmail);
+				try {
+					producer.push(config.getEmailNotifyTopic(), filteredRequest);
+					log.info("Email notification pushed for recipients count: {} Subject: {}",
+							validEmails.size(), filteredEmail.getSubject());
+				} catch (Exception e) {
+					log.error("Failed to push Email notification to Kafka topic {}", config.getEmailNotifyTopic(), e);
+				}
+			}
 		}
 	}
-	
+
 	/**
 	 * Pushes the event request to Kafka Queue.
 	 * 
 	 * @param request Event Request Object
 	 */
 	public void sendEventNotification(EventRequest request) {
-		producer.push(config.getSaveUserEventsTopic(), request);
+		if (request == null || CollectionUtils.isEmpty(request.getEvents())) {
+			return;
+		}
+		try {
+			producer.push(config.getSaveUserEventsTopic(), request);
+		} catch (Exception e) {
+			log.error("Failed to push user event notification to Kafka topic {}", config.getSaveUserEventsTopic(), e);
+		}
 	}
 
 	public String getShortnerURL(String actualURL) {
+		if (StringUtils.isEmpty(actualURL)) {
+			return "";
+		}
 		net.minidev.json.JSONObject obj = new net.minidev.json.JSONObject();
 		obj.put("url", actualURL);
 		String url = config.getNotificationUrl() + config.getShortenerURL();
 
-		Object response = serviceRequestRepository.getShorteningURL(new StringBuilder(url), obj);
-		return response.toString();
+		try {
+			Object response = serviceRequestRepository.getShorteningURL(new StringBuilder(url), obj);
+			return response != null ? response.toString() : actualURL;
+		} catch (Exception e) {
+			log.error("Failed to shorten URL {}", actualURL, e);
+			return actualURL;
+		}
 	}
 
 	public Map<String, String> fetchUserEmailIds(Set<String> mobileNumbers, RequestInfo requestInfo, String tenantId) {
@@ -315,29 +412,30 @@ public class NotificationUtil {
 		User user = null;
 		try {
 			LinkedHashMap<String, Object> responseMap = (LinkedHashMap<String, Object>) serviceRequestRepository.fetchResult(uri, userSearchRequest);
-			log.info("responseMap - "+ responseMap.toString());
-			List<LinkedHashMap<String, Object>> users = (List<LinkedHashMap<String, Object>>) responseMap.get("user");
-			String dobFormat = "yyyy-MM-dd";
-			parseResponse(responseMap,dobFormat);
-			user = 	mapper.convertValue(users.get(0), User.class);
-
-		}catch(Exception e) {
-			log.error("Exception while trying parse user object: ",e);
+			if (responseMap != null && responseMap.get("user") instanceof List) {
+				List<LinkedHashMap<String, Object>> users = (List<LinkedHashMap<String, Object>>) responseMap.get("user");
+				if (!CollectionUtils.isEmpty(users)) {
+					String dobFormat = "yyyy-MM-dd";
+					parseResponse(responseMap, dobFormat);
+					user = mapper.convertValue(users.get(0), User.class);
+				}
+			}
+		} catch (Exception e) {
+			log.error("Exception while trying parse user object: ", e);
 		}
-		log.info(user.toString());
+		log.debug("Fetched user by uuid {}: found={}", uuidstring, user != null);
 		return user;
 	}
-
-
-
-
 
 	/**
 	 * Parses date formats to long for all users in responseMap
 	 * @param responeMap LinkedHashMap got from user api response
 	 */
 	public void parseResponse(LinkedHashMap responeMap, String dobFormat){
-		List<LinkedHashMap> users = (List<LinkedHashMap>)responeMap.get("user");
+		if (responeMap == null) {
+			return;
+		}
+		List<LinkedHashMap> users = (List<LinkedHashMap>) responeMap.get("user");
 		String formatForDate = "dd-MM-yyyy HH:mm:ss";
 		if(users!=null){
 			users.forEach( map -> {
@@ -359,15 +457,18 @@ public class NotificationUtil {
 	 * @param format Format of the date
 	 * @return Long value of date
 	 */
-	private Long dateTolong(String date,String format){
+	private Long dateTolong(String date, String format){
+		if (StringUtils.isEmpty(date)) {
+			return null;
+		}
 		SimpleDateFormat simpleDateFormatObject = new SimpleDateFormat(format);
 		Date returnDate = null;
 		try {
 			returnDate = simpleDateFormatObject.parse(date);
 		} catch (ParseException e) {
-			e.printStackTrace();
+			log.error("Failed to parse user date {} with format {}", date, format, e);
 		}
-		return  returnDate.getTime();
+		return returnDate != null ? returnDate.getTime() : null;
 	}
 
 	/**

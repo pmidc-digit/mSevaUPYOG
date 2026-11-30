@@ -25,59 +25,63 @@ public class UnmaskingUtil {
     private UserService userService;
 
     public void getOwnerDetailsUnmasked(GarbageConnection garbageConnection, RequestInfo requestInfo) {
-
+        if (garbageConnection == null || garbageConnection.getConnectionHolders() == null
+                || garbageConnection.getConnectionHolders().isEmpty() || requestInfo == null) {
+            return;
+        }
         PlainAccessRequest apiPlainAccessRequest = requestInfo.getPlainAccessRequest();
 
         List<String> plainRequestFieldsList = getAllFieldsPlainAccessList();
         PlainAccessRequest plainAccessRequest = PlainAccessRequest.builder()
                 .plainRequestFields(plainRequestFieldsList)
                 .build();
-        requestInfo.setPlainAccessRequest(plainAccessRequest);
+        try {
+            requestInfo.setPlainAccessRequest(plainAccessRequest);
 
-        UserSearchRequest userSearchRequest = userService.getBaseUserSearchRequest(garbageConnection.getTenantId(), requestInfo);
+            UserSearchRequest userSearchRequest = userService.getBaseUserSearchRequest(garbageConnection.getTenantId(), requestInfo);
 
-        Set<String> ownerIds = new HashSet<>();
+            Set<String> ownerIds = new HashSet<>();
 
-        for (OwnerInfo ownerInfo : garbageConnection.getConnectionHolders()) {
+            for (OwnerInfo ownerInfo : garbageConnection.getConnectionHolders()) {
+                if (ownerInfo == null || ownerInfo.getUuid() == null) {
+                    continue;
+                }
+                String currentOwnerId = ownerInfo.getUuid();
 
-            String currentOwnerId = ownerInfo.getUuid();
+                ownerIds.clear();
+                ownerIds.add(currentOwnerId);
+                userSearchRequest.setUuid(ownerIds);
+                plainAccessRequest.setRecordId(currentOwnerId);
 
-            /*
-             * once user module is updated to handle masked update
-             * users will be unmasked on need, currently all.
-             */
-            ownerIds.clear();
-            ownerIds.add(currentOwnerId);
-            userSearchRequest.setUuid(ownerIds);
-            plainAccessRequest.setRecordId(currentOwnerId);
+                UserDetailResponse userDetailResponse = userService.getUser(userSearchRequest);
 
-            UserDetailResponse userDetailResponse = userService.getUser(userSearchRequest);
-
-            if(!ObjectUtils.isEmpty(userDetailResponse.getUser())) {
-                OwnerInfo unmaskedUser = userDetailResponse.getUser().get(0);
-             //   ownerInfo = unmaskedUser;
-                updateMaskedOwnerInfoWithUnmaskedFields(ownerInfo, unmaskedUser);
+                if (userDetailResponse != null && !ObjectUtils.isEmpty(userDetailResponse.getUser())) {
+                    OwnerInfo unmaskedUser = userDetailResponse.getUser().get(0);
+                    updateMaskedOwnerInfoWithUnmaskedFields(ownerInfo, unmaskedUser);
+                }
             }
+        } finally {
             requestInfo.setPlainAccessRequest(apiPlainAccessRequest);
         }
-
     }
 
     private void updateMaskedOwnerInfoWithUnmaskedFields(OwnerInfo ownerInfo, OwnerInfo unmaskedUser) {
-
+        if (ownerInfo == null || unmaskedUser == null) {
+            return;
+        }
         if (!StringUtils.isEmpty(ownerInfo.getFatherOrHusbandName()) && ownerInfo.getFatherOrHusbandName().contains("*")) {
             ownerInfo.setFatherOrHusbandName(unmaskedUser.getFatherOrHusbandName());
         }
-        if (ownerInfo.getMobileNumber().contains("*")) {
+        if (!StringUtils.isEmpty(ownerInfo.getMobileNumber()) && ownerInfo.getMobileNumber().contains("*")) {
             ownerInfo.setMobileNumber(unmaskedUser.getMobileNumber());
         }
         if (!StringUtils.isEmpty(ownerInfo.getCorrespondenceAddress()) && ownerInfo.getCorrespondenceAddress().contains("*")) {
             ownerInfo.setCorrespondenceAddress(unmaskedUser.getCorrespondenceAddress());
         }
-        if (ownerInfo.getUserName().contains("*")) {
+        if (!StringUtils.isEmpty(ownerInfo.getUserName()) && ownerInfo.getUserName().contains("*")) {
             ownerInfo.setUserName(unmaskedUser.getUserName());
         }
-        if (ownerInfo.getName().contains("*")) {
+        if (!StringUtils.isEmpty(ownerInfo.getName()) && ownerInfo.getName().contains("*")) {
             ownerInfo.setName(unmaskedUser.getName());
         }
         if (!StringUtils.isEmpty(ownerInfo.getGender()) && ownerInfo.getGender().contains("*")) {
@@ -109,19 +113,15 @@ public class UnmaskingUtil {
      * @return Boolean
      */
     private Boolean shouldOwnerBeUnmaksed(OwnerInfo ownerInfo) {
-
-        return !(ownerInfo.getFatherOrHusbandName().contains("*") &&
-
-                ownerInfo.getMobileNumber().contains("*") &&
-
-                ownerInfo.getCorrespondenceAddress().contains("*") &&
-
-                ownerInfo.getUserName().contains("*") &&
-
-                ownerInfo.getName().contains("*") &&
-
-                ownerInfo.getGender().contains("*"));
-
+        if (ownerInfo == null) {
+            return false;
+        }
+        return !((ownerInfo.getFatherOrHusbandName() != null && ownerInfo.getFatherOrHusbandName().contains("*"))
+                && (ownerInfo.getMobileNumber() != null && ownerInfo.getMobileNumber().contains("*"))
+                && (ownerInfo.getCorrespondenceAddress() != null && ownerInfo.getCorrespondenceAddress().contains("*"))
+                && (ownerInfo.getUserName() != null && ownerInfo.getUserName().contains("*"))
+                && (ownerInfo.getName() != null && ownerInfo.getName().contains("*"))
+                && (ownerInfo.getGender() != null && ownerInfo.getGender().contains("*")));
     }
 
 

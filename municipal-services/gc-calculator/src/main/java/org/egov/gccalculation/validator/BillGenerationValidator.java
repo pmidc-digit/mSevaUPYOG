@@ -23,69 +23,47 @@ public class BillGenerationValidator {
 	private BillGeneratorDao billGeneratorDao;
 
 	public void validateBillingCycleDates(BillGenerationReq billGenerationReq, RequestInfo requestInfo) {
-
-		String transactionType = billGenerationReq.getBillScheduler().getTransactionType();
-		Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterData(requestInfo,
-				billGenerationReq.getBillScheduler().getTenantId(), transactionType);
-
-		if (billingMasterData.get("taxPeriodFrom") == null || billingMasterData.get("taxPeriodTo") == null) {
-			throw new CustomException(GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG,
-					GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG);
-		}
-		long taxPeriodFrom = (long) billingMasterData.get("taxPeriodFrom");
-		long taxPeriodTo = (long) billingMasterData.get("taxPeriodTo");
-
-		billGenerationReq.getBillScheduler().setBillingcycleStartdate(taxPeriodFrom);
-		billGenerationReq.getBillScheduler().setBillingcycleEnddate(taxPeriodTo);
+		populateBillingCycleDates(billGenerationReq, requestInfo);
 		validateExistingScheduledBillStatus(billGenerationReq);
 	}
 
 	private void validateExistingScheduledBillStatus(BillGenerationReq billGenerationReq) {
+		if (hasExistingScheduledBillStatus(billGenerationReq)) {
+			throw new CustomException(GCCalculationConstant.WS_DUPLICATE_BILL_SCHEDULER,
+					GCCalculationConstant.WS_DUPLICATE_BILL_SCHEDULER_MSG
+							+ billGenerationReq.getBillScheduler().getLocality());
+		}
+	}
 
+	public boolean checkBillingCycleDates(BillGenerationReq billGenerationReq, RequestInfo requestInfo) {
+		populateBillingCycleDates(billGenerationReq, requestInfo);
+		return hasExistingScheduledBillStatus(billGenerationReq);
+	}
+
+	private void populateBillingCycleDates(BillGenerationReq billGenerationReq, RequestInfo requestInfo) {
+		String transactionType = billGenerationReq.getBillScheduler().getTransactionType();
+		Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterData(requestInfo,
+				billGenerationReq.getBillScheduler().getTenantId(), transactionType);
+
+		if (billingMasterData == null || billingMasterData.get("taxPeriodFrom") == null
+				|| billingMasterData.get("taxPeriodTo") == null) {
+			throw new CustomException(GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG,
+					GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG);
+		}
+		long taxPeriodFrom = ((Number) billingMasterData.get("taxPeriodFrom")).longValue();
+		long taxPeriodTo = ((Number) billingMasterData.get("taxPeriodTo")).longValue();
+
+		billGenerationReq.getBillScheduler().setBillingcycleStartdate(taxPeriodFrom);
+		billGenerationReq.getBillScheduler().setBillingcycleEnddate(taxPeriodTo);
+	}
+
+	private boolean hasExistingScheduledBillStatus(BillGenerationReq billGenerationReq) {
 		BillScheduler billScheduler = billGenerationReq.getBillScheduler();
 		List<String> status = billGeneratorDao.fetchExistingBillSchedularStatusForLocality(billScheduler.getLocality(),
 				billScheduler.getBillingcycleStartdate(), billScheduler.getBillingcycleEnddate(),
 				billScheduler.getTenantId(), billScheduler.getGrup());
 
-		if (status.contains("INITIATED") || status.contains("INPROGRESS")) {
-
-			throw new CustomException(GCCalculationConstant.WS_DUPLICATE_BILL_SCHEDULER,
-					GCCalculationConstant.WS_DUPLICATE_BILL_SCHEDULER_MSG + billScheduler.getLocality());
-		}
-	}
-
-	public boolean checkBillingCycleDates(BillGenerationReq billGenerationReq, RequestInfo requestInfo) {
-		 boolean checkBillingStatus = false;
-		String transactionType = billGenerationReq.getBillScheduler().getTransactionType();
-		Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterData(requestInfo,
-				billGenerationReq.getBillScheduler().getTenantId(), transactionType);
-
-		if (billingMasterData.get("taxPeriodFrom") == null || billingMasterData.get("taxPeriodTo") == null) {
-			throw new CustomException(GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG,
-					GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG);
-		}
-		long taxPeriodFrom = (long) billingMasterData.get("taxPeriodFrom");
-		long taxPeriodTo = (long) billingMasterData.get("taxPeriodTo");
-
-		billGenerationReq.getBillScheduler().setBillingcycleStartdate(taxPeriodFrom);
-		billGenerationReq.getBillScheduler().setBillingcycleEnddate(taxPeriodTo);
-		checkBillingStatus = validateExistingScheduledBillStatusForBatch(billGenerationReq);	
-		return checkBillingStatus;
-	}
-
-	private boolean validateExistingScheduledBillStatusForBatch(BillGenerationReq billGenerationReq) {
-		 boolean checkBillingStatus = false;
-		BillScheduler billScheduler = billGenerationReq.getBillScheduler();
-		List<String> status = billGeneratorDao.fetchExistingBillSchedularStatusForLocality(billScheduler.getLocality(),
-				billScheduler.getBillingcycleStartdate(), billScheduler.getBillingcycleEnddate(),
-				billScheduler.getTenantId(), billScheduler.getGrup() );
-
-		
-		if (status.contains("INITIATED") || status.contains("INPROGRESS")) {			
-			checkBillingStatus = true;
-	
-	}
-		return checkBillingStatus;
+		return status != null && (status.contains("INITIATED") || status.contains("INPROGRESS"));
 	}
 
 	

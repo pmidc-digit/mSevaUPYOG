@@ -39,21 +39,22 @@ public class GarbageRowMapper implements ResultSetExtractor<List<GarbageConnecti
 				currentWaterConnection.setTenantId(rs.getString("tenantid"));
 				currentWaterConnection.setConnectionCategory(rs.getString("connectionCategory"));
 				currentWaterConnection.setConnectionType(rs.getString("connectionType"));
-				currentWaterConnection.setWaterSource(rs.getString("waterSource"));
-				currentWaterConnection.setMeterId(rs.getString("meterId"));
-				currentWaterConnection.setMeterInstallationDate(rs.getLong("meterInstallationDate"));
+				currentWaterConnection.setFrequency_of_garbage_collection(rs.getString("frequency_of_garbage_collection"));
+//				currentWaterConnection.setWaterSource(rs.getString("waterSource"));
+//				currentWaterConnection.setMeterId(rs.getString("meterId"));
+//				currentWaterConnection.setMeterInstallationDate(rs.getLong("meterInstallationDate"));
 				currentWaterConnection.setId(rs.getString("connection_Id"));
 				currentWaterConnection.setApplicationNo(rs.getString("applicationNo"));
 				currentWaterConnection.setApplicationStatus(rs.getString("applicationstatus"));
 				currentWaterConnection.setStatus(Connection.StatusEnum.fromValue(rs.getString("status")));
 				currentWaterConnection.setConnectionNo(rs.getString("connectionNo"));
 				currentWaterConnection.setOldConnectionNo(rs.getString("oldConnectionNo"));
-				currentWaterConnection.setPipeSize(rs.getDouble("pipeSize"));
-				currentWaterConnection.setNoOfTaps(rs.getInt("noOfTaps"));
-				currentWaterConnection.setProposedPipeSize(rs.getDouble("proposedPipeSize"));
-				currentWaterConnection.setProposedTaps(rs.getInt("proposedTaps"));
-				currentWaterConnection.setRoadCuttingArea(rs.getFloat("roadcuttingarea"));
-				currentWaterConnection.setRoadType(rs.getString("roadtype"));
+//				currentWaterConnection.setPipeSize(rs.getDouble("pipeSize"));
+//				currentWaterConnection.setNoOfTaps(rs.getInt("noOfTaps"));
+//				currentWaterConnection.setProposedPipeSize(rs.getDouble("proposedPipeSize"));
+//				currentWaterConnection.setProposedTaps(rs.getInt("proposedTaps"));
+//				currentWaterConnection.setRoadCuttingArea(rs.getFloat("roadcuttingarea"));
+//				currentWaterConnection.setRoadType(rs.getString("roadtype"));
 				PGobject pgObj = (PGobject) rs.getObject("additionaldetails");
 				ObjectNode additionalDetails = null;
 				if (pgObj != null) {
@@ -74,7 +75,7 @@ public class GarbageRowMapper implements ResultSetExtractor<List<GarbageConnecti
 				additionalDetails.put(GCCalculationConstant.ADHOC_PENALTY_COMMENT, rs.getString("adhocpenaltycomment"));
 				additionalDetails.put(GCCalculationConstant.ADHOC_REBATE_REASON, rs.getString("adhocrebatereason"));
 				additionalDetails.put(GCCalculationConstant.ADHOC_REBATE_COMMENT, rs.getString("adhocrebatecomment"));
-				additionalDetails.put(GCCalculationConstant.INITIAL_METER_READING_CONST, rs.getBigDecimal("initialmeterreading"));
+//				additionalDetails.put(GCCalculationConstant.INITIAL_METER_READING_CONST, rs.getBigDecimal("initialmeterreading"));
 				additionalDetails.put(GCCalculationConstant.APP_CREATED_DATE, rs.getBigDecimal("appCreatedDate"));
 				additionalDetails.put(GCCalculationConstant.DETAILS_PROVIDED_BY, rs.getString("detailsprovidedby"));
 				additionalDetails.put(GCCalculationConstant.ESTIMATION_FILESTORE_ID, rs.getString("estimationfileStoreId"));
@@ -90,7 +91,6 @@ public class GarbageRowMapper implements ResultSetExtractor<List<GarbageConnecti
 				currentWaterConnection.setConnectionExecutionDate(rs.getLong("connectionExecutionDate"));
 				currentWaterConnection.setApplicationType(rs.getString("applicationType"));
 				currentWaterConnection.setDateEffectiveFrom(rs.getLong("dateEffectiveFrom"));
-				currentWaterConnection.setFrequency_of_garbage_collection(rs.getString("frequency"));
 
 				AuditDetails auditdetails = AuditDetails.builder().createdBy(rs.getString("ws_createdBy"))
 						.createdTime(rs.getLong("ws_createdTime")).lastModifiedBy(rs.getString("ws_lastModifiedBy"))
@@ -106,9 +106,9 @@ public class GarbageRowMapper implements ResultSetExtractor<List<GarbageConnecti
 
 	private void addChildrenToProperty(ResultSet rs, GarbageConnection waterConnection) throws SQLException {
 		addDocumentToWaterConnection(rs, waterConnection);
-		addPlumberInfoToWaterConnection(rs, waterConnection);
+//		addPlumberInfoToWaterConnection(rs, waterConnection);
 		addHoldersDeatilsToWaterConnection(rs, waterConnection);
-		addRoadCuttingInfotToWaterConnection(rs, waterConnection);
+//		addRoadCuttingInfotToWaterConnection(rs, waterConnection);
 	}
 
 	private void addDocumentToWaterConnection(ResultSet rs, GarbageConnection waterConnection) throws SQLException {

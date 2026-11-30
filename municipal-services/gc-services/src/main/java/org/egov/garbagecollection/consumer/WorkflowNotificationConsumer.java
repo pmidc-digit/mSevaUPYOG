@@ -52,17 +52,30 @@ public class WorkflowNotificationConsumer {
 		log.info("Record received in update Water connectuion is"+ record);
 		try {
 			GarbageConnectionRequest garbageConnectionRequest = mapper.convertValue(record, GarbageConnectionRequest.class);
-			GarbageConnection garbageConnection = garbageConnectionRequest.getGarbageConnection();
-			String applicationStatus = garbageConnection.getApplicationStatus();
-			if (!GCConstants.NOTIFICATION_ENABLE_FOR_STATUS.contains(garbageConnection.getProcessInstance().getAction() + "_" + applicationStatus)) {
-				log.info("Notification Disabled For State :" + garbageConnection.getProcessInstance().getAction() + "_" + applicationStatus);
+			if (garbageConnectionRequest == null || garbageConnectionRequest.getGarbageConnection() == null) {
 				return;
 			}
-			List<Role> roles = garbageConnectionRequest.getRequestInfo().getUserInfo().getRoles();
+			GarbageConnection garbageConnection = garbageConnectionRequest.getGarbageConnection();
+			String applicationStatus = garbageConnection.getApplicationStatus();
+			String action = garbageConnection.getProcessInstance() != null
+					? garbageConnection.getProcessInstance().getAction()
+					: null;
+			if (action == null || applicationStatus == null
+					|| !GCConstants.NOTIFICATION_ENABLE_FOR_STATUS.contains(action + "_" + applicationStatus)) {
+				log.info("Notification Disabled For State : {}_{}", action, applicationStatus);
+				return;
+			}
+			List<Role> roles = garbageConnectionRequest.getRequestInfo() != null
+					&& garbageConnectionRequest.getRequestInfo().getUserInfo() != null
+							? garbageConnectionRequest.getRequestInfo().getUserInfo().getRoles()
+							: null;
 			boolean isCitizenRole = false;
-			for(Role role : roles){
-				if(role.getCode().equals(CITIZEN_ROLE_CODE)) {
-					isCitizenRole = true;
+			if (roles != null) {
+				for (Role role : roles) {
+					if (role != null && CITIZEN_ROLE_CODE.equals(role.getCode())) {
+						isCitizenRole = true;
+						break;
+					}
 				}
 			}
 			if(!isCitizenRole) {

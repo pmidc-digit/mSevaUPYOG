@@ -199,11 +199,14 @@ public class MDMSValidator {
 			messageBuilder.append("Road type value is invalid, please enter proper value! ");
 			errorMap.put("INVALID_WATER_ROAD_TYPE", messageBuilder.toString());
 		}*/
-		Map<String, String> additionaldetails= new HashMap<String, String>();
-		additionaldetails=(Map<String, String>) garbageConnection.getAdditionalDetails();
-		String connectionCategory=additionaldetails.get("connectionCategory");
+		Object additionalDetailsObj = garbageConnection.getAdditionalDetails();
+		if (additionalDetailsObj instanceof Map) {
+			Map<?, ?> additionaldetails = (Map<?, ?>) additionalDetailsObj;
+			Object categoryObj = additionaldetails.get("connectionCategory");
+			String connectionCategory = categoryObj != null ? categoryObj.toString() : null;
+		}
 		String applicationType = garbageConnection.getApplicationType();
-		if(!applicationType.equalsIgnoreCase("MODIFY_WATER_CONNECTION")) {
+		if (!GCConstants.MODIFY_GARBAGE_CONNECTION.equalsIgnoreCase(applicationType)) {
 //			if (garbageConnection.getRoadCuttingInfo() == null
 //			        && connectionCategory != null
 //			        && !(connectionCategory.equalsIgnoreCase("REGULARIZED")

@@ -86,7 +86,7 @@ public class GCCalculatorQueryBuilder {
 			+ " conn.id as conn_id, conn.tenantid, conn.applicationNo, conn.applicationStatus, conn.status, conn.connectionNo, conn.oldConnectionNo, conn.property_id,"
 			+ " conn.action, conn.adhocpenalty, conn.adhocrebate, conn.adhocpenaltyreason, conn.applicationType, conn.dateEffectiveFrom,"
 			+ " conn.adhocpenaltycomment, conn.adhocrebatereason, conn.adhocrebatecomment, conn.createdBy as ws_createdBy, conn.lastModifiedBy as ws_lastModifiedBy,"
-			+ " conn.createdTime as ws_createdTime, conn.lastModifiedTime as ws_lastModifiedTime,conn.additionaldetails, cconn.frequency_of_garbage_collection,"
+			+ " conn.createdTime as ws_createdTime, conn.lastModifiedTime as ws_lastModifiedTime,conn.additionaldetails, conn.frequency_of_garbage_collection,"
 			+ " conn.locality, conn.isoldapplication,  document.id as doc_Id, document.documenttype, document.filestoreid, document.active as doc_active,"
 //			+ " plumber.name as plumber_name, plumber.licenseno, roadcuttingInfo.id as roadcutting_id, roadcuttingInfo.roadtype as roadcutting_roadtype, roadcuttingInfo.roadcuttingarea as roadcutting_roadcuttingarea, roadcuttingInfo.roadcuttingarea as roadcutting_roadcuttingarea,"
 //			+ " roadcuttingInfo.active as roadcutting_active, plumber.mobilenumber as plumber_mobileNumber, plumber.gender as plumber_gender, plumber.fatherorhusbandname, plumber.correspondenceaddress,"
@@ -108,7 +108,7 @@ public class GCCalculatorQueryBuilder {
 			+ " conn.id as conn_id, conn.tenantid, conn.applicationNo, conn.applicationStatus, conn.status, conn.connectionNo, conn.oldConnectionNo, conn.property_id,"
 			+ " conn.action, conn.adhocpenalty, conn.adhocrebate, conn.adhocpenaltyreason, conn.applicationType, conn.dateEffectiveFrom,"
 			+ " conn.adhocpenaltycomment, conn.adhocrebatereason, conn.adhocrebatecomment, conn.createdBy as ws_createdBy, conn.lastModifiedBy as ws_lastModifiedBy,"
-			+ " conn.createdTime as ws_createdTime, conn.lastModifiedTime as ws_lastModifiedTime,conn.additionaldetails, "
+			+ " conn.createdTime as ws_createdTime, conn.lastModifiedTime as ws_lastModifiedTime,conn.additionaldetails, conn.frequency_of_garbage_collection,"
 			+ " conn.locality, conn.isoldapplication,"
 //			+ " plumber.name as plumber_name, plumber.licenseno, roadcuttingInfo.id as roadcutting_id, roadcuttingInfo.roadtype as roadcutting_roadtype, roadcuttingInfo.roadcuttingarea as roadcutting_roadcuttingarea, roadcuttingInfo.roadcuttingarea as roadcutting_roadcuttingarea,"
 //			+ " roadcuttingInfo.active as roadcutting_active, plumber.mobilenumber as plumber_mobileNumber, plumber.gender as plumber_gender, plumber.fatherorhusbandname, plumber.correspondenceaddress,"
@@ -117,13 +117,13 @@ public class GCCalculatorQueryBuilder {
 			+ "eg_gc_connectionholder connectionholder ON connectionholder.connectionid = conn.id";
 //			+ LEFT_OUTER_JOIN_STRING + "eg_ws_roadcuttinginfo roadcuttingInfo ON roadcuttingInfo.wsid = conn.id ";
 
-	private static final String WATER_SEARCH_DEMAND_QUERY = "SELECT conn.*, wc.*, wc.connectionCategory, wc.connectionType"
+	private static final String WATER_SEARCH_DEMAND_QUERY = "SELECT conn.*, wc.*, wc.connectionCategory, wc.connectionType,"
 			+ " wc.connection_id as connection_Id, wc.connectionExecutionDate,wc.appCreatedDate,"
 			+ " wc.detailsprovidedby, wc.estimationfileStoreId , wc.sanctionfileStoreId , wc.estimationLetterDate,"
 			+ " conn.id as conn_id, conn.tenantid, conn.applicationNo, conn.applicationStatus, conn.status, conn.connectionNo, conn.oldConnectionNo, conn.property_id,"
 			+ " conn.action, conn.adhocpenalty, conn.adhocrebate, conn.adhocpenaltyreason, conn.applicationType, conn.dateEffectiveFrom,"
 			+ " conn.adhocpenaltycomment, conn.adhocrebatereason, conn.adhocrebatecomment, conn.createdBy as ws_createdBy, conn.lastModifiedBy as ws_lastModifiedBy,"
-			+ " conn.createdTime as ws_createdTime, conn.lastModifiedTime as ws_lastModifiedTime,conn.additionaldetails, "
+			+ " conn.createdTime as ws_createdTime, conn.lastModifiedTime as ws_lastModifiedTime,conn.additionaldetails, conn.frequency_of_garbage_collection,"
 			+ " conn.locality, conn.isoldapplication," + holderSelectValues
 			+ " FROM eg_gc_connection conn " + INNER_JOIN_STRING + " eg_gc_service wc ON wc.connection_id = conn.id"
 			+ LEFT_OUTER_JOIN_STRING
@@ -139,7 +139,7 @@ public class GCCalculatorQueryBuilder {
 	}
 
 	public String getCountQuery() {
-		return getCountQuery();
+		return "SELECT count(*) FROM eg_gc_connection conn INNER JOIN eg_gc_service wc ON wc.connection_id = conn.id WHERE conn.connectionno IS NOT NULL";
 	}
 
 	/**
@@ -374,7 +374,7 @@ public class GCCalculatorQueryBuilder {
 		addClauseIfRequired(preparedStatement, query);
 		query.append(" conn.connectionno is not null");
 
-		if (cone != null && cone != "") {
+		if (cone != null && !cone.trim().isEmpty()) {
 			addClauseIfRequired(preparedStatement, query);
 			query.append(" conn.connectionno = ? ");
 			preparedStatement.add(cone);
@@ -434,7 +434,7 @@ public class GCCalculatorQueryBuilder {
 		preparedStatement.add(tenantId);
 
 		addClauseIfRequired(preparedStatement, query);
-		String orderbyClause = " conn.connectionno IN (select connectionno FROM eg_ws_connection where tenantid=? and connectionno is not null ORDER BY connectionno OFFSET ? LIMIT ?)";
+		String orderbyClause = " conn.connectionno IN (select connectionno FROM eg_gc_connection where tenantid=? and connectionno is not null ORDER BY connectionno OFFSET ? LIMIT ?)";
 		preparedStatement.add(tenantId);
 		preparedStatement.add(batchOffset);
 		preparedStatement.add(batchsize);
@@ -502,7 +502,7 @@ public class GCCalculatorQueryBuilder {
 
 		addClauseIfRequired(preparedStatement, query);
 		query.append(
-				" conn.connectionno NOT IN (select distinct(consumercode) from egbs_demand_v1 dmd where (dmd.taxperiodfrom >= ? and dmd.taxperiodto <= ?) and businessservice = 'WS' and tenantid=?)");
+				" conn.connectionno NOT IN (select distinct(consumercode) from egbs_demand_v1 dmd where (dmd.taxperiodfrom >= ? and dmd.taxperiodto <= ?) and businessservice = 'GC' and tenantid=?)");
 		preparedStatement.add(fromDate);
 		preparedStatement.add(toDate);
 		preparedStatement.add(tenantId);
@@ -532,17 +532,25 @@ public class GCCalculatorQueryBuilder {
 		query.append(" conn.connectionno is not null");
 
 		addClauseIfRequired(preparedStatement, query);
-		query.append(
-				" conn.connectionno NOT IN (select distinct(consumercode) from egbs_demand_v1 dmd where (dmd.taxperiodfrom >= ? and dmd.taxperiodto <= ?) and businessservice = 'GC' and tenantid=? and consumercode = ?)");
-		preparedStatement.add(fromDate);
-		preparedStatement.add(toDate);
-		preparedStatement.add(tenantId);
-		preparedStatement.add(consumerCode);
+		if (consumerCode != null && !consumerCode.trim().isEmpty()) {
+			query.append(
+					" conn.connectionno NOT IN (select distinct(consumercode) from egbs_demand_v1 dmd where (dmd.taxperiodfrom >= ? and dmd.taxperiodto <= ?) and businessservice = 'GC' and tenantid=? and consumercode = ?)");
+			preparedStatement.add(fromDate);
+			preparedStatement.add(toDate);
+			preparedStatement.add(tenantId);
+			preparedStatement.add(consumerCode);
 
-//		addClauseIfRequired(preparedStatement, query);
-		String orderbyClause = " conn.connectionno =? ";
-//		preparedStatement.add(consumerCode);
-//		query.append(orderbyClause);
+			addClauseIfRequired(preparedStatement, query);
+			String orderbyClause = " conn.connectionno = ? ";
+			preparedStatement.add(consumerCode);
+			query.append(orderbyClause);
+		} else {
+			query.append(
+					" conn.connectionno NOT IN (select distinct(consumercode) from egbs_demand_v1 dmd where (dmd.taxperiodfrom >= ? and dmd.taxperiodto <= ?) and businessservice = 'GC' and tenantid=?)");
+			preparedStatement.add(fromDate);
+			preparedStatement.add(toDate);
+			preparedStatement.add(tenantId);
+		}
 
 		return query.toString();
 
@@ -713,7 +721,7 @@ public class GCCalculatorQueryBuilder {
 		preparedStatement.add(taxPeriodTo);
 
 		addClauseIfRequired(preparedStatement, query);
-		query.append(" d.businessservice = ? ) ");
+		query.append(" d.businessservice = ? )) ");
 		preparedStatement.add(GCCalculationConstant.SERVICE_FIELD_VALUE_WS);
 
 		return query.toString();
@@ -781,7 +789,9 @@ StringBuilder query = new StringBuilder(getDemandId);
 		preparedStatement.add(consumerCode);
 
 
-		query.append("AND d.businessservice = 'WS' ");
+		addClauseIfRequired(preparedStatement, query);
+		query.append(" d.businessservice = ? ");
+		preparedStatement.add(GCCalculationConstant.SERVICE_FIELD_VALUE_WS);
 
 //		addClauseIfRequired(preparedStatement, query);
 //		query.append(" dd.collectionamount = '0' ");
@@ -972,7 +982,7 @@ StringBuilder query = new StringBuilder(connectionNoListQueryUpdate);
 	        query.append(")");
 
 	        addClauseIfRequired(preparedStatement, query);
-			query.append(" status = 'ACTIVE' ");
+			query.append(" egbs_bill_v1.status = 'ACTIVE' ");
 
 			addClauseIfRequired(preparedStatement, query);
 			query.append(" egbs_bill_v1.id = egbs_billdetail_v1.billid");
@@ -999,7 +1009,7 @@ StringBuilder query = new StringBuilder(connectionNoListQueryUpdate);
 	        query.append(")");
 
 	        addClauseIfRequired(preparedStatement, query);
-			query.append(" status = 'ACTIVE' ");
+			query.append(" egbs_bill_v1.status = 'ACTIVE' ");
 
 			addClauseIfRequired(preparedStatement, query);
 			query.append(" egbs_bill_v1.id = egbs_billdetail_v1.billid");
@@ -1009,8 +1019,8 @@ StringBuilder query = new StringBuilder(connectionNoListQueryUpdate);
 }
 	public String searchBillGenerationSchedulerQuery(BillGenerationSearchCriteria criteria,
 			List<Object> preparedStatement) {
-		StringBuilder query = new StringBuilder(billGenerationSchedulerSearchQuery);
-		query.append("egws inner join eg_bndry_mohalla egbm on egws.locality = egbm.localitycode ");
+		StringBuilder query = new StringBuilder(
+				"SELECT egws.* from eg_gc_scheduler egws inner join eg_bndry_mohalla egbm on egws.locality = egbm.localitycode ");
 		if(!StringUtils.isEmpty(criteria.getTenantId())) {
 			addClauseIfRequired(preparedStatement, query);
 			query.append(" egws.tenantid= ? ");
@@ -1023,6 +1033,12 @@ StringBuilder query = new StringBuilder(connectionNoListQueryUpdate);
             preparedStatement.add(criteria.getLocality());
         }
 
+		if (criteria.getGroup() != null) {
+			addClauseIfRequired(preparedStatement, query);
+			query.append(" egws.groups = ? ");
+			preparedStatement.add(criteria.getGroup());
+		}
+
 		if (criteria.getStatus() != null) {
 			addClauseIfRequired(preparedStatement, query);
 			query.append(" egws.status = ? ");
@@ -1033,6 +1049,16 @@ StringBuilder query = new StringBuilder(connectionNoListQueryUpdate);
 			addClauseIfRequired(preparedStatement, query);
 			query.append(" egbm.blockcode = ? ");
 			preparedStatement.add(criteria.getBatch());
+		}
+		if (criteria.getBillingcycleStartdate() != null) {
+			addClauseIfRequired(preparedStatement, query);
+			query.append(" egws.billingcyclestartdate >= ? ");
+			preparedStatement.add(criteria.getBillingcycleStartdate());
+		}
+		if (criteria.getBillingcycleEnddate() != null) {
+			addClauseIfRequired(preparedStatement, query);
+			query.append(" egws.billingcycleenddate <= ? ");
+			preparedStatement.add(criteria.getBillingcycleEnddate());
 		}
 		query.append(" ORDER BY egws.createdtime ");
 		return query.toString();

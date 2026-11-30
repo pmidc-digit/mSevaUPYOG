@@ -574,48 +574,58 @@ public class EnrichmentService {
 	 * @return
 	 */
 	public List<GarbageConnection> filterConnections(List<GarbageConnection> connectionList) {
-		HashMap<String, Connection> connectionHashMap = new LinkedHashMap<>();
+		HashMap<String, GarbageConnection> connectionHashMap = new LinkedHashMap<>();
+		if (CollectionUtils.isEmpty(connectionList)) {
+			return new ArrayList<>();
+		}
 		connectionList.forEach(connection -> {
-			if (!StringUtils.isEmpty(connection.getConnectionNo())) {
-				if (connectionHashMap.get(connection.getConnectionNo()) == null
-						&& GCConstants.FINAL_CONNECTION_STATES.contains(connection.getApplicationStatus())) {
+			if (connection != null && !StringUtils.isEmpty(connection.getConnectionNo())) {
+				GarbageConnection existing = connectionHashMap.get(connection.getConnectionNo());
+				if (existing == null && GCConstants.FINAL_CONNECTION_STATES.contains(connection.getApplicationStatus())) {
 					connectionHashMap.put(connection.getConnectionNo(), connection);
-				} else if (connectionHashMap.get(connection.getConnectionNo()) != null
+				} else if (existing != null
 						&& GCConstants.FINAL_CONNECTION_STATES.contains(connection.getApplicationStatus())) {
-					if (connectionHashMap.get(connection.getConnectionNo()).getApplicationStatus()
-							.equals(connection.getApplicationStatus())) {
-						HashMap additionalDetail1 = new HashMap<>();
-						HashMap additionalDetail2 = new HashMap<>();
-						additionalDetail1 = mapper.convertValue(
-								connectionHashMap.get(connection.getConnectionNo()).getAdditionalDetails(),
-								HashMap.class);
-						additionalDetail2 = mapper.convertValue(connection.getAdditionalDetails(), HashMap.class);
-						BigDecimal creationDate1 = (BigDecimal) additionalDetail1.get(GCConstants.APP_CREATED_DATE);
-						BigDecimal creationDate2 = (BigDecimal) additionalDetail2.get(GCConstants.APP_CREATED_DATE);
-						if (creationDate1.compareTo(creationDate2) == -1) {
+					if (connection.getApplicationStatus().equals(existing.getApplicationStatus())) {
+						BigDecimal creationDate1 = extractAppCreatedDate(existing);
+						BigDecimal creationDate2 = extractAppCreatedDate(connection);
+						if (creationDate1 == null
+								|| (creationDate2 != null && creationDate1.compareTo(creationDate2) < 0)) {
 							connectionHashMap.put(connection.getConnectionNo(), connection);
 						}
-					} else if (connection.getApplicationStatus().equals(GCConstants.MODIFIED_FINAL_STATE )) {
-							connectionHashMap.put(connection.getConnectionNo(), connection);
-					} 
+					} else if (connection.getApplicationStatus().equals(GCConstants.MODIFIED_FINAL_STATE)) {
+						connectionHashMap.put(connection.getConnectionNo(), connection);
+					}
 				}
-				
 			}
 		});
-		return new ArrayList(connectionHashMap.values());
+		return new ArrayList<>(connectionHashMap.values());
+	}
+
+	private BigDecimal extractAppCreatedDate(Connection connection) {
+		if (connection == null || connection.getAdditionalDetails() == null) {
+			return null;
+		}
+		HashMap additionalDetail = mapper.convertValue(connection.getAdditionalDetails(), HashMap.class);
+		if (additionalDetail == null || additionalDetail.get(GCConstants.APP_CREATED_DATE) == null) {
+			return null;
+		}
+		return new BigDecimal(String.valueOf(additionalDetail.get(GCConstants.APP_CREATED_DATE)));
 	}
 
 	public List<GarbageConnection> enrichPropertyDetails(List<GarbageConnection> garbageConnectionList, SearchCriteria criteria, RequestInfo requestInfo) {
-		List<GarbageConnection> finalConnectionList = new ArrayList<>();
 		if (CollectionUtils.isEmpty(garbageConnectionList))
-			return finalConnectionList;
+			return new ArrayList<>();
 
 		Set<String> propertyIds = new HashSet<>();
 		Map<String, List<OwnerInfo>> propertyToOwner = new HashMap<>();
 		for (GarbageConnection garbageConnection : garbageConnectionList) {
-			if (!StringUtils.isEmpty(garbageConnection.getPropertyId()))
+			if (garbageConnection != null && !StringUtils.isEmpty(garbageConnection.getPropertyId()))
 				propertyIds.add(garbageConnection.getPropertyId());
 		}
+		if (CollectionUtils.isEmpty(propertyIds)) {
+			return garbageConnectionList;
+		}
+		List<GarbageConnection> finalConnectionList = new ArrayList<>();
 		if (!CollectionUtils.isEmpty(propertyIds)) {
 			PropertyCriteria propertyCriteria = new PropertyCriteria();
 			if (!StringUtils.isEmpty(criteria.getTenantId())) {
@@ -633,12 +643,14 @@ public class EnrichmentService {
 
 			for (GarbageConnection garbageConnection : garbageConnectionList) {
 				HashMap<String, Object> additionalDetail = new HashMap<>();
-				HashMap<String, Object> addDetail = mapper
-						.convertValue(garbageConnection.getAdditionalDetails(), HashMap.class);
-
-				for (Map.Entry<String, Object> entry : addDetail.entrySet()) {
-					if (additionalDetail.getOrDefault(entry.getKey(), null) == null) {
-						additionalDetail.put(entry.getKey(), addDetail.get(entry.getKey()));
+				HashMap<String, Object> addDetail = garbageConnection.getAdditionalDetails() != null
+						? mapper.convertValue(garbageConnection.getAdditionalDetails(), HashMap.class)
+						: null;
+				if (addDetail != null) {
+					for (Map.Entry<String, Object> entry : addDetail.entrySet()) {
+						if (additionalDetail.getOrDefault(entry.getKey(), null) == null) {
+							additionalDetail.put(entry.getKey(), addDetail.get(entry.getKey()));
+						}
 					}
 				}
 				List<OwnerInfo> ownerInfoList = propertyToOwner.get(garbageConnection.getPropertyId());

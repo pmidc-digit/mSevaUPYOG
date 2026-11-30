@@ -14,6 +14,7 @@ import org.egov.garbagecollection.web.models.workflow.*;
 import org.egov.tracer.model.CustomException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -54,6 +55,9 @@ public class WorkflowService {
 			response = mapper.convertValue(result, BusinessServiceResponse.class);
 		} catch (IllegalArgumentException e) {
 			throw new CustomException("PARSING_ERROR", "Failed to parse response of calculate");
+		}
+		if (response == null || CollectionUtils.isEmpty(response.getBusinessServices())) {
+			throw new CustomException("PARSING_ERROR", "No business service found for " + businessServiceName);
 		}
 		return response.getBusinessServices().get(0);
 	}
@@ -136,39 +140,40 @@ public class WorkflowService {
 		ProcessInstanceResponse response = null;
 		try {
 			response = mapper.convertValue(result, ProcessInstanceResponse.class);
-			List<ProcessInstance> processInstanceList = new ArrayList<>();
-			for (ProcessInstance processInstance : response.getProcessInstances()) {
-				if (!ObjectUtils.isEmpty(processInstance)) {
-					if (processInstance.getAssignes() != null) {
-						PlainAccessRequest plainAccessRequest = PlainAccessRequest.builder().recordId(processInstance.getAssignes().get(0).getUuid())
+			if (response != null && !CollectionUtils.isEmpty(response.getProcessInstances())) {
+				for (ProcessInstance processInstance : response.getProcessInstances()) {
+					if (!ObjectUtils.isEmpty(processInstance) && !CollectionUtils.isEmpty(processInstance.getAssignes())) {
+						PlainAccessRequest plainAccessRequest = PlainAccessRequest.builder()
+								.recordId(processInstance.getAssignes().get(0).getUuid())
 								.plainRequestFields(plainRequestFieldsList).build();
 
 						requestInfo.setPlainAccessRequest(plainAccessRequest);
 						requestInfoWrapper = RequestInfoWrapper.builder().requestInfo(requestInfo).build();
 					}
-				}
-				Object resultNew = serviceRequestRepository.fetchResult(url, requestInfoWrapper);
-				response = mapper.convertValue(resultNew, ProcessInstanceResponse.class);
-				//Re-setting the original PlainAccessRequest object that came from api request
-				requestInfo.setPlainAccessRequest(apiPlainAccessRequest);
+					Object resultNew = serviceRequestRepository.fetchResult(url, requestInfoWrapper);
+					ProcessInstanceResponse decryptedResponse = mapper.convertValue(resultNew, ProcessInstanceResponse.class);
+					requestInfo.setPlainAccessRequest(apiPlainAccessRequest);
 
-				Optional<ProcessInstance> processInstances = Optional.ofNullable(processInstance);
-				if (!ObjectUtils.isEmpty(response.getProcessInstances())) {
-					if (processInstances.get().getAssignes() != null) {
+					if (decryptedResponse != null && !ObjectUtils.isEmpty(decryptedResponse.getProcessInstances())
+							&& processInstance != null && !CollectionUtils.isEmpty(processInstance.getAssignes())) {
 						/* encrypt here */
-						processInstances.get().setAssignes((List<org.egov.common.contract.request.User>) encryptionDecryptionUtil.encryptObject(processInstances.get().getAssignes(), WNS_OWNER_ENCRYPTION_MODEL, User.class));
+						processInstance.setAssignes((List<org.egov.common.contract.request.User>) encryptionDecryptionUtil
+								.encryptObject(processInstance.getAssignes(), WNS_OWNER_ENCRYPTION_MODEL, User.class));
 
 						/* decrypt here */
-						processInstances.get().setAssignes(encryptionDecryptionUtil.decryptObject(processInstances.get().getAssignes(), WNS_OWNER_ENCRYPTION_MODEL, User.class, requestInfo));
+						processInstance.setAssignes(encryptionDecryptionUtil.decryptObject(
+								processInstance.getAssignes(), WNS_OWNER_ENCRYPTION_MODEL, User.class, requestInfo));
+					}
+					if (processInstance != null) {
+						processInstanceMap.put(processInstance.getBusinessId(), processInstance);
 					}
 				}
-				processInstanceMap.put(processInstance.getBusinessId(), processInstance);
 			}
-			/*processInstanceMap = processInstances.stream()
-					.collect(Collectors.toMap(ProcessInstance::getBusinessId, Function.identity()));*/
 			return processInstanceMap;
-		} catch(IllegalArgumentException e){
+		} catch (IllegalArgumentException e) {
 			throw new CustomException("PARSING_ERROR", "Failed to parse response of process instance");
+		} finally {
+			requestInfo.setPlainAccessRequest(apiPlainAccessRequest);
 		}
 	}
 
@@ -231,10 +236,12 @@ public class WorkflowService {
 			url.append(businessServiceValue);
 		}
 		url.append("&businessIds=");
-		for (String appNo : applicationNos) {
-			url.append(appNo).append(",");
+		if (!CollectionUtils.isEmpty(applicationNos)) {
+			for (String appNo : applicationNos) {
+				url.append(appNo).append(",");
+			}
+			url.setLength(url.length() - 1);
 		}
-		url.setLength(url.length() - 1);
 		return url;
 	}
 

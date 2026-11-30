@@ -686,7 +686,7 @@ public class EmployeeValidator {
 	}
 
 	private void validateReactivationDetails(Employee existingEmp, Employee updatedEmployeeData, Map<String, String> errorMap, Map<String, List<String>> mdmsData){
-		if(!CollectionUtils.isEmpty(updatedEmployeeData.getReactivationDetails())) {
+		if(!CollectionUtils.isEmpty(updatedEmployeeData.getReactivationDetails()) && !CollectionUtils.isEmpty(existingEmp.getReactivationDetails())) {
 			for (ReactivationDetails reactivationDetails : updatedEmployeeData.getReactivationDetails()) {
 				Boolean isValidDetails = existingEmp.getDeactivationDetails().get(0).getEffectiveFrom() <= reactivationDetails.getEffectiveFrom()
 										 && reactivationDetails.getEffectiveFrom() <= new Date().getTime();

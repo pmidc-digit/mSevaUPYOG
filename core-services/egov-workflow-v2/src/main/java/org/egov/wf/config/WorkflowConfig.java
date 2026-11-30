@@ -61,6 +61,12 @@ public class WorkflowConfig {
     @Value("${persister.update.businessservice.wf.topic}")
     private String updateBusinessServiceTopic;
 
+    @Value("${persister.save.auto.skip.state.topic}")
+    private String saveAutoSkipStateTopic;
+
+    @Value("${persister.update.auto.skip.state.topic}")
+    private String updateAutoSkipStateTopic;
+
 
 
     //MDMS

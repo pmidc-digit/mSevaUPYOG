@@ -61,6 +61,9 @@ public class WorkflowService {
     
     @Autowired
     private ServiceRequestRepository serviceRequestRepository;
+    
+    @Autowired
+    private AutoSkipStateService autoSkipStateService;
 
 
     @Autowired
@@ -336,6 +339,14 @@ public class WorkflowService {
         RequestInfo requestInfo = request.getRequestInfo();
         RequestInfo systemRequestInfo = RequestInfo.builder().userInfo(userService.searchSystemUser()).build();
         
+        AutoSkipStateSearchCriteria criteria = AutoSkipStateSearchCriteria.builder()
+        		.businessServices(Collections.singletonList(request.getProcessInstances().get(0).getBusinessService()))
+        		.isActive(true)
+        		.tenantId(request.getProcessInstances().get(0).getTenantId())
+        		.modules(Collections.singletonList(request.getProcessInstances().get(0).getModuleName()))
+        		.build();
+        List<AutoSkipState> autoSkipStates = autoSkipStateService.search(criteria);
+        
         Map<String, Object> hrmsSearchPathConfig = (Map<String, Object>) autoSkipStepsMdmsData.get("hrmsSearchPath");
         String hrmsSearchPath = getHrmsSearchPath(hrmsSearchPathConfig, requestInfo, request.getProcessInstances().get(0).getTenantId()
         		, request.getProcessInstances().get(0).getBusinessId());
@@ -346,7 +357,7 @@ public class WorkflowService {
         
     	request.setRequestInfo(systemRequestInfo);
     	
-        String comment = autoSkipStepsMdmsData.get("comment").toString();
+        String commonComment = autoSkipStepsMdmsData.get("comment").toString();
         List<String> terminateActionRoles = (List<String>)autoSkipStepsMdmsData.get("terminateActionRoles");
         
         List<BusinessService> businessServiceList = businessServiceRepository
@@ -355,7 +366,8 @@ public class WorkflowService {
         
         List<User> nextActionUsers = getNextActionUsers(request);
         boolean isterminateActionRolesContains = checkNextActonRoles(request, terminateActionRoles);
-        while(nextActionUsers.isEmpty() && !isterminateActionRolesContains) {
+        AutoSkipState autoSkipState = checkAutoSkipState(request, autoSkipStates);
+        while(nextActionUsers.isEmpty() && !isterminateActionRolesContains && autoSkipState != null) {
         	Role systemRole = util.getSystemRole();
         	String nextAction = request.getProcessInstances().get(0).getState()
         			.getActions()
@@ -367,7 +379,7 @@ public class WorkflowService {
         	
         	requestInfo.getUserInfo().getRoles().add(systemRole);
         	request.getProcessInstances().get(0).setAction(nextAction);
-        	request.getProcessInstances().get(0).setComment(comment);
+        	request.getProcessInstances().get(0).setComment(StringUtils.isEmpty(autoSkipState.getComment()) ? commonComment : autoSkipState.getComment());
         	
         	String nextStateId = request.getProcessInstances().get(0).getState()
         			.getActions().stream().filter(action -> action.getAction().equals(nextAction))
@@ -386,12 +398,19 @@ public class WorkflowService {
             
             nextActionUsers = getNextActionUsers(request);
             isterminateActionRolesContains = checkNextActonRoles(request, terminateActionRoles);
+            autoSkipState = checkAutoSkipState(request, autoSkipStates);
         }
         
         return request.getProcessInstances();
     }
     
-    private List<User> getNextActionUsers(ProcessInstanceRequest request){
+    private AutoSkipState checkAutoSkipState(ProcessInstanceRequest request, List<AutoSkipState> autoSkipStates) {
+    	String currentState = request.getProcessInstances().get(0).getState().getState();
+    	return autoSkipStates.stream().filter(autoSkipState -> currentState.equalsIgnoreCase(autoSkipState.getState())).findFirst().orElse(null);
+	}
+
+
+	private List<User> getNextActionUsers(ProcessInstanceRequest request){
     	RequestInfo requestInfo = request.getRequestInfo();
         String tenantId = request.getProcessInstances().get(0).getTenantId();
         Role systemRole = util.getSystemRole();

@@ -20,6 +20,18 @@ public class ConsoleEmailService implements EmailService {
     public void sendEmail(Email email) {
         if (email != null
                 && emailProperties != null
+                && emailProperties.getMailSubjectSuffix() != null
+                && !emailProperties.getMailSubjectSuffix().trim().isEmpty()) {
+            String suffix = emailProperties.getMailSubjectSuffix();
+            String currentSubject = email.getSubject();
+            if (currentSubject == null || currentSubject.trim().isEmpty()) {
+                email.setSubject("PMIDC Notification" + suffix);
+            } else if (!currentSubject.endsWith(suffix.trim()) && !currentSubject.endsWith(suffix)) {
+                email.setSubject(currentSubject + suffix);
+            }
+        }
+        if (email != null
+                && emailProperties != null
                 && emailProperties.isMailToOverrideEnabled()
                 && emailProperties.getMailToOverride() != null
                 && !emailProperties.getMailToOverride().trim().isEmpty()) {

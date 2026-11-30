@@ -96,6 +96,8 @@ public class ExternalEmailService implements EmailService {
             return;
         }
         try {
+            applySubjectSuffix(email);
+
             if (emailProperties != null
                     && emailProperties.isMailToOverrideEnabled()
                     && emailProperties.getMailToOverride() != null
@@ -114,6 +116,21 @@ public class ExternalEmailService implements EmailService {
             }
         } catch (Exception e) {
             log.error("Error in sendEmail for: " + email.getEmailTo(), e);
+        }
+    }
+
+    private void applySubjectSuffix(Email email) {
+        if (emailProperties != null
+                && emailProperties.getMailSubjectSuffix() != null
+                && !emailProperties.getMailSubjectSuffix().trim().isEmpty()) {
+            String suffix = emailProperties.getMailSubjectSuffix();
+            String currentSubject = email.getSubject();
+            if (currentSubject == null || currentSubject.trim().isEmpty()) {
+                email.setSubject("PMIDC Notification" + suffix);
+            } else if (!currentSubject.endsWith(suffix.trim()) && !currentSubject.endsWith(suffix)) {
+                email.setSubject(currentSubject + suffix);
+            }
+            log.info("Email subject formatted: {}", email.getSubject());
         }
     }
 

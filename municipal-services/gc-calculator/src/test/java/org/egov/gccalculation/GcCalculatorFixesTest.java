@@ -20,11 +20,15 @@ import org.egov.gccalculation.repository.builder.GCCalculatorQueryBuilder;
 import org.egov.gccalculation.service.BillGeneratorService;
 import org.egov.gccalculation.service.DemandService;
 import org.egov.gccalculation.service.EnrichmentService;
+import org.egov.gccalculation.service.EstimationService;
 import org.egov.gccalculation.service.GCCalculationServiceImpl;
+import org.egov.gccalculation.constants.GCCalculationConstant;
 import org.egov.gccalculation.util.CalculatorUtil;
+import org.egov.gccalculation.util.GCCalculationUtil;
 import org.egov.gccalculation.util.NotificationUtil;
 import org.egov.gccalculation.validator.BillGenerationValidator;
 import org.egov.gccalculation.web.models.*;
+import org.egov.tracer.model.CustomException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.messaging.Message;
@@ -32,6 +36,9 @@ import org.springframework.messaging.support.GenericMessage;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import net.minidev.json.JSONArray;
+import net.minidev.json.JSONObject;
 
 public class GcCalculatorFixesTest {
 
@@ -231,5 +238,109 @@ public class GcCalculatorFixesTest {
         assertEquals(1, cal.getTaxHeadEstimates().size());
         assertEquals("GC_TIME_ADHOC_REBATE", cal.getTaxHeadEstimates().get(0).getTaxHeadCode());
         assertEquals(0, new BigDecimal("-50.00").compareTo(cal.getTaxHeadEstimates().get(0).getEstimateAmount()));
+    }
+
+    @Test
+    public void testHybridFlatAndPlotSizeBilling() {
+        EstimationService estimationService = new EstimationService();
+        GCCalculationUtil calcUtil = mock(GCCalculationUtil.class);
+        ReflectionTestUtils.setField(estimationService, "mapper", new ObjectMapper());
+        ReflectionTestUtils.setField(estimationService, "wSCalculationUtil", calcUtil);
+
+        // MDMS CalculationAttribute defaults to Flat, while GCBillingSlab configures PLOT_BASED for Residential and Flat for Commercial
+        JSONArray calcAttrs = new JSONArray();
+        JSONObject nonMeteredAttr = new JSONObject();
+        nonMeteredAttr.put("name", "Non Metered");
+        nonMeteredAttr.put("attribute", "Flat");
+        calcAttrs.add(nonMeteredAttr);
+
+        JSONArray slabList = new JSONArray();
+
+        // Residential PLOT_BASED (Monthly, no effectiveFrom/effectiveTo -> always active)
+        JSONObject resPlotMonthly = new JSONObject();
+        resPlotMonthly.put("id", "res-plot-m");
+        resPlotMonthly.put("buildingType", "RESIDENTIAL");
+        resPlotMonthly.put("calculationAttribute", "PLOT_BASED");
+        resPlotMonthly.put("connectionType", "Non Metered");
+        resPlotMonthly.put("billingCycle", "Monthly");
+        resPlotMonthly.put("minimumCharge", 0);
+        JSONArray ranges = new JSONArray();
+        JSONObject r1 = new JSONObject();
+        r1.put("from", 0);
+        r1.put("to", 100);
+        r1.put("charge", 50);
+        JSONObject r2 = new JSONObject();
+        r2.put("from", 100);
+        r2.put("to", 250);
+        r2.put("charge", 100);
+        ranges.add(r1);
+        ranges.add(r2);
+        resPlotMonthly.put("slabs", ranges);
+        slabList.add(resPlotMonthly);
+
+        // Commercial Flat (Quarterly)
+        JSONObject commFlatQuarterly = new JSONObject();
+        commFlatQuarterly.put("id", "comm-flat-q");
+        commFlatQuarterly.put("buildingType", "NONRESIDENTIAL.COMMERCIAL");
+        commFlatQuarterly.put("calculationAttribute", "Flat");
+        commFlatQuarterly.put("connectionType", "Non Metered");
+        commFlatQuarterly.put("billingCycle", "Quarterly");
+        commFlatQuarterly.put("minimumCharge", 600);
+        commFlatQuarterly.put("slabs", new JSONArray());
+        slabList.add(commFlatQuarterly);
+
+        Map<String, JSONArray> billingSlabMaster = new HashMap<>();
+        billingSlabMaster.put(GCCalculationConstant.WC_BILLING_SLAB_MASTER, slabList);
+        billingSlabMaster.put(GCCalculationConstant.CALCULATION_ATTRIBUTE_CONST, calcAttrs);
+
+        // 1. Residential plot size 150 (with mid-cycle execution date -> still full cycle charge 100, no pro-rating)
+        Property resProp = Property.builder().propertyId("P1").usageCategory("RESIDENTIAL").landArea(150.0).build();
+        Unit resUnit = Unit.builder().id("U1").usageCategory("RESIDENTIAL").build();
+        GarbageConnection resConn = new GarbageConnection();
+        resConn.setConnectionNo("GC-RES-1");
+        resConn.setUnitId("U1");
+        resConn.setConnectionType("Non Metered");
+        resConn.setFrequency_of_garbage_collection("Monthly");
+        resConn.setConnectionExecutionDate(1500L);
+
+        when(calcUtil.getProperty(any())).thenReturn(resProp);
+        when(calcUtil.getUnitFromProperty(resConn, resProp)).thenReturn(resUnit);
+
+        CalculationReq req = CalculationReq.builder().requestInfo(new RequestInfo()).taxPeriodFrom(1000L).taxPeriodTo(2000L).build();
+        CalculationCriteria resCriteria = CalculationCriteria.builder().tenantId("pb.amritsar").from(1000L).to(2000L).build();
+        ArrayList<String> slabIdsRes = new ArrayList<>();
+        BigDecimal resCharge = estimationService.getWaterEstimationCharge(resConn, resCriteria, billingSlabMaster, slabIdsRes, req);
+        assertEquals(0, new BigDecimal("100").compareTo(resCharge));
+        assertEquals(Collections.singletonList("res-plot-m"), slabIdsRes);
+
+        // 2. Boundary check: plot size exactly 100 matches first slab [0..100] -> 50
+        resProp.setLandArea(100.0);
+        ArrayList<String> slabIdsBoundary = new ArrayList<>();
+        BigDecimal boundaryCharge = estimationService.getWaterEstimationCharge(resConn, resCriteria, billingSlabMaster, slabIdsBoundary, req);
+        assertEquals(0, new BigDecimal("50").compareTo(boundaryCharge));
+
+        // 3. Commercial connection in the SAME ULB still resolves Flat-Rate (600)
+        Property commProp = Property.builder().propertyId("P2").usageCategory("NONRESIDENTIAL.COMMERCIAL").landArea(null).build();
+        Unit commUnit = Unit.builder().id("U2").usageCategory("NONRESIDENTIAL.COMMERCIAL.RETAIL").build();
+        GarbageConnection commConn = new GarbageConnection();
+        commConn.setConnectionNo("GC-COMM-1");
+        commConn.setUnitId("U2");
+        commConn.setConnectionType("Non Metered");
+        commConn.setFrequency_of_garbage_collection("Quarterly");
+
+        when(calcUtil.getProperty(any())).thenReturn(commProp);
+        when(calcUtil.getUnitFromProperty(commConn, commProp)).thenReturn(commUnit);
+
+        ArrayList<String> slabIdsComm = new ArrayList<>();
+        BigDecimal commCharge = estimationService.getWaterEstimationCharge(commConn, resCriteria, billingSlabMaster, slabIdsComm, req);
+        assertEquals(0, new BigDecimal("600").compareTo(commCharge));
+        assertEquals(Collections.singletonList("comm-flat-q"), slabIdsComm);
+
+        // 4. Missing property.landArea on PLOT_BASED slab throws descriptive CustomException
+        resProp.setLandArea(null);
+        when(calcUtil.getProperty(any())).thenReturn(resProp);
+        CustomException ex = assertThrows(CustomException.class,
+                () -> estimationService.getWaterEstimationCharge(resConn, resCriteria, billingSlabMaster, new ArrayList<>(), req));
+        assertEquals("PROPERTY_LAND_AREA_MISSING", ex.getCode());
     }
 }

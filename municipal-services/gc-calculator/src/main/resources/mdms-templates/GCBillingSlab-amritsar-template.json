@@ -1,0 +1,84 @@
+{
+  "tenantId": "pb.amritsar",
+  "moduleName": "gc-services-calculation",
+  "GCBillingSlab": [
+    {
+      "id": "res-plot-monthly",
+      "buildingType": "RESIDENTIAL",
+      "calculationAttribute": "PLOT_BASED",
+      "connectionType": "Non Metered",
+      "billingCycle": "Monthly",
+      "minimumCharge": 0,
+      "slabs": [
+        {
+          "from": 0,
+          "to": 100,
+          "charge": 50
+        },
+        {
+          "from": 100,
+          "to": 250,
+          "charge": 100
+        },
+        {
+          "from": 250,
+          "to": 500,
+          "charge": 150
+        },
+        {
+          "from": 500,
+          "to": 1000000000,
+          "charge": 250
+        }
+      ]
+    },
+    {
+      "id": "res-plot-quarterly",
+      "buildingType": "RESIDENTIAL",
+      "calculationAttribute": "PLOT_BASED",
+      "connectionType": "Non Metered",
+      "billingCycle": "Quarterly",
+      "minimumCharge": 0,
+      "slabs": [
+        {
+          "from": 0,
+          "to": 100,
+          "charge": 150
+        },
+        {
+          "from": 100,
+          "to": 250,
+          "charge": 300
+        },
+        {
+          "from": 250,
+          "to": 500,
+          "charge": 450
+        },
+        {
+          "from": 500,
+          "to": 1000000000,
+          "charge": 750
+        }
+      ]
+    },
+    {
+      "id": "comm-flat-monthly",
+      "buildingType": "NONRESIDENTIAL.COMMERCIAL",
+      "calculationAttribute": "Flat",
+      "connectionType": "Non Metered",
+      "billingCycle": "Monthly",
+      "minimumCharge": 200,
+      "slabs": []
+    },
+    {
+      "id": "comm-flat-quarterly",
+      "buildingType": "NONRESIDENTIAL.COMMERCIAL",
+      "calculationAttribute": "Flat",
+      "connectionType": "Non Metered",
+      "billingCycle": "Quarterly",
+      "minimumCharge": 600,
+      "slabs": []
+    }
+  ]
+}

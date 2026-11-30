@@ -229,175 +229,143 @@ public class EstimationService {
 	            billingSlabMaster.get(GCCalculationConstant.CALCULATION_ATTRIBUTE_CONST));
 	    
 	    // Default to "Non Metered" if connectionType is null
-	    String connectionType = waterConnection.getConnectionType() != null 
-	            ? waterConnection.getConnectionType() 
-	            : "Non Metered";
-	    String calculationAttribute = getCalculationAttribute(calculationAttributeMaster, connectionType);
+	    String connectionType = waterConnection.getConnectionType() != null
+	            ? waterConnection.getConnectionType()
+	            : GCCalculationConstant.nonMeterdConnection;
+	    String preferredCalculationAttribute = getCalculationAttributeOptional(calculationAttributeMaster, connectionType);
 
-	    List<BillingSlab> billingSlabs = getSlabsFiltered(property, waterConnection, mappingBillingSlab, calculationAttribute);
+	    List<BillingSlab> billingSlabs = getSlabsFiltered(property, waterConnection, mappingBillingSlab, preferredCalculationAttribute);
 
 	    if (billingSlabs == null || billingSlabs.isEmpty())
 	        throw new CustomException("BILLING_SLAB_NOT_FOUND", "Billing Slab are Empty");
 
-	    Double totalUOM = getUnitOfMeasurement(property, waterConnection, calculationAttribute, criteria);
-
-	    // Track all slab IDs but calculate water charge only once
 	    BillingSlab applicableBillSlab = null;
 	    Slab applicableSlab = null;
+	    String applicableCalculationAttribute = preferredCalculationAttribute;
+	    Double applicableUom = 0.0;
+	    long currentTimeMillis = System.currentTimeMillis();
 
 	    for (BillingSlab billSlab : billingSlabs) {
-	        billingSlabIds.add(billSlab.getId()); // collect all IDs
+	        String slabCalcAttribute = !StringUtils.isEmpty(billSlab.getCalculationAttribute())
+	                ? billSlab.getCalculationAttribute()
+	                : preferredCalculationAttribute;
 
-	        // For Flat rate (empty slabs), just pick first matching billing slab
-	        if (billSlab.getSlabs() == null || billSlab.getSlabs().isEmpty()) {
-	            if (applicableBillSlab == null) {
-	                applicableBillSlab = billSlab;
-	            }
-	            continue;
+	        if (!isRangeCalculation(slabCalcAttribute)
+	                || billSlab.getSlabs() == null || billSlab.getSlabs().isEmpty()) {
+	            applicableBillSlab = billSlab;
+	            applicableCalculationAttribute = slabCalcAttribute;
+	            break;
 	        }
 
-	        // For range-based calculation, filter slabs by UOM
+	        Double totalUOM = getUnitOfMeasurement(property, waterConnection, slabCalcAttribute, criteria);
 	        List<Slab> filteredSlabs = billSlab.getSlabs().stream()
-	                .filter(slab -> slab.getFrom() <= totalUOM && slab.getTo() >= totalUOM
-	                        && slab.getEffectiveFrom() <= System.currentTimeMillis()
-	                        && slab.getEffectiveTo() >= System.currentTimeMillis())
+	                .filter(slab -> isSlabEffective(slab, currentTimeMillis)
+	                        && slab.getFrom() <= totalUOM && slab.getTo() >= totalUOM)
+	                .sorted(Comparator.comparingDouble(Slab::getFrom))
 	                .collect(Collectors.toList());
 
-	        if (!filteredSlabs.isEmpty() && applicableBillSlab == null) {
+	        if (!filteredSlabs.isEmpty()) {
 	            applicableBillSlab = billSlab;
 	            applicableSlab = filteredSlabs.get(0);
+	            applicableCalculationAttribute = slabCalcAttribute;
+	            applicableUom = totalUOM;
+	            break;
 	        }
 	    }
 
-	    if (applicableBillSlab != null) {
-	        if (isRangeCalculation(calculationAttribute) && applicableSlab != null) {
-	            if (waterConnection.getConnectionType() != null 
-	                    && GCCalculationConstant.meteredConnectionType.equalsIgnoreCase(waterConnection.getConnectionType())) {
-	                Double meterReading = totalUOM;
-	                String meterStatus = criteria.getMeterStatus() != null ? criteria.getMeterStatus().toString() : "";
+	    if (applicableBillSlab == null) {
+	        throw new CustomException("BILLING_SLAB_NOT_FOUND",
+	                "No matching billing slab range found for connection: " + waterConnection.getConnectionNo());
+	    }
 
-	                if (GCCalculationConstant.NO_METER.equalsIgnoreCase(meterStatus)
-	                        || GCCalculationConstant.BREAKDOWN.equalsIgnoreCase(meterStatus)) {
+	    billingSlabIds.add(applicableBillSlab.getId());
 
-	                    Object avgReadingObj = additionalDetail.get(GCCalculationConstant.AVARAGEMETERREADING);
-	                    if (avgReadingObj instanceof Number) {
-	                        meterReading = ((Number) avgReadingObj).doubleValue();
-	                    }
-	                }
+	    if (isRangeCalculation(applicableCalculationAttribute) && applicableSlab != null) {
+	        if (GCCalculationConstant.meteredConnectionType.equalsIgnoreCase(connectionType)) {
+	            waterCharge = calculateMeteredCharge(applicableBillSlab, applicableSlab, applicableUom, additionalDetail, criteria);
+	        } else {
+	            // Plot size-based / range non-metered billing: full cycle amount (consistent with Flat-Rate billing)
+	            waterCharge = BigDecimal.valueOf(applicableSlab.getCharge());
+	            if (applicableBillSlab.getMinimumCharge() > 0
+	                    && waterCharge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
+	                waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
+	            }
+	        }
+	    } else {
+	        // Flat rate calculation: full cycle amount configured in minimumCharge
+	        waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
+	    }
 
-	                waterCharge = BigDecimal.valueOf(meterReading * applicableSlab.getCharge());
+	    log.info("Final charge for connection {}: {} (Method: {}, Frequency: {})",
+	            waterConnection.getConnectionNo(), waterCharge, applicableCalculationAttribute,
+	            waterConnection.getFrequency_of_garbage_collection());
 
-	                if (GCCalculationConstant.LOCKED.equalsIgnoreCase(meterStatus)
-	                        || waterCharge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
-	                    waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-	                }
+	    return waterCharge;
+	}
 
-	            } else if (waterConnection.getConnectionType() != null 
-	                    && GCCalculationConstant.nonMeterdConnection.equalsIgnoreCase(waterConnection.getConnectionType())) {
-	                if (criteria.getFrom() != null) {
-	                    request.setTaxPeriodFrom(criteria.getFrom());
-	                }
-	                if (criteria.getTo() != null) {
-	                    request.setTaxPeriodTo(criteria.getTo());
-	                }
+	private boolean isSlabEffective(Slab slab, long nowMillis) {
+	    if (slab == null) {
+	        return false;
+	    }
+	    boolean afterStart = slab.getEffectiveFrom() <= 0 || slab.getEffectiveFrom() <= nowMillis;
+	    boolean beforeEnd = slab.getEffectiveTo() <= 0 || slab.getEffectiveTo() >= nowMillis;
+	    return afterStart && beforeEnd;
+	}
 
-	                if (request.getTaxPeriodFrom() > 0 && request.getTaxPeriodTo() > 0
-	                        && waterConnection.getConnectionExecutionDate() != null
-	                        && waterConnection.getConnectionExecutionDate() > request.getTaxPeriodFrom()) {
+	private BigDecimal calculateMeteredCharge(BillingSlab applicableBillSlab, Slab applicableSlab, Double totalUOM,
+	                                          HashMap<String, Object> additionalDetail, CalculationCriteria criteria) {
+	    Double meterReading = totalUOM;
+	    String meterStatus = criteria.getMeterStatus() != null ? criteria.getMeterStatus().toString() : "";
 
-	                    long milliBetweenConnDate = Math.abs(request.getTaxPeriodTo() - waterConnection.getConnectionExecutionDate());
-	                    long milliBetweenQuarter = Math.abs(request.getTaxPeriodTo() - request.getTaxPeriodFrom());
+	    if (GCCalculationConstant.NO_METER.equalsIgnoreCase(meterStatus)
+	            || GCCalculationConstant.BREAKDOWN.equalsIgnoreCase(meterStatus)) {
+	        Object avgReadingObj = additionalDetail.get(GCCalculationConstant.AVARAGEMETERREADING);
+	        if (avgReadingObj instanceof Number) {
+	            meterReading = ((Number) avgReadingObj).doubleValue();
+	        }
+	    }
 
-	                    long daysConn = TimeUnit.MILLISECONDS.toDays(milliBetweenConnDate) + 1;
-	                    long daysQuarter = TimeUnit.MILLISECONDS.toDays(milliBetweenQuarter) + 1;
-
-	                    waterCharge = BigDecimal.valueOf(daysConn * (applicableSlab.getCharge() / daysQuarter))
-	                            .setScale(2, RoundingMode.CEILING);
-	                } else {
-	                    waterCharge = BigDecimal.valueOf(applicableSlab.getCharge());
-	                }
-
-                    if (waterCharge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
-                        waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-                    }
-                }
-            } else {
-                // Flat rate calculation
-//                request.setTaxPeriodFrom(criteria.getFrom());
-//                request.setTaxPeriodTo(criteria.getTo());
-
-                // Pro-rate charge if connection execution date is after tax period start
-//                if (request.getTaxPeriodFrom() > 0 && request.getTaxPeriodTo() > 0
-//                        && waterConnection.getConnectionExecutionDate() > request.getTaxPeriodFrom()) {
-//
-//                    long milliBetweenConnDate = Math.abs(request.getTaxPeriodTo() - waterConnection.getConnectionExecutionDate());
-//                    long milliBetweenQuarter = Math.abs(request.getTaxPeriodTo() - request.getTaxPeriodFrom());
-//
-//                    long daysConn = TimeUnit.MILLISECONDS.toDays(milliBetweenConnDate) + 1;
-//                    long daysQuarter = TimeUnit.MILLISECONDS.toDays(milliBetweenQuarter) + 1;
-//
-//                    waterCharge = BigDecimal.valueOf(daysConn * (applicableBillSlab.getMinimumCharge() / daysQuarter))
-//                            .setScale(2, RoundingMode.HALF_UP);
-//
-//                    log.info("Pro-rated billing: Connection started on {} ({} days out of {} days), charge: {} (from {})",
-//                            new Date(waterConnection.getConnectionExecutionDate()), daysConn, daysQuarter,
-//                            waterCharge, applicableBillSlab.getMinimumCharge());
-//                } else {
-//                    waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-//                }
-				waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-
-                // NO frequency-based division needed anymore!
-                // Monthly connections now receive monthly tax periods (not quarterly divided by 3)
-                // The slab charge should already be configured for the appropriate period
-                log.info("Final charge for connection {}: {} (Frequency: {})",
-                        waterConnection.getConnectionNo(), waterCharge, waterConnection.getFrequency_of_garbage_collection());
-            }
-        }
-
-        return waterCharge;
-    }
+	    BigDecimal charge = BigDecimal.valueOf(meterReading * applicableSlab.getCharge());
+	    if (GCCalculationConstant.LOCKED.equalsIgnoreCase(meterStatus)
+	            || charge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
+	        charge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
+	    }
+	    return charge;
+	}
 
     private List<BillingSlab> getSlabsFiltered(Property property, GarbageConnection waterConnection,
-                                               List<BillingSlab> billingSlabs, String calculationAttribute) {
+                                               List<BillingSlab> billingSlabs, String preferredCalculationAttribute) {
 
-        // Get specific unit from property using unitId
         Unit unit = wSCalculationUtil.getUnitFromProperty(waterConnection, property);
 
-        // Use UNIT's usageCategory (not property's)
         final String fullUsageCategory = unit.getUsageCategory();
         final String connectionType = waterConnection.getConnectionType() != null
                 ? waterConnection.getConnectionType()
-                : "Non Metered";
+                : GCCalculationConstant.nonMeterdConnection;
 
-        // Get connection frequency (default to Quarterly if not set)
         final String frequency = waterConnection.getFrequency_of_garbage_collection() != null
                 ? waterConnection.getFrequency_of_garbage_collection()
                 : "Quarterly";
 
-        log.info("Matching billing slab for Unit ID: {}, UsageCategory: {}, Frequency: {}",
-                unit.getId(), fullUsageCategory, frequency);
+        log.info("Matching billing slab for Unit ID: {}, UsageCategory: {}, Frequency: {}, PreferredAttr: {}",
+                unit.getId(), fullUsageCategory, frequency, preferredCalculationAttribute);
 
-        // Hierarchical matching from specific to general
-        // Example: NONRESIDENTIAL.COMMERCIAL.RETAIL.MALLS -> NONRESIDENTIAL.COMMERCIAL.RETAIL -> NONRESIDENTIAL.COMMERCIAL -> NONRESIDENTIAL
         String[] parts = fullUsageCategory.split("\\.");
 
-        // Pre-filter slabs by connectionType, calculationAttribute, and billingCycle for better performance
         List<BillingSlab> eligibleSlabs = billingSlabs.stream()
                 .filter(slab -> slab != null
                         && slab.getConnectionType() != null && slab.getConnectionType().equalsIgnoreCase(connectionType)
-                        && slab.getCalculationAttribute() != null && slab.getCalculationAttribute().equalsIgnoreCase(calculationAttribute)
+                        && isSupportedCalculationAttribute(connectionType, slab.getCalculationAttribute(), preferredCalculationAttribute)
                         && (slab.getBillingCycle() == null || slab.getBillingCycle().equalsIgnoreCase(frequency)))
                 .collect(Collectors.toList());
 
         if (eligibleSlabs.isEmpty()) {
             throw new CustomException("NO_ELIGIBLE_SLABS",
                     "No billing slabs found for connectionType: " + connectionType
-                            + ", calculationAttribute: " + calculationAttribute
                             + ", frequency: " + frequency);
         }
 
-        // Try matching from most specific to most general level
+        // Try matching from most specific to most general usage category level
         for (int i = parts.length; i > 0; i--) {
             String buildingTypeToMatch = String.join(".", Arrays.copyOfRange(parts, 0, i));
 
@@ -406,32 +374,50 @@ public class EstimationService {
                     .collect(Collectors.toList());
 
             if (!matchedSlabs.isEmpty()) {
+                // If both Flat and PLOT_BASED slabs exist for the exact same buildingType, use CalculationAttribute as tie-breaker
+                if (matchedSlabs.size() > 1 && !StringUtils.isEmpty(preferredCalculationAttribute)) {
+                    List<BillingSlab> preferred = matchedSlabs.stream()
+                            .filter(s -> preferredCalculationAttribute.equalsIgnoreCase(s.getCalculationAttribute()))
+                            .collect(Collectors.toList());
+                    if (!preferred.isEmpty()) {
+                        matchedSlabs = preferred;
+                    }
+                }
                 log.info("Successfully matched {} slab(s) at level {} for unit usageCategory: {} -> {}",
                         matchedSlabs.size(), i, fullUsageCategory, buildingTypeToMatch);
                 return matchedSlabs;
             }
         }
 
-        // If no match found at any level, throw exception
         throw new CustomException("BILLING_SLAB_NOT_FOUND",
                 "No billing slab found for unit usage category: " + fullUsageCategory
                         + ", connectionType: " + connectionType
-                        + ", calculationAttribute: " + calculationAttribute
                         + ", frequency: " + frequency);
     }
-	private String getCalculationAttribute(Map<String, Object> calculationAttributeMap, String connectionType) {
-		if (calculationAttributeMap == null)
-			throw new CustomException("CALCULATION_ATTRIBUTE_MASTER_NOT_FOUND",
-					"Calculation attribute master not found!!");
+
+	private boolean isSupportedCalculationAttribute(String connectionType, String slabCalcAttribute, String preferredAttribute) {
+	    if (StringUtils.isEmpty(slabCalcAttribute)) {
+	        return false;
+	    }
+	    if (GCCalculationConstant.nonMeterdConnection.equalsIgnoreCase(connectionType)) {
+	        return GCCalculationConstant.flatRateCalculationAttribute.equalsIgnoreCase(slabCalcAttribute)
+	                || GCCalculationConstant.plotBasedConst.equalsIgnoreCase(slabCalcAttribute)
+	                || (!StringUtils.isEmpty(preferredAttribute) && preferredAttribute.equalsIgnoreCase(slabCalcAttribute));
+	    }
+	    return !StringUtils.isEmpty(preferredAttribute) && preferredAttribute.equalsIgnoreCase(slabCalcAttribute);
+	}
+
+	private String getCalculationAttributeOptional(Map<String, Object> calculationAttributeMap, String connectionType) {
+		if (calculationAttributeMap == null || calculationAttributeMap.get(GCCalculationConstant.CALCULATION_ATTRIBUTE_CONST) == null) {
+			return null;
+		}
 		JSONArray filteredMasters = JsonPath.read(calculationAttributeMap,
 				"$.CalculationAttribute[?(@.name=='" + connectionType + "')]");
 		if (!CollectionUtils.isEmpty(filteredMasters)) {
 			JSONObject master = mapper.convertValue(filteredMasters.get(0), JSONObject.class);
 			return master.getAsString(GCCalculationConstant.ATTRIBUTE);
-		} else {
-			throw new CustomException("CALCULATION_ATTRIBUTE_MASTER_NOT_FOUND",
-					"Calculation attribute master not found the connection type :" + connectionType);
 		}
+		return null;
 	}
 
 	/**
@@ -440,7 +426,7 @@ public class EstimationService {
 	 * @return true if calculation Attribute is not Flat else false
 	 */
 	private boolean isRangeCalculation(String type) {
-		return !type.equalsIgnoreCase(GCCalculationConstant.flatRateCalculationAttribute);
+		return type != null && !type.equalsIgnoreCase(GCCalculationConstant.flatRateCalculationAttribute);
 	}
 
 	public String getAssessmentYear() {
@@ -462,51 +448,28 @@ public class EstimationService {
 
 	private Double getUnitOfMeasurement(Property property, GarbageConnection waterConnection, String calculationAttribute,
 										CalculationCriteria criteria) {
-		Double totalUnit = 0.0;
-		if (waterConnection.getConnectionType() != null 
-				&& waterConnection.getConnectionType().equals(GCCalculationConstant.meteredConnectionType)) {
-			totalUnit = (criteria.getCurrentReading() - criteria.getLastReading());
-			return totalUnit;
+		String effectiveConnectionType = waterConnection.getConnectionType() != null
+				? waterConnection.getConnectionType()
+				: GCCalculationConstant.nonMeterdConnection;
+		if (GCCalculationConstant.meteredConnectionType.equalsIgnoreCase(effectiveConnectionType)) {
+			double current = criteria != null && criteria.getCurrentReading() != null ? criteria.getCurrentReading() : 0.0;
+			double last = criteria != null && criteria.getLastReading() != null ? criteria.getLastReading() : 0.0;
+			return current - last;
 		}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.noOfTapsConst)) {
-//			if (waterConnection.getNoOfTaps() != null && waterConnection.getNoOfTaps() > 0)
-//				return new Double(waterConnection.getNoOfTaps());
-//	}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.pipeSizeConst)) {
-//			if (waterConnection.getPipeSize() == null && waterConnection.getPipeSize() > 0)
-//				return waterConnection.getPipeSize();
-//		}
-	else if (waterConnection.getConnectionType() != null 
-				&& waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.plotBasedConst)) {
-			if (property.getLandArea() != null && property.getLandArea() > 0)
-				return property.getLandArea();
+		if (GCCalculationConstant.nonMeterdConnection.equalsIgnoreCase(effectiveConnectionType)
+				&& GCCalculationConstant.plotBasedConst.equalsIgnoreCase(calculationAttribute)) {
+			if (property == null || property.getLandArea() == null) {
+				throw new CustomException("PROPERTY_LAND_AREA_MISSING",
+						"Property landArea is required for plot-size based garbage collection billing for connection: "
+								+ waterConnection.getConnectionNo());
+			}
+			if (property.getLandArea() < 0) {
+				throw new CustomException("INVALID_PROPERTY_LAND_AREA",
+						"Property landArea must be non-negative for connection: "
+								+ waterConnection.getConnectionNo());
+			}
+			return property.getLandArea();
 		}
-		return 0.0;
-	}
-
-	private Double getUnitOfMeasurement(GarbageConnection waterConnection, String calculationAttribute,
-										CalculationCriteria criteria) {
-		Double totalUnit = 0.0;
-		if (waterConnection.getConnectionType() != null 
-				&& waterConnection.getConnectionType().equals(GCCalculationConstant.meteredConnectionType)) {
-			totalUnit = (criteria.getCurrentReading() - criteria.getLastReading());
-			return totalUnit;
-		}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.noOfTapsConst)) {
-//			if (waterConnection.getNoOfTaps() == null)
-//				return totalUnit;
-//			return new Double(waterConnection.getNoOfTaps());
-//		}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.pipeSizeConst)) {
-//			if (waterConnection.getPipeSize() == null)
-//				return totalUnit;
-//			return waterConnection.getPipeSize();
-//		}
 		return 0.0;
 	}
 

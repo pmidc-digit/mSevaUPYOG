@@ -87,6 +87,8 @@ public class GarbageDemandRowMapper implements ResultSetExtractor<List<GarbageCo
 				currentWaterConnection
 						.processInstance(ProcessInstance.builder().action((rs.getString("action"))).build());
 				currentWaterConnection.setPropertyId(rs.getString("property_id"));
+				currentWaterConnection.setUnitId(org.egov.gccalculation.util.GCCalculationUtil.getOptionalColumn(rs, "unit_id"));
+				currentWaterConnection.setPlotSize(org.egov.gccalculation.util.GCCalculationUtil.getOptionalColumn(rs, "plot_size"));
 				// Add documents id's
 				currentWaterConnection.setConnectionExecutionDate(rs.getLong("connectionExecutionDate"));
 				currentWaterConnection.setApplicationType(rs.getString("applicationType"));

@@ -322,4 +322,18 @@ public class GCCalculationUtil {
 	public StringBuilder getPropertyURL() {
 		return new StringBuilder().append(propertyHost).append(searchPropertyEndPoint);
 	}
+
+	/**
+	 * Safely reads an optional string column from a {@link java.sql.ResultSet} without throwing if absent.
+	 */
+	public static String getOptionalColumn(java.sql.ResultSet rs, String columnLabel) throws java.sql.SQLException {
+		java.sql.ResultSetMetaData metaData = rs.getMetaData();
+		int columnCount = metaData.getColumnCount();
+		for (int i = 1; i <= columnCount; i++) {
+			if (columnLabel.equalsIgnoreCase(metaData.getColumnLabel(i))) {
+				return rs.getString(columnLabel);
+			}
+		}
+		return null;
+	}
 }

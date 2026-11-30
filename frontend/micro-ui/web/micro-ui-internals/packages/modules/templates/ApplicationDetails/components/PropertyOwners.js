@@ -44,7 +44,7 @@ function PropertyOwners({ owners }) {
     <React.Fragment>
       <div className="owner-details">
         {ownerSequences.map((owner, index) => (
-          <div key={t(owner?.title)} style={cardStyles} className="owner-details-child">
+          <div key={`${t(owner?.title)}-${index}`} style={cardStyles} className="owner-details-child">
             {/* TODO, Later will move to classes */}
             <CardSubHeader
               style={

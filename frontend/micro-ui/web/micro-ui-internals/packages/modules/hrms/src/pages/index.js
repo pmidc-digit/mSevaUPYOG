@@ -1,5 +1,5 @@
 import { PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
-import React from "react";
+import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
 
@@ -8,6 +8,15 @@ const EmployeeApp = ({ path, url, userType }) => {
   const location = useLocation();
   const mobileView = innerWidth <= 640;
   const tenantId = Digit.ULBService.getCurrentTenantId();
+  useEffect(() => {
+    return () => {
+      try {
+        window.sessionStorage.removeItem(`HRMS_INBOX_SEARCH_PARAMS_${tenantId}`);
+      } catch (e) {
+        // Ignore storage errors
+      }
+    };
+  }, [tenantId]);
   const inboxInitialState = {
     searchParams: {
       tenantId: tenantId,

@@ -47,6 +47,9 @@ const Inbox = ({
         tenantId,
         ModuleCode: moduleCode,
         filters: { ...searchParams, ...paginationParams, sortParams },
+        // The global QueryClient keeps data fresh for 15 min, so without this the inbox shows the cached
+        // list (old statuses) after an application is actioned and the user navigates back.
+        config: { refetchOnMount: "always" },
       })
     : Digit.Hooks.useInboxGeneral({
         tenantId,
@@ -163,7 +166,7 @@ const Inbox = ({
           searchParams={searchParams}
           sortParams={sortParams}
           linkPrefix={`${parentRoute}/application-details/`}
-          tableConfig={rest?.tableConfig?res?.tableConfig:TableConfig(t)["PT"]}
+          tableConfig={rest?.tableConfig ? rest?.tableConfig : TableConfig(t)["PT"]}
           filterComponent={filterComponent}
           EmptyResultInboxComp={EmptyResultInboxComp}
           useNewInboxAPI={useNewInboxAPI}

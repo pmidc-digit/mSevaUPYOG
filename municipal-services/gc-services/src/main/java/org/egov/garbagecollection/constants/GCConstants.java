@@ -22,7 +22,7 @@ public class GCConstants {
 
 	public static final String JSONPATH_CODE_CONNECTION_TYPE = "connectionType.code";
 
-	public static final String JSONPATH_CODE_WATER_SOURCE = "waterSource.code";
+	public static final String JSONPATH_CODE_WASTE_SOURCE = "wasteSource.code";
 
 	public static final String MDMS_GC_MOD_NAME = "gc-services-masters";
 
@@ -32,9 +32,9 @@ public class GCConstants {
 
 
 
-	public static final String MDMS_WC_CONNECTION_TYPE = "connectionType";
+	public static final String MDMS_GC_CONNECTION_TYPE = "connectionType";
 
-	public static final String MDMS_WC_WATER_SOURCE = "waterSource";
+	public static final String MDMS_GC_WASTE_SOURCE = "wasteSource";
 
 	public static final String INVALID_CONNECTION_CATEGORY = "Invalid Connection Category";
 
@@ -42,9 +42,9 @@ public class GCConstants {
 
 	public static final String METERED_CONNECTION = "Metered";
 	
-	public static final String MDMS_WC_ROLE_MODLENAME = "common-masters";
+	public static final String MDMS_GC_ROLE_MODLENAME = "common-masters";
 	
-	public static final String MDMS_WC_ROLE_MASTERNAME = "thirdparty";
+	public static final String MDMS_GC_ROLE_MASTERNAME = "thirdparty";
 	public static final String MODULE_NAME = "pb";
 	public static final String MDMS_RESPONSE_KEY = "MdmsRes";
 	public static final String CATEGORY_KEY = "category";
@@ -82,13 +82,13 @@ public class GCConstants {
 
 	public static final String NOTIFICATION_LOCALE = "en_IN";
 
-	public static final String MODULE = "rainmaker-ws";
+	public static final String MODULE = "rainmaker-gc";
 
 	public static final String SMS_RECIEVER_MASTER = "SMSReceiver";
 
-	public static final String SERVICE_FIELD_VALUE_WS = "WS";
+	public static final String SERVICE_FIELD_VALUE_GC = "GC";
 
-	public static final String SERVICE_FIELD_VALUE_NOTIFICATION = "Water";
+	public static final String SERVICE_FIELD_VALUE_NOTIFICATION = "Garbage";
 
 	// Application Status For Notification
 	public static final String INITIATE_INITIATED = "SUBMIT_APPLICATION_PENDING_FOR_PAYMENT";
@@ -192,15 +192,15 @@ public class GCConstants {
 	    
 	public static final String USREVENTS_EVENT_TYPE = "SYSTEMGENERATED";
 
-	public static final String USREVENTS_EVENT_NAME = "WATER CONNECTION";
+	public static final String USREVENTS_EVENT_NAME = "GARBAGE COLLECTION";
 
-	public static final String USREVENTS_EVENT_POSTEDBY = "SYSTEM-WS";
+	public static final String USREVENTS_EVENT_POSTEDBY = "SYSTEM-GC";
 
 	public static final String VARIABLE_WFDOCUMENTS = "documents";
 
 	public static final String VARIABLE_PLUMBER = "plumberInfo";
 
-	public static final String WC_ROADTYPE_MASTER = "RoadType";
+	public static final String GC_ROADTYPE_MASTER = "RoadType";
 
 	public static final String PROPERTY_OWNERTYPE = "OwnerType";
 
@@ -211,24 +211,24 @@ public class GCConstants {
 			"noOfTaps", "oldConnectionNo", "connectionExecutionDate",
 			"connectionCategory", "connectionType", "documentType", "fileStoreId", "licenseNo"));
 
-	public static final String WS_EDIT_SMS = "WS_EDIT_SMS_MESSAGE";
+	public static final String GC_EDIT_SMS = "GC_EDIT_SMS_MESSAGE";
 
-	public static final String WS_EDIT_IN_APP = "WS_EDIT_IN_APP_MESSAGE";
+	public static final String GC_EDIT_IN_APP = "GC_EDIT_IN_APP_MESSAGE";
 
-	public static final String DEFAULT_OBJECT_EDIT_SMS_MSG = "WS_DEFAULT_EDIT_NEW_CONNECTION_SMS_MESSAGE";
+	public static final String DEFAULT_OBJECT_EDIT_SMS_MSG = "GC_DEFAULT_EDIT_NEW_CONNECTION_SMS_MESSAGE";
 
-	public static final String DEFAULT_OBJECT_EDIT_APP_MSG = "WS_DEFAULT_EDIT_NEW_CONNECTION_APP_MESSAGE";
+	public static final String DEFAULT_OBJECT_EDIT_APP_MSG = "GC_DEFAULT_EDIT_NEW_CONNECTION_APP_MESSAGE";
 
-	public static final String DEFAULT_OBJECT_MODIFY_SMS_MSG = "WS_DEFAULT_EDIT_MODIFY_CONNECTION_SMS_MESSAGE";
+	public static final String DEFAULT_OBJECT_MODIFY_SMS_MSG = "GC_DEFAULT_EDIT_MODIFY_CONNECTION_SMS_MESSAGE";
 
-	public static final String DEFAULT_OBJECT_MODIFY_APP_MSG = "WS_DEFAULT_EDIT_MODIFY_CONNECTION_APP_MESSAGE";
+	public static final String DEFAULT_OBJECT_MODIFY_APP_MSG = "GC_DEFAULT_EDIT_MODIFY_CONNECTION_APP_MESSAGE";
 
-	public static final String WS_DISCONNECT_EDIT_SMS = "WS_DISCONNECT_EDIT_SMS_MESSAGE";
+	public static final String GC_DISCONNECT_EDIT_SMS = "GC_DISCONNECT_EDIT_SMS_MESSAGE";
 
-	public static final String WS_DISCONNECT_EDIT_INAPP = "WS_DISCONNECT_EDIT_APP_MESSAGE";
-	public static final String WS_MODIFY_SMS = "WS_MODIFY_SMS_MESSAGE";
+	public static final String GC_DISCONNECT_EDIT_INAPP = "GC_DISCONNECT_EDIT_APP_MESSAGE";
+	public static final String GC_MODIFY_SMS = "GC_MODIFY_SMS_MESSAGE";
 	
-	public static final String WS_MODIFY_IN_APP = "WS_MODIFY_IN_APP_MESSAGE";
+	public static final String GC_MODIFY_IN_APP = "GC_MODIFY_IN_APP_MESSAGE";
 
 	public static final String IDGEN_ERROR_CONST = "IDGEN ERROR";
 
@@ -275,11 +275,11 @@ public class GCConstants {
 
 	public static final String SELF = "SELF";
 
-	public static final String PDF_APPLICATION_KEY = "ws-applicationwater";
+	public static final String PDF_APPLICATION_KEY = "gc-application";
 
-	public static final String PDF_ESTIMATION_KEY = "ws-estimationnotice";
+	public static final String PDF_ESTIMATION_KEY = "gc-estimationnotice";
 
-	public static final String PDF_SANCTION_KEY = "ws-sanctionletter";
+	public static final String PDF_SANCTION_KEY = "gc-sanctionletter";
 
 	// PENDING_FOR_CONNECTION_ACTIVATION state removed from NewGC workflow; kept for reconnect/other flows
 	public static final String PENDING_FOR_CONNECTION_ACTIVATION = "PENDING_FOR_CONNECTION_ACTIVATION";
@@ -314,15 +314,15 @@ public class GCConstants {
 	
 	public static final String GARBAGE_SERVICE_BUSINESS_ID = "GC";
 
-	public static final String WATER_SERVICE_ONE_TIME_FEE_BUSINESS_ID = "GC.ONE_TIME_FEE";
+	public static final String GC_SERVICE_ONE_TIME_FEE_BUSINESS_ID = "GC.ONE_TIME_FEE";
 
-	public static final String NEW_WATER_APP_STATUS ="NEW_WATER_APPLICATION";
+	public static final String NEW_GC_APP_STATUS ="NEW_GC_APPLICATION";
 
-	public static final String PAYMENT_NOTIFICATION_APP = "WS_PAYMENT_NOTIFICATION_APP";
+	public static final String PAYMENT_NOTIFICATION_APP = "GC_PAYMENT_NOTIFICATION_APP";
 
-	public static final String PAYMENT_NOTIFICATION_SMS = "WS_PAYMENT_NOTIFICATION_SMS";
+	public static final String PAYMENT_NOTIFICATION_SMS = "GC_PAYMENT_NOTIFICATION_SMS";
 
-	public static final String PAYMENT_NOTIFICATION_EMAIL = "WS_PAYMENT_NOTIFICATION_EMAIL";
+	public static final String PAYMENT_NOTIFICATION_EMAIL = "GC_PAYMENT_NOTIFICATION_EMAIL";
 
 	public static final String MODIFIED_FINAL_STATE = "APPROVED";
 
@@ -381,18 +381,18 @@ public class GCConstants {
 
 	public static final String PENDING_FOR_DISCONNECTION_EXECUTION_STATUS_CODE= "PENDING_FOR_DISCONNECTION_EXECUTION";
 
-	public static final String DOCUMENT_ACCESS_AUDIT_MSG = "The documents for water connection application has been accessed";
+	public static final String DOCUMENT_ACCESS_AUDIT_MSG = "The documents for garbage connection application has been accessed";
 
 	//Encryption-Decryption models
-	public static final String WNS_ENCRYPTION_MODEL = "WnSConnection";
+	public static final String GC_ENCRYPTION_MODEL = "GcConnection";
 
-	public static final String WNS_OWNER_ENCRYPTION_MODEL = "WnSConnectionOwner";
+	public static final String GC_OWNER_ENCRYPTION_MODEL = "GcConnectionOwner";
 
-	public static final String WNS_OWNER_PLAIN_DECRYPTION_MODEL = "WnSConnectionOwnerDecrypDisabled";
+	public static final String GC_OWNER_PLAIN_DECRYPTION_MODEL = "GcConnectionOwnerDecrypDisabled";
 
-	public static final String WNS_PLUMBER_PLAIN_DECRYPTION_MODEL = "WnSConnectionPlumberDecrypDisabled";
+	public static final String GC_PLUMBER_PLAIN_DECRYPTION_MODEL = "GcConnectionPlumberDecrypDisabled";
 
-	public static final String WNS_PLUMBER_ENCRYPTION_MODEL = "WnSConnectionPlumber";
+	public static final String GC_PLUMBER_ENCRYPTION_MODEL = "GcConnectionPlumber";
 
 	public static final String URL_PARAMS_SEPARATER = "?";
 
@@ -404,15 +404,15 @@ public class GCConstants {
 
 	public static final String BUSINESSSERVICE_FIELD_FOR_SEARCH_URL = "businessService=";
 
-	public static final String WATER_TAX_SERVICE_CODE = "GC";
+	public static final String GC_TAX_SERVICE_CODE = "GC";
 
 	public static final String WORKFLOW_NODUE_COMMENT = "There is no amount to be paid, hence updating the workflow";
 
-	public static final String WORKFLOW_NO_PAYMENT_CODE = "WS_NO_PAYMENT";
+	public static final String WORKFLOW_NO_PAYMENT_CODE = "GC_NO_PAYMENT";
 
-	public static final String COUNTER_EMPLOYEE_ROLE_NAME = "WS Counter Employee";
+	public static final String COUNTER_EMPLOYEE_ROLE_NAME = "GC Counter Employee";
 
-	public static final String COUNTER_EMPLOYEE_ROLE_CODE = "WS_CEMP";
+	public static final String COUNTER_EMPLOYEE_ROLE_CODE = "GC_CEMP";
 
 	public static final List<String> EDIT_NOTIFICATION_STATE = Collections
 			.unmodifiableList(Arrays.asList(ACTION_INITIATE, SUBMIT_APPLICATION_CONST, ACTION_PAY, EXECUTE_DISCONNECTION,
@@ -434,5 +434,5 @@ public class GCConstants {
 
 	public static final String TENANTS_JSONPATH_ROOT = "$.MdmsRes.tenant.tenants";
 
-	public static final String SUCCESS_DISCONNECT_MSG = "Successfully disconnected water connection";
+	public static final String SUCCESS_DISCONNECT_MSG = "Successfully disconnected garbage connection";
 }

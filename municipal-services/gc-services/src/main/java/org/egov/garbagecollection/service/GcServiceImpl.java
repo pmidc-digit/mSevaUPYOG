@@ -976,7 +976,7 @@ public GarbageConnectionRequest updateConnectionStatusBasedOnActionDisconnection
 			RequestInfo requestInfo, String tenantId, List<GarbageConnection> activeGarbageConnectionList) {
 
 		if (activeGarbageConnectionList.size() != 1) {
-			throw new CustomException("EG_WS_DISCONNECTION_ERROR", GCConstants.ACTIVE_ERROR_MESSAGE);
+			throw new CustomException("EG_GC_DISCONNECTION_ERROR", GCConstants.ACTIVE_ERROR_MESSAGE);
 		}
 
 		if (!CollectionUtils.isEmpty(waterConnectionList)) {
@@ -986,7 +986,7 @@ public GarbageConnectionRequest updateConnectionStatusBasedOnActionDisconnection
 		boolean isBillUnpaid = gcServiceUtil.isBillUnpaid(connectionNo, tenantId, requestInfo);
 
 		if (isBillUnpaid)
-			throw new CustomException("EG_WS_DISCONNECTION_ERROR", GCConstants.DUES_ERROR_MESSAGE);
+			throw new CustomException("EG_GC_DISCONNECTION_ERROR", GCConstants.DUES_ERROR_MESSAGE);
 
 	}
 

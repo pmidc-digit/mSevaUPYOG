@@ -202,18 +202,18 @@ public class NotificationUtil {
 	public String getCustomizedMsgForSMS(String action, String applicationStatus, String localizationMessage, int reqType) {
 		StringBuilder builder = new StringBuilder();
 		if(reqType == GCConstants.UPDATE_APPLICATION){
-			builder.append("WS_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
+			builder.append("GC_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
 		}
 		if(reqType == GCConstants.MODIFY_CONNECTION){
-			builder.append("WS_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
+			builder.append("GC_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
 		}
 		if (reqType == DISCONNECT_CONNECTION)
 		{
-			builder.append("WS_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
+			builder.append("GC_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
 		}
 		if (reqType == RECONNECTION)
 		{
-			builder.append("WS_RECONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
+			builder.append("GC_RECONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_SMS_MESSAGE");
 		}
 		log.info("getting localised SMS template for code " + builder.toString());
 
@@ -229,18 +229,18 @@ public class NotificationUtil {
 	public String getCustomizedMsgForInApp(String action, String applicationStatus, String localizationMessage, int reqType) {
 		StringBuilder builder = new StringBuilder();
 		if (reqType == GCConstants.UPDATE_APPLICATION) {
-			builder.append("WS_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
+			builder.append("GC_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
 		}
 		if (reqType == GCConstants.MODIFY_CONNECTION) {
-			builder.append("WS_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
+			builder.append("GC_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
 		}
 		if (reqType == DISCONNECT_CONNECTION)
 		{
-			builder.append("WS_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
+			builder.append("GC_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
 		}
 		if (reqType == RECONNECTION)
 		{
-			builder.append("WS_RECONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
+			builder.append("GC_RECONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_APP_MESSAGE");
 		}
 		log.info("getting localised template for code " + builder.toString());
 		return getMessageTemplate(builder.toString(), localizationMessage);
@@ -256,18 +256,18 @@ public class NotificationUtil {
 	public String getCustomizedMsgForEmail(String action, String applicationStatus, String localizationMessage, int reqType) {
 		StringBuilder builder = new StringBuilder();
 		if (reqType == GCConstants.UPDATE_APPLICATION) {
-			builder.append("WS_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
+			builder.append("GC_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
 		}
 		if (reqType == GCConstants.MODIFY_CONNECTION) {
-			builder.append("WS_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
+			builder.append("GC_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
 		}
 		if (reqType == DISCONNECT_CONNECTION)
 		{
-			builder.append("WS_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
+			builder.append("GC_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
 		}
 		if (reqType == RECONNECTION)
 		{
-			builder.append("WS_RECONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
+			builder.append("GC_RECONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append("_EMAIL_MESSAGE");
 		}
 		return getMessageTemplate(builder.toString(), localizationMessage);
 	}
@@ -475,13 +475,13 @@ public class NotificationUtil {
 	public String getCustomizedMsgForInAppForPayment(String action, String applicationStatus, int reqType) {
 		StringBuilder builder = new StringBuilder();
 		if (reqType == GCConstants.UPDATE_APPLICATION) {
-			builder.append("WS_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(APP_MESSAGE);
+			builder.append("GC_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(APP_MESSAGE);
 		}
 		if (reqType == GCConstants.MODIFY_CONNECTION) {
-			builder.append("WS_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(APP_MESSAGE);
+			builder.append("GC_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(APP_MESSAGE);
 		}
 		if (reqType == DISCONNECT_CONNECTION) {
-			builder.append("WS_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(APP_MESSAGE);
+			builder.append("GC_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(APP_MESSAGE);
 		}
 		return builder.toString();
 	}
@@ -493,13 +493,13 @@ public class NotificationUtil {
 	public String getCustomizedMsgForSMSForPayment(String action, String applicationStatus, int reqType) {
 		StringBuilder builder = new StringBuilder();
 		if (reqType == GCConstants.UPDATE_APPLICATION) {
-			builder.append("WS_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(SMS_MESSAGE);
+			builder.append("GC_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(SMS_MESSAGE);
 		}
 		if (reqType == GCConstants.MODIFY_CONNECTION) {
-			builder.append("WS_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(SMS_MESSAGE);
+			builder.append("GC_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(SMS_MESSAGE);
 		}
 		if (reqType == DISCONNECT_CONNECTION) {
-			builder.append("WS_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(SMS_MESSAGE);
+			builder.append("GC_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(SMS_MESSAGE);
 		}
 		return builder.toString();
 	}
@@ -511,13 +511,13 @@ public class NotificationUtil {
 	public String getCustomizedMsgForEmailForPayment(String action, String applicationStatus, int reqType) {
 		StringBuilder builder = new StringBuilder();
 		if (reqType == GCConstants.UPDATE_APPLICATION) {
-			builder.append("WS_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(EMAIL_MESSAGE);
+			builder.append("GC_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(EMAIL_MESSAGE);
 		}
 		if (reqType == GCConstants.MODIFY_CONNECTION) {
-			builder.append("WS_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(EMAIL_MESSAGE);
+			builder.append("GC_MODIFY_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(EMAIL_MESSAGE);
 		}
 		if (reqType == DISCONNECT_CONNECTION) {
-			builder.append("WS_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(EMAIL_MESSAGE);
+			builder.append("GC_DISCONNECT_").append(action.toUpperCase()).append("_").append(applicationStatus.toUpperCase()).append(EMAIL_MESSAGE);
 		}
 		return builder.toString();
 	}

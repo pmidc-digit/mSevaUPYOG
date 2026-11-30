@@ -6,7 +6,7 @@
 	<groupId>org.egov</groupId>
 	<artifactId>gc-calculator</artifactId>
 	<version>1.4.3-SNAPSHOT</version>
-	<name>ws-calculation</name>
+	<name>gc-calculator</name>
 	<description>Demo project for Spring Boot</description>
 
 	<properties>

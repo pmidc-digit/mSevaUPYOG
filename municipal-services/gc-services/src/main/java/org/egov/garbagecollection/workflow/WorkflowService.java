@@ -20,7 +20,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static org.egov.garbagecollection.constants.GCConstants.WNS_OWNER_ENCRYPTION_MODEL;
+import static org.egov.garbagecollection.constants.GCConstants.GC_OWNER_ENCRYPTION_MODEL;
 
 @Service
 public class WorkflowService {

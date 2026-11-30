@@ -91,7 +91,7 @@ public class GCCalculationUtil {
 					.append(GCCalculationConstant.SEPARATER)
 					.append(GCCalculationConstant.CONSUMER_CODE_SEARCH_FIELD_NAME)
 					.append(getBillCriteria.getConnectionId())
-					.append(GCCalculationConstant.WS_CONSUMER_CODE_SEPARATOR)
+					.append(GCCalculationConstant.GC_CONSUMER_CODE_SEPARATOR)
 					.append(getBillCriteria.getConnectionNumber())
 					.append(GCCalculationConstant.SEPARATER)
 					.append(GCCalculationConstant.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)

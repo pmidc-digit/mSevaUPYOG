@@ -91,10 +91,10 @@ public class EditNotificationService {
 		ProcessInstance workflow = waterConnectionRequest.getGarbageConnection().getProcessInstance();
 
 		String workflowAction = workflow != null ? workflow.getAction() : "";
-		String code = GCConstants.WS_EDIT_IN_APP;
+		String code = GCConstants.GC_EDIT_IN_APP;
 		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& gcServicesUtil.isModifyConnectionRequestForNotification(waterConnectionRequest)) {
-			code = GCConstants.WS_MODIFY_IN_APP;
+			code = GCConstants.GC_MODIFY_IN_APP;
 		}
 		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& (!APPROVE_CONNECTION.equalsIgnoreCase(workflowAction))
@@ -105,7 +105,7 @@ public class EditNotificationService {
 		String message = notificationUtil.getCustomizedMsg(code, localizationMessage);
 		if (message == null) {
 			message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_EDIT_APP_MSG, localizationMessage);
-			if (code.equalsIgnoreCase(GCConstants.WS_MODIFY_IN_APP))
+			if (code.equalsIgnoreCase(GCConstants.GC_MODIFY_IN_APP))
 				message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_MODIFY_APP_MSG, localizationMessage);
 		}
 		if (message == null || message.trim().isEmpty()) {
@@ -190,7 +190,7 @@ public class EditNotificationService {
 		ProcessInstance workflow = waterConnectionRequest.getGarbageConnection().getProcessInstance();
 
 		String workflowAction = workflow != null ? workflow.getAction() : "";
-		String code = GCConstants.WS_EDIT_SMS;
+		String code = GCConstants.GC_EDIT_SMS;
 		if ((!GCConstants.ACTIVATE_CONNECTION.equalsIgnoreCase(workflowAction))
 				&& gcServicesUtil.isModifyConnectionRequestForNotification(waterConnectionRequest)) {
 			code = WS_MODIFY_SMS;
@@ -204,7 +204,7 @@ public class EditNotificationService {
 		String message = notificationUtil.getCustomizedMsg(code, localizationMessage);
 		if (message == null) {
 			message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_EDIT_SMS_MSG, localizationMessage);
-			if (code.equalsIgnoreCase(GCConstants.WS_MODIFY_SMS))
+			if (code.equalsIgnoreCase(GCConstants.GC_MODIFY_SMS))
 				message = notificationUtil.getCustomizedMsg(DEFAULT_OBJECT_MODIFY_SMS_MSG, localizationMessage);
 		}
 		if (message == null || message.trim().isEmpty()) {

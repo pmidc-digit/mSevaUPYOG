@@ -186,8 +186,8 @@ public class MasterDataService {
 				Map<String, Object> financialYearProperties = jsonOutput.get(0);
 				financialYearMap.put(assessmentYear, financialYearProperties);
 			} catch (IndexOutOfBoundsException e) {
-				throw new CustomException(GCCalculationConstant.EG_WS_FINANCIAL_MASTER_NOT_FOUND,
-						GCCalculationConstant.EG_WS_FINANCIAL_MASTER_NOT_FOUND_MSG + assessmentYear);
+				throw new CustomException(GCCalculationConstant.EG_GC_FINANCIAL_MASTER_NOT_FOUND,
+						GCCalculationConstant.EG_GC_FINANCIAL_MASTER_NOT_FOUND_MSG + assessmentYear);
 			}
 		}
 		return financialYearMap;

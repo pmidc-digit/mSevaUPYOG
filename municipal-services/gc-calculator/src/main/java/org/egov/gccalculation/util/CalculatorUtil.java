@@ -110,9 +110,9 @@ public class CalculatorUtil {
 	
 	public MdmsCriteriaReq gettenants(RequestInfo requestInfo) {
 
-		MasterDetail masterDetail = MasterDetail.builder().name(GCCalculationConstant.WS_DEMAND_MODULE)
+		MasterDetail masterDetail = MasterDetail.builder().name(GCCalculationConstant.GC_DEMAND_MODULE)
 				.filter("[?(@.isautodemand=='true')]").build();
-		ModuleDetail moduleDetail = ModuleDetail.builder().moduleName(GCCalculationConstant.WS_TENANT_SEARCH)
+		ModuleDetail moduleDetail = ModuleDetail.builder().moduleName(GCCalculationConstant.GC_TENANT_SEARCH)
 				.masterDetails(Arrays.asList(masterDetail)).build();
 		MdmsCriteria mdmsCriteria = MdmsCriteria.builder().moduleDetails(Arrays.asList(moduleDetail)).tenantId("pb")
 				.build();

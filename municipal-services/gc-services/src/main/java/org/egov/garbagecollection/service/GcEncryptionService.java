@@ -21,8 +21,8 @@ import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 
-import static org.egov.garbagecollection.constants.GCConstants.WNS_ENCRYPTION_MODEL;
-import static org.egov.garbagecollection.constants.GCConstants.WNS_PLUMBER_ENCRYPTION_MODEL;
+import static org.egov.garbagecollection.constants.GCConstants.GC_ENCRYPTION_MODEL;
+import static org.egov.garbagecollection.constants.GCConstants.GC_PLUMBER_ENCRYPTION_MODEL;
 
 @Slf4j
 @Service

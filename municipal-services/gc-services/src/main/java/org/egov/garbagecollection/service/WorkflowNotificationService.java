@@ -71,7 +71,7 @@ public class WorkflowNotificationService {
     String tenantIdReplacer = "$tenantId";
     String urlReplacer = "url";
     String requestInfoReplacer = "RequestInfo";
-    String WaterConnectionReplacer = "WaterConnection";
+    String GarbageConnectionReplacer = "GarbageConnection";
     String fileStoreIdReplacer = "$fileStoreIds";
     String totalAmount= "totalAmount";
     String applicationFee = "applicationFee";
@@ -782,7 +782,7 @@ public class WorkflowNotificationService {
             return getApplicationDownloadLink(tenantId, fileStoreId);
         } catch (Exception ex) {
             log.error("Calculation response error!!", ex);
-            throw new CustomException("WATER_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
+            throw new CustomException("GC_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
         }
     }
     /**
@@ -798,7 +798,7 @@ public class WorkflowNotificationService {
         waterConnectionList.add(waterObject);
         JSONObject requestPayload = new JSONObject();
         requestPayload.put(requestInfoReplacer, requestInfo);
-        requestPayload.put(WaterConnectionReplacer, waterConnectionList);
+        requestPayload.put(GarbageConnectionReplacer, waterConnectionList);
         try {
             StringBuilder builder = new StringBuilder();
             builder.append(config.getPdfServiceHost());
@@ -814,7 +814,7 @@ public class WorkflowNotificationService {
             return fileStoreIds.get(0).toString();
         } catch (Exception ex) {
             log.error("PDF file store id response error!!", ex);
-            throw new CustomException("WATER_FILESTORE_PDF_EXCEPTION", "PDF response can not parsed!!!");
+            throw new CustomException("GC_FILESTORE_PDF_EXCEPTION", "PDF response can not parsed!!!");
         }
     }
 
@@ -840,7 +840,7 @@ public class WorkflowNotificationService {
             return obje.get(urlReplacer).toString();
         } catch (Exception ex) {
             log.error("PDF file store id response error!!", ex);
-            throw new CustomException("WATER_FILESTORE_PDF_EXCEPTION", "PDF response can not parsed!!!");
+            throw new CustomException("GC_FILESTORE_PDF_EXCEPTION", "PDF response can not parsed!!!");
         }
     }
 

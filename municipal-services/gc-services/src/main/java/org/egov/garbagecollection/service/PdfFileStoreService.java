@@ -107,7 +107,7 @@ public class PdfFileStoreService {
 				waterObject.put(tax, cal.getTaxAmount());
 				if (cal.getTaxHeadEstimates() != null) {
 					cal.getTaxHeadEstimates().forEach(item -> {
-						if (item != null && item.getTaxHeadCode() != null && (item.getTaxHeadCode().startsWith("WS_")
+						if (item != null && item.getTaxHeadCode() != null && (item.getTaxHeadCode().startsWith("GC_")
 								|| item.getTaxHeadCode().startsWith("GC_") || item.getTaxHeadCode().startsWith("SW_"))) {
 							item.setTaxHeadCode(item.getTaxHeadCode().substring(3));
 						}
@@ -129,11 +129,11 @@ public class PdfFileStoreService {
 				waterObject.put(tenantName, tenantDetails[1].toUpperCase());
 			}
 			waterObject.put(propertyKey, property);
-			waterObject.put(service, "WATER");
+			waterObject.put(service, "GARBAGE");
 			return getFileStoreIdFromPDFService(waterObject, garbageConnectionRequest.getRequestInfo(), tenantId, applicationKey);
 		} catch (Exception ex) {
 			log.error("Calculation response error!!", ex);
-			throw new CustomException("WATER_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
+			throw new CustomException("GC_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
 		}
 	}
 
@@ -168,7 +168,7 @@ public class PdfFileStoreService {
 			}
 			return fileStoreIds.get(0).toString();
 		} catch (Exception ex) {
-			throw new CustomException("WATER_FILESTORE_PDF_EXCEPTION", "PDF response can not parsed!!!");
+			throw new CustomException("GC_FILESTORE_PDF_EXCEPTION", "PDF response can not parsed!!!");
 		}
 	}
 

@@ -82,7 +82,7 @@ public class CalculationService {
 				CalculationRes calResponse = mapper.convertValue(response, CalculationRes.class);
 			} catch (Exception ex) {
 				log.error("Calculation response error!!", ex);
-				throw new CustomException("WATER_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
+				throw new CustomException("GC_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
 			}
 		} else if (GCConstants.APPROVE_DISCONNECTION_CONST.equalsIgnoreCase(action)) {
 			CalculationCriteria criteria = CalculationCriteria.builder()
@@ -99,7 +99,7 @@ public class CalculationService {
 				throw new ServiceCallException(e.getError());
 			} catch (Exception ex) {
 				log.error("Calculation response error!!", ex);
-				throw new CustomException("WATER_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
+				throw new CustomException("GC_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
 			}
 		}
 		else if (GCConstants.RECONNECT_DISCONNECTION_CONST.equalsIgnoreCase(action) && isReconnect) {
@@ -116,7 +116,7 @@ public class CalculationService {
 				throw new ServiceCallException(e.getError());
 			} catch (Exception ex) {
 				log.error("Calculation response error!!", ex);
-				throw new CustomException("WATER_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
+				throw new CustomException("GC_CALCULATION_EXCEPTION", "Calculation response can not parsed!!!");
 			}
 		}
 	}
@@ -167,7 +167,7 @@ public class CalculationService {
 				.append(GCConstants.SEPARATER).append(GCConstants.CONSUMER_CODE_SEARCH_FIELD_NAME)
 				.append(connectionNo).append(GCConstants.SEPARATER)
 				.append(GCConstants.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)
-				.append(GCConstants.WATER_TAX_SERVICE_CODE);
+				.append(GCConstants.GC_TAX_SERVICE_CODE);
 	}
 	
 	private StringBuilder getFetchBillURLForReconnect(String tenantId, String connectionNo) {

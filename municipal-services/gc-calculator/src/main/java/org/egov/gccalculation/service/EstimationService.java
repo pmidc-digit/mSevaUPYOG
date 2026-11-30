@@ -73,7 +73,7 @@ public class EstimationService {
 			builder.append("Water Connection are not present for ")
 					.append(StringUtils.isEmpty(criteria.getConnectionNo()) ? "" : criteria.getConnectionNo())
 					.append(" connection no");
-			throw new CustomException("WATER_CONNECTION_NOT_FOUND", builder.toString());
+			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND", builder.toString());
 		}
 		Map<String, JSONArray> billingSlabMaster = new HashMap<>();
 		Map<String, JSONArray> timeBasedExemptionMasterMap = new HashMap<>();
@@ -149,7 +149,7 @@ public class EstimationService {
 			} catch (Exception ex) {
 				disposalCharge = new BigDecimal(200.0);
 			}
-			estimates.add(TaxHeadEstimate.builder().taxHeadCode("WS_DISCHARGE_CHARGES")
+			estimates.add(TaxHeadEstimate.builder().taxHeadCode("GC_DISCHARGE_CHARGES")
 					.estimateAmount(disposalCharge.setScale(2, RoundingMode.CEILING)).build());
 		}
 
@@ -577,7 +577,7 @@ public class EstimationService {
 
 		}
 		if (criteria.getWaterConnection() == null) {
-			throw new CustomException("WATER_CONNECTION_NOT_FOUND",
+			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND",
 					"Water Connection are not present for " + criteria.getApplicationNo() + " Application no");
 		}
 		ArrayList<String> billingSlabIds = new ArrayList<>();
@@ -951,7 +951,7 @@ public class EstimationService {
 			criteria.setWaterConnection(waterConnection);
 		}
 		if (criteria.getWaterConnection() == null) {
-			throw new CustomException("WATER_CONNECTION_NOT_FOUND",
+			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND",
 					"Water Connection are not present for " + criteria.getApplicationNo() + " Application no");
 		}
 		List<TaxHeadEstimate> taxHeadEstimates = getTaxHeadForReconnectionFeeEstimationV2(criteria, masterData,

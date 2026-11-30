@@ -129,7 +129,7 @@ public class EnrichmentService {
 			garbageConnectionRequest.getGarbageConnection().setStatus(StatusEnum.INACTIVE);
 		}
 		
-		Object thirdPartyData = fetchThirdPartyIntegration(garbageConnectionRequest.getRequestInfo(), config.getStateLevelTenantId(), GCConstants.MDMS_WC_ROLE_MODLENAME , GCConstants.MDMS_WC_ROLE_MASTERNAME, userType,true);
+		Object thirdPartyData = fetchThirdPartyIntegration(garbageConnectionRequest.getRequestInfo(), config.getStateLevelTenantId(), GCConstants.MDMS_GC_ROLE_MODLENAME , GCConstants.MDMS_GC_ROLE_MASTERNAME, userType,true);
 
 		 Map<String, String> roleMap = new HashMap<>();
 		 
@@ -137,8 +137,8 @@ public class EnrichmentService {
 	            List<Map<String, Object>> thirdPartyList = (List<Map<String, Object>>) 
 	                Optional.ofNullable((Map<String, Object>) thirdPartyData)
 	                        .map(data -> (Map<String, Object>) data.get(GCConstants.MDMS_RESPONSE_KEY))
-	                        .map(mdmsRes -> (Map<String, Object>) mdmsRes.get(GCConstants.MDMS_WC_ROLE_MODLENAME))
-	                        .map(commonMasters -> (List<Map<String, Object>>) commonMasters.get(GCConstants.MDMS_WC_ROLE_MASTERNAME))
+	                        .map(mdmsRes -> (Map<String, Object>) mdmsRes.get(GCConstants.MDMS_GC_ROLE_MODLENAME))
+	                        .map(commonMasters -> (List<Map<String, Object>>) commonMasters.get(GCConstants.MDMS_GC_ROLE_MASTERNAME))
 	                        .orElse(Collections.emptyList());
 
 	            thirdPartyList.forEach(role -> {
@@ -281,13 +281,13 @@ public class EnrichmentService {
 	    
 	    // Add master detail with the dynamic filter
 	    masterDetails.add(MasterDetail.builder()
-	            .name(GCConstants.MDMS_WC_ROLE_MASTERNAME)
+	            .name(GCConstants.MDMS_GC_ROLE_MASTERNAME)
 	            .filter(filter)
 	            .build());
 
      
         List<ModuleDetail> wfModuleDtls = Collections.singletonList(ModuleDetail.builder().masterDetails(masterDetails)
-                .moduleName(GCConstants.MDMS_WC_ROLE_MODLENAME).build());
+                .moduleName(GCConstants.MDMS_GC_ROLE_MODLENAME).build());
 
         MdmsCriteria mdmsCriteria = MdmsCriteria.builder().moduleDetails(wfModuleDtls)
                 .tenantId(config.getStateLevelTenantId())

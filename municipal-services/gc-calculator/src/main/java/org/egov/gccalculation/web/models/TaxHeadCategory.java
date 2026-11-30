@@ -24,7 +24,7 @@ public enum TaxHeadCategory {
 
 	CHARGES("CHARGES"),
 	
-	WS_RECONNECTION("WS_RECONNECTION");
+	GC_RECONNECTION("GC_RECONNECTION");
 
 	private String value;
 

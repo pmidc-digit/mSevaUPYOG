@@ -47,8 +47,8 @@ public class BillGenerationValidator {
 
 		if (billingMasterData == null || billingMasterData.get("taxPeriodFrom") == null
 				|| billingMasterData.get("taxPeriodTo") == null) {
-			throw new CustomException(GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG,
-					GCCalculationConstant.WS_NO_BILLING_PERIOD_MSG);
+			throw new CustomException(GCCalculationConstant.GC_NO_BILLING_PERIOD_MSG,
+					GCCalculationConstant.GC_NO_BILLING_PERIOD_MSG);
 		}
 		long taxPeriodFrom = ((Number) billingMasterData.get("taxPeriodFrom")).longValue();
 		long taxPeriodTo = ((Number) billingMasterData.get("taxPeriodTo")).longValue();

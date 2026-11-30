@@ -92,9 +92,9 @@ public class GarbageDemandRowMapper implements ResultSetExtractor<List<GarbageCo
 				currentWaterConnection.setApplicationType(rs.getString("applicationType"));
 				currentWaterConnection.setDateEffectiveFrom(rs.getLong("dateEffectiveFrom"));
 
-				AuditDetails auditdetails = AuditDetails.builder().createdBy(rs.getString("ws_createdBy"))
-						.createdTime(rs.getLong("ws_createdTime")).lastModifiedBy(rs.getString("ws_lastModifiedBy"))
-						.lastModifiedTime(rs.getLong("ws_lastModifiedTime")).build();
+				AuditDetails auditdetails = AuditDetails.builder().createdBy(rs.getString("gc_createdBy"))
+						.createdTime(rs.getLong("gc_createdTime")).lastModifiedBy(rs.getString("gc_lastModifiedBy"))
+						.lastModifiedTime(rs.getLong("gc_lastModifiedTime")).build();
 				currentWaterConnection.setAuditDetails(auditdetails);
 
 				connectionListMap.put(Id, currentWaterConnection);

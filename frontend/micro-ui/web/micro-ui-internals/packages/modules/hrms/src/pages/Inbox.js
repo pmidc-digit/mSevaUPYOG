@@ -6,15 +6,36 @@ import MobileInbox from "../components/inbox/MobileInbox";
 
 const Inbox = ({ parentRoute, businessService = "HRMS", initialStates = {}, filterComponent, isInbox }) => {
   const tenantId = Digit.ULBService.getCurrentTenantId();
-  const { data: countRes } = Digit.Hooks.hrms.useHRMSCount(tenantId);
 
   const { t } = useTranslation();
   const [pageOffset, setPageOffset] = useState(initialStates.pageOffset || 0);
   const [pageSize, setPageSize] = useState(initialStates.pageSize || 10);
   const [sortParams, setSortParams] = useState(initialStates.sortParams || [{ id: "createdTime", desc: false }]);
+  const inboxStorageKey = `HRMS_INBOX_SEARCH_PARAMS_${tenantId}`;
   const [searchParams, setSearchParams] = useState(() => {
+    try {
+      const saved = window.sessionStorage.getItem(inboxStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") {
+          return { isActive: true, ...parsed };
+        }
+      }
+    } catch (e) {
+      // Ignore storage read errors
+    }
     return { isActive: true, ...(initialStates.searchParams || {}) };
   });
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(inboxStorageKey, JSON.stringify(searchParams || {}));
+    } catch (e) {
+      // Ignore storage write errors
+    }
+  }, [inboxStorageKey, searchParams]);
+  const activeTenantId = searchParams?.tenantId || tenantId;
+  const { data: countRes } = Digit.Hooks.hrms.useHRMSCount(activeTenantId);
 
   let isMobile = window.Digit.Utils.browser.isMobile();
   let paginationParams = isMobile
@@ -23,7 +44,7 @@ const Inbox = ({ parentRoute, businessService = "HRMS", initialStates = {}, filt
   const isupdate = Digit.SessionStorage.get("isupdate");
   const { isLoading: hookLoading, isError, error, data, ...rest } = Digit.Hooks.hrms.useHRMSSearch(
     searchParams,
-    tenantId,
+    activeTenantId,
     paginationParams,
     isupdate
   );

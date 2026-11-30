@@ -47,8 +47,8 @@ public class GCCalculationWorkflowValidator {
 			 }
 		 }
 		 else{
-			 errorMap.put("WATER_CONNECTION_ERROR",
-					 "Water connection object is null");
+			 errorMap.put("GARBAGE_CONNECTION_ERROR",
+					 "Garbage connection object is null");
 		 }
 
         if(!CollectionUtils.isEmpty(errorMap))
@@ -62,7 +62,7 @@ public class GCCalculationWorkflowValidator {
 		Boolean isAddingMeterReadingAllowed = workflowValidation(requestInfo, tenantId, waterApplicationNumber);
 		if (!isAddingMeterReadingAllowed)
 			errorMap.put("WATER_APPLICATION_ERROR",
-					"Demand cannot be generated as water connection application with application number "
+					"Demand cannot be generated as garbage connection application with application number "
 							+ waterApplicationNumber + " is in workflow and not approved yet");
 	}
 

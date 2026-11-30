@@ -122,7 +122,7 @@ public class GcController {
 	@RequestMapping(value = "/_encryptOldData", method = RequestMethod.POST)
 	public ResponseEntity<GarbageConnectionResponse> encryptOldData(@Valid @RequestBody RequestInfoWrapper requestInfoWrapper,
 			@Valid @ModelAttribute SearchCriteria criteria){
-		throw new CustomException("EG_WS_ENC_OLD_DATA_ERROR", "Privacy disabled: The encryption of old data is disabled");
+		throw new CustomException("EG_GC_ENC_OLD_DATA_ERROR", "Privacy disabled: The encryption of old data is disabled");
 		/* Un-comment the below code to enable Privacy */
 /*		GarbageConnectionResponse waterConnectionResponse = waterEncryptionService.updateOldData(criteria, requestInfoWrapper.getRequestInfo());
 		waterConnectionResponse.setResponseInfo(

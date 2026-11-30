@@ -123,8 +123,8 @@ public class WorkflowIntegrator {
 			} catch (PathNotFoundException pnfe) {
 				StringBuilder builder = new StringBuilder();
 				builder.append(" Unable to read the json path in error object : ").append(pnfe.getMessage());
-				log.error("EG_WS_WF_ERROR_KEY_NOT_FOUND", builder.toString());
-				throw new CustomException("EG_WS_WF_ERROR_KEY_NOT_FOUND", builder.toString());
+				log.error("EG_GC_WF_ERROR_KEY_NOT_FOUND", builder.toString());
+				throw new CustomException("EG_GC_WF_ERROR_KEY_NOT_FOUND", builder.toString());
 			}
 			throw new CustomException("EG_WF_ERROR", errros.toString());
 		} catch (Exception e) {

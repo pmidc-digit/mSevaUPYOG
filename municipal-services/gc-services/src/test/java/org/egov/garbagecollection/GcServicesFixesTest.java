@@ -109,7 +109,7 @@ public class GcServicesFixesTest {
         assertNull(util.getMessageTemplate("UNKNOWN_CODE", "{\"messages\":[]}"));
 
         User citizen = User.builder().type("CITIZEN").roles(Collections.singletonList(Role.builder().code("CITIZEN").build())).build();
-        User employee = User.builder().type("EMPLOYEE").roles(Collections.singletonList(Role.builder().code("WS_CLERK").build())).build();
+        User employee = User.builder().type("EMPLOYEE").roles(Collections.singletonList(Role.builder().code("GC_CLERK").build())).build();
         assertEquals("Citizen", util.resolveFallbackRecipientName(citizen));
         assertEquals("Employee", util.resolveFallbackRecipientName(employee));
 

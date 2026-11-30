@@ -335,7 +335,7 @@ public class PaymentNotificationService {
 			return mappedRecord;
 		} catch (Exception ex) {
 			log.error("", ex);
-			throw new CustomException("EG_WS_BILLING_SERVER_ERROR", "Unable to fetch values from billing service");
+			throw new CustomException("EG_GC_BILLING_SERVER_ERROR", "Unable to fetch values from billing service");
 		}
 	}
 

@@ -104,7 +104,7 @@ public class DemandRepository {
 		try {
 			return mapper.convertValue(result, DemandResponse.class).getDemands();
 		} catch (IllegalArgumentException e) {
-			throw new CustomException("EG_WS_PARSING_ERROR", "Failed to parse response of update demand");
+			throw new CustomException("EG_GC_PARSING_ERROR", "Failed to parse response of update demand");
 		}
 	}
 

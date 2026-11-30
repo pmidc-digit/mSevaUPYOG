@@ -224,7 +224,7 @@ public class GCCalculationServiceImpl implements GCCalculationService {
 						criteria.getConnectionNo(), tenantId);
 				if (!CollectionUtils.isEmpty(waterConnectionList)) {
 					for (GarbageConnection connection : waterConnectionList) {
-						if (connection != null && NEW_WATER_CONNECTION.equalsIgnoreCase(connection.getApplicationType())) {
+						if (connection != null && NEW_GC_CONNECTION.equalsIgnoreCase(connection.getApplicationType())) {
 							List<Demand> demandsList = demandService.searchDemandForDisconnectionRequest(
 									tenantId,
 									Collections.singleton(connection.getConnectionNo()), null, toDate, requestInfo, null,

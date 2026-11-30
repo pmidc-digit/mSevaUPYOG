@@ -20,10 +20,10 @@ import lombok.Setter;
 @Component
 public class GCCalculationConfiguration {
 
-	@Value("${egov.ws.search.meterReading.pagination.default.limit}")
+	@Value("${egov.gc.search.meterReading.pagination.default.limit:50}")
 	private Integer meterReadingDefaultLimit;
 
-	@Value("${egov.ws_calculation.meterReading.default.offset}")
+	@Value("${egov.gc_calculation.meterReading.default.offset:0}")
 	private Integer meterReadingDefaultOffset;
 
 	@Value("${egov.bulk.bill.generate.count}")
@@ -224,7 +224,7 @@ public class GCCalculationConfiguration {
 	@Value("${egov.bill.search.endpoint}")
 	private String searchBillEndPoint;
 
-	@Value("${egov.ws.view.history.link}")
+	@Value("${egov.gc.view.history.link}")
 	private String viewHistoryLink;
 
 	@Value("${egov.bill.details.sms.link}")

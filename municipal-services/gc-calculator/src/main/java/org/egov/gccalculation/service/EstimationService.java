@@ -70,7 +70,7 @@ public class EstimationService {
 		}
 		if (criteria.getWaterConnection() == null || StringUtils.isEmpty(criteria.getConnectionNo())) {
 			StringBuilder builder = new StringBuilder();
-			builder.append("Water Connection are not present for ")
+			builder.append("Garbage Connection are not present for ")
 					.append(StringUtils.isEmpty(criteria.getConnectionNo()) ? "" : criteria.getConnectionNo())
 					.append(" connection no");
 			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND", builder.toString());
@@ -187,7 +187,7 @@ public class EstimationService {
 	    HashMap<String, Object> additionalDetail = toAdditionalDetailsMap(waterConnection.getAdditionalDetails());
 
 	    try {
-	        log.info("Water Connection Object in estimation service : {}", mapper.writeValueAsString(waterConnection));
+	        log.info("Garbage Connection Object in estimation service : {}", mapper.writeValueAsString(waterConnection));
 	    } catch (JsonProcessingException e1) {
 	        log.warn("Failed to serialize garbage connection for logging", e1);
 	    }
@@ -578,7 +578,7 @@ public class EstimationService {
 		}
 		if (criteria.getWaterConnection() == null) {
 			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND",
-					"Water Connection are not present for " + criteria.getApplicationNo() + " Application no");
+					"Garbage Connection are not present for " + criteria.getApplicationNo() + " Application no");
 		}
 		ArrayList<String> billingSlabIds = new ArrayList<>();
 		billingSlabIds.add("");
@@ -952,7 +952,7 @@ public class EstimationService {
 		}
 		if (criteria.getWaterConnection() == null) {
 			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND",
-					"Water Connection are not present for " + criteria.getApplicationNo() + " Application no");
+					"Garbage Connection are not present for " + criteria.getApplicationNo() + " Application no");
 		}
 		List<TaxHeadEstimate> taxHeadEstimates = getTaxHeadForReconnectionFeeEstimationV2(criteria, masterData,
 				requestInfo);

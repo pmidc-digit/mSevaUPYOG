@@ -100,25 +100,25 @@ public class EncryptionDecryptionUtil {
 
         if (!abacEnabled) {
             if (key.equals(GC_ENCRYPTION_MODEL) || key == null) {
-                keyPurposeMap.put("key", "WnSConnectionDecrypDisabled");
-                keyPurposeMap.put("purpose", "WnSConnectionDecryptionDisabled");
+                keyPurposeMap.put("key", "GcConnectionDecrypDisabled");
+                keyPurposeMap.put("purpose", "GcConnectionDecryptionDisabled");
             } else if (key.equals(GC_OWNER_ENCRYPTION_MODEL)) {
-                keyPurposeMap.put("key", "WnSConnectionOwnerDecrypDisabled");
-                keyPurposeMap.put("purpose", "WnSConnectionDecryptionDisabled");
+                keyPurposeMap.put("key", "GcConnectionOwnerDecrypDisabled");
+                keyPurposeMap.put("purpose", "GcConnectionDecryptionDisabled");
             } else if (key.equals(GC_PLUMBER_ENCRYPTION_MODEL)) {
-                keyPurposeMap.put("key", "WnSConnectionPlumberDecrypDisabled");
-                keyPurposeMap.put("purpose", "WnSConnectionPlumberDecrypDisabled");
+                keyPurposeMap.put("key", "GcConnectionPlumberDecrypDisabled");
+                keyPurposeMap.put("purpose", "GcConnectionPlumberDecrypDisabled");
             }
         } else {
             if (key.equals(GC_ENCRYPTION_MODEL) || key == null) {
                 keyPurposeMap.put("key", GC_ENCRYPTION_MODEL);
-                keyPurposeMap.put("purpose", "WnSConnectionSearch");
+                keyPurposeMap.put("purpose", "GcConnectionSearch");
             } else if (key.equals(GC_OWNER_ENCRYPTION_MODEL)) {
                 keyPurposeMap.put("key", GC_OWNER_ENCRYPTION_MODEL);
-                keyPurposeMap.put("purpose", "WnSConnectionSearch");
+                keyPurposeMap.put("purpose", "GcConnectionSearch");
             } else if (key.equals(GC_PLUMBER_ENCRYPTION_MODEL)) {
                 keyPurposeMap.put("key", GC_PLUMBER_ENCRYPTION_MODEL);
-                keyPurposeMap.put("purpose", "WnSConnectionPlumberSearch");
+                keyPurposeMap.put("purpose", "GcConnectionPlumberSearch");
             }
         }
 

@@ -139,7 +139,7 @@ public class CalculatorUtil {
 
 			log.info("GarbageConnectionResponse: " + mapper.writeValueAsString(response));
 		} catch (Exception e) {
-			throw new CustomException("PARSING_ERROR", "Error while parsing response of Water Connection Search");
+			throw new CustomException("PARSING_ERROR", "Error while parsing response of Garbage Connection Search");
 		}
 
 		if (response == null || CollectionUtils.isEmpty(response.getWaterConnection()))
@@ -161,7 +161,7 @@ public class CalculatorUtil {
 		if (size > 1) {
 			GarbageConnection latest = waterConnectionList.get(size - 1);
 			if (latest != null
-					&& GCCalculationConstant.MODIFY_WATER_CONNECTION.equalsIgnoreCase(latest.getApplicationType())
+					&& GCCalculationConstant.MODIFY_GC_CONNECTION.equalsIgnoreCase(latest.getApplicationType())
 					&& latest.getDateEffectiveFrom() != null
 					&& latest.getDateEffectiveFrom() > System.currentTimeMillis()) {
 				return waterConnectionList.get(size - 2);
@@ -209,7 +209,7 @@ public class CalculatorUtil {
 				return null;
 			return response.getWaterConnection().get(0);
 		} catch (IllegalArgumentException e) {
-			throw new CustomException("PARSING_ERROR", "Error while parsing response of Water Connection Search");
+			throw new CustomException("PARSING_ERROR", "Error while parsing response of Garbage Connection Search");
 		}
 	}
 

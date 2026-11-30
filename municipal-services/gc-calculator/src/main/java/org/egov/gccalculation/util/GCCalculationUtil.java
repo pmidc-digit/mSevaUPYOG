@@ -211,13 +211,13 @@ public class GCCalculationUtil {
 	public Property getProperty(GarbageConnectionRequest waterConnectionRequest) {
 		Optional<Property> propertyList = propertySearch(waterConnectionRequest).stream().findFirst();
 		if (!propertyList.isPresent()) {
-			throw new CustomException("INVALID_WATER_CONNECTION_PROPERTY",
-					"Water connection cannot be enriched without property");
+			throw new CustomException("INVALID_GARBAGE_CONNECTION_PROPERTY",
+					"Garbage connection cannot be enriched without property");
 		}
 		Property property = propertyList.get();
 		if (StringUtils.isEmpty(property.getUsageCategory())) {
-			throw new CustomException("INVALID_WATER_CONNECTION_PROPERTY_USAGE_TYPE",
-					"Water connection cannot be enriched without property usage type");
+			throw new CustomException("INVALID_GARBAGE_CONNECTION_PROPERTY_USAGE_TYPE",
+					"Garbage connection cannot be enriched without property usage type");
 		}
 		return property;
 	}

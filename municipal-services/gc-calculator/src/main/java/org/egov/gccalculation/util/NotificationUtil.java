@@ -166,7 +166,7 @@ public class NotificationUtil {
 			messageString = getMessageTemplate(GCCalculationConstant.DEMAND_FAILURE_MESSAGE_SMS, localizationMessage);
 		}
 		if (topic.equalsIgnoreCase(config.getPayTriggers())) {
-			messageString = getMessageTemplate(GCCalculationConstant.WATER_CONNECTION_BILL_GENERATION_SMS_MESSAGE,
+			messageString = getMessageTemplate(GCCalculationConstant.GC_CONNECTION_BILL_GENERATION_SMS_MESSAGE,
 					localizationMessage);
 		}
 		return messageString;
@@ -186,7 +186,7 @@ public class NotificationUtil {
 	public String getCustomizedMsgForInApp(String topic, String localizationMessage) {
 		String messageString = null;
 		if (topic.equalsIgnoreCase(config.getPayTriggers())) {
-			messageString = getMessageTemplate(GCCalculationConstant.WATER_CONNECTION_BILL_GENERATION_APP_MESSAGE,
+			messageString = getMessageTemplate(GCCalculationConstant.GC_CONNECTION_BILL_GENERATION_APP_MESSAGE,
 					localizationMessage);
 		}
 		return messageString;

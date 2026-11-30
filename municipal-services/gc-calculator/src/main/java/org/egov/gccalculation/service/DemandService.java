@@ -44,7 +44,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.minidev.json.JSONArray;
 
 import static org.egov.gccalculation.constants.GCCalculationConstant.ONE_TIME_FEE_SERVICE_FIELD;
-import static org.egov.gccalculation.constants.GCCalculationConstant.MODIFY_WATER_CONNECTION;
+import static org.egov.gccalculation.constants.GCCalculationConstant.MODIFY_GC_CONNECTION;
 
 @Service
 @Slf4j
@@ -895,7 +895,7 @@ public class DemandService {
 		try {
 			return mapper.convertValue(result, DemandResponse.class).getDemands();
 		} catch (IllegalArgumentException e) {
-			throw new CustomException("EG_WS_PARSING_ERROR", "Failed to parse response from Demand Search");
+			throw new CustomException("EG_GC_PARSING_ERROR", "Failed to parse response from Demand Search");
 		}
 
 	}
@@ -940,7 +940,7 @@ public class DemandService {
 		try {
 			return mapper.convertValue(result, DemandResponse.class).getDemands();
 		} catch (IllegalArgumentException e) {
-			throw new CustomException("EG_WS_PARSING_ERROR", "Failed to parse response from Demand Search");
+			throw new CustomException("EG_GC_PARSING_ERROR", "Failed to parse response from Demand Search");
 		}
 	}
 
@@ -1154,7 +1154,7 @@ public class DemandService {
 						requestInfo, null, isDisconnectionRequest, isReconnectionRequest);
 			}
 			if (CollectionUtils.isEmpty(searchResult))
-				throw new CustomException("EG_WS_INVALID_DEMAND_UPDATE",
+				throw new CustomException("EG_GC_INVALID_DEMAND_UPDATE",
 						"No demand exists for Number: " + consumerCodes.toString());
 			Demand demand = searchResult.get(0);
 			String tenantId = calculation.getTenantId();
@@ -1171,7 +1171,7 @@ public class DemandService {
 					}
 				}
 
-				if (connection != null && MODIFY_WATER_CONNECTION.equalsIgnoreCase(connection.getApplicationType())) {
+				if (connection != null && MODIFY_GC_CONNECTION.equalsIgnoreCase(connection.getApplicationType())) {
 					GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder()
 							.waterConnection(connection).requestInfo(requestInfo).build();
 					Property property = wsCalculationUtil.getProperty(garbageConnectionRequest);
@@ -1600,7 +1600,7 @@ public class DemandService {
 					}
 					tempvariable = waterConnection.getConnectionNo();
 				} catch (Exception e) {
-					log.error("Exception occurred while generating demand for water connectionno: {} tenantId: {}",
+					log.error("Exception occurred while generating demand for garbage connectionno: {} tenantId: {}",
 							waterConnection.getConnectionNo(), tenantId, e);
 				}
 
@@ -2118,7 +2118,7 @@ public class DemandService {
 			List<Demand> searchResult = searchDemandBasedOnConsumerCode(calculation.getTenantId(), consumerCode,
 					requestInfo, businessService);
 			if (CollectionUtils.isEmpty(searchResult))
-				throw new CustomException("EG_WS_INVALID_DEMAND_UPDATE",
+				throw new CustomException("EG_GC_INVALID_DEMAND_UPDATE",
 						"No demand exists for Number: " + consumerCode);
 
 			Collections.sort(searchResult, new Comparator<Demand>() {

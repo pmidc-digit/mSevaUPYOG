@@ -206,9 +206,9 @@ public class GCCalculationConstant {
 
 	public static final String BILL_FAILURE_MESSAGE_EMAIL = "GARBAGE_CONNECTION_BILL_FAILURE_EMAIL_MESSAGE";
 
-	public static final String WATER_CONNECTION_BILL_GENERATION_SMS_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_SMS_MESSAGE";
+	public static final String GC_CONNECTION_BILL_GENERATION_SMS_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_SMS_MESSAGE";
 	
-	public static final String WATER_CONNECTION_BILL_GENERATION_APP_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_APP_MESSAGE";
+	public static final String GC_CONNECTION_BILL_GENERATION_APP_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_APP_MESSAGE";
 	
 	public static final String  USREVENTS_EVENT_TYPE = "SYSTEMGENERATED";
 	
@@ -422,7 +422,7 @@ public static final String PROPERTY_TYPE_MIXED = "MIXED";
 
 	public static final String AMOUNT_KEY= "amount";
 
-	public static final String NEW_WATER_CONNECTION = "NEW_GARBAGE_CONNECTION";
+	public static final String NEW_GC_CONNECTION = "NEW_GARBAGE_CONNECTION";
 
 	public static final String NEWWATER_BUSINESS_SERVICE = "GC";
 	
@@ -438,9 +438,9 @@ public static final String PROPERTY_TYPE_MIXED = "MIXED";
 
 	public static final Long ONE_DAY_ADDON = Long.valueOf(66599000);
 
-	public static final String MODIFY_WATER_CONNECTION = "MODIFY_GARBAGE_CONNECTION";
+	public static final String MODIFY_GC_CONNECTION = "MODIFY_GARBAGE_CONNECTION";
 
-	public static final String DISCONNECT_WATER_CONNECTION = "DISCONNECT_GARBAGE_CONNECTION";
+	public static final String DISCONNECT_GC_CONNECTION = "DISCONNECT_GARBAGE_CONNECTION";
 
 	public static final String FAILURE = "Failure";
 	

@@ -182,7 +182,7 @@
 					<customTypeNaming>
 						<typeNaming>org.egov.gccalculation.web.models.Demand$StatusEnum:DemandStatus</typeNaming>
 						<typeNaming>org.egov.gccalculation.web.models.Connection$StatusEnum:ConnectionStatus</typeNaming>
-						<typeNaming>org.egov.gccalculation.web.models.users.User:WaterUserStatus</typeNaming>
+						<typeNaming>org.egov.gccalculation.web.models.users.User:GcUserStatus</typeNaming>
 						<typeNaming>org.egov.common.contract.request.User:User</typeNaming>
 					</customTypeNaming>
 <!--					<customTypeMapping>org.egov.common.contract.request.RequestInfo:RequestInfo</customTypeMapping>-->

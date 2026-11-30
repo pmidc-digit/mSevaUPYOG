@@ -72,111 +72,14 @@ public class GCCalculationDaoImpl implements GCCalculationDao {
 	@Autowired
 	private GarbageDemandRowMapper waterDemandRowMapper;
 
-	@Value("${egov.meterservice.createmeterconnection}")
+	@Value("${egov.meterservice.createmeterconnection:}")
 	private String createMeterConnection;
 
-	@Value("${egov.meterservice.updatemeterconnection}")
+	@Value("${egov.meterservice.updatemeterconnection:}")
 	private String updateMeterConnection;
 	
-	@Value("${egov.meterservice.cancelmeterconnection}")
+	@Value("${egov.meterservice.cancelmeterconnection:}")
 	private String cancelMeterConnection;
-	
-	/**
-	 * 
-	 * @param meterConnectionRequest MeterConnectionRequest contains meter reading
-	 *                               connection to be created
-	 */
-	@Override
-	public void saveMeterReading(MeterConnectionRequest meterConnectionRequest) {
-		wSCalculationProducer.push(createMeterConnection, meterConnectionRequest);
-	}
-
-	
-	@Override
-	public void updateMeterReading(MeterConnectionRequest meterConnectionRequest) {
-		wSCalculationProducer.push(updateMeterConnection, meterConnectionRequest);
-	}
-	
-	
-	
-	@Override
-	public void cancelPreviousMeterReading(CancelDemandReq demandId) {
-		wSCalculationProducer.push(cancelMeterConnection, demandId);
-	}
-	/**
-	 * 
-	 * @param criteria would be meter reading criteria
-	 * @return List of meter readings based on criteria
-	 */
-	@Override
-	public List<MeterReading> searchMeterReadings(MeterReadingSearchCriteria criteria) {
-		List<Object> preparedStatement = new ArrayList<>();
-		String query = queryBuilder.getSearchQueryString(criteria, preparedStatement);
-		if (query == null)
-			return Collections.emptyList();
-		log.debug("Query: " + query);
-		log.debug("Prepared Statement" + preparedStatement.toString());
-		return jdbcTemplate.query(query, preparedStatement.toArray(), meterReadingRowMapper);
-	}
-	
-	@Override
-	public List<MeterReading> searchCurrentMeterReadings(MeterReadingSearchCriteria criteria) {
-		List<Object> preparedStatement = new ArrayList<>();
-		String query = queryBuilder.getCurrentReadingConnectionQuery(criteria, preparedStatement);
-		if (query == null)
-			return Collections.emptyList();
-		log.debug("Query: " + query);
-		log.debug("Prepared Statement" + preparedStatement.toString());
-		return jdbcTemplate.query(query, preparedStatement.toArray(), currentMeterReadingRowMapper);
-	}
-	
-	
-	
-	@Override
-	public List<MeterReading> searchCurrentMeterReadingsforUpdate(MeterReadingSearchCriteria criteria) {
-		List<Object> preparedStatement = new ArrayList<>();
-		String query = queryBuilder.getCurrentReadingConnectionSearchQuery(criteria, preparedStatement);
-		if (query == null)
-			return Collections.emptyList();
-		log.debug("Query: " + query);
-		log.debug("Prepared Statement" + preparedStatement.toString());
-		return jdbcTemplate.query(query, preparedStatement.toArray(), currentMeterReadingRowMapper);
-	}
-
-	@Override
-	public String searchLastMeterId(String connectionNo, Long lastReadingDate, Long currentDate, String tenantId) {
-	    List<Object> preparedStatement = new ArrayList<>();
-	    String query = queryBuilder.getMeterId(connectionNo, lastReadingDate, currentDate, tenantId, preparedStatement);
-
-	    if (query == null)
-	        return null;
-
-	    log.debug("Query: " + query);
-	    log.debug("Prepared Statement: " + preparedStatement);
-
-	    try {
-	        return jdbcTemplate.queryForObject(query, preparedStatement.toArray(), String.class);
-	    } catch (EmptyResultDataAccessException e) {
-	        throw new RuntimeException("No previous meter reading found for connectionNo: " + connectionNo);
-
-	    }
-	}
-
-	
-	/**
-	 * 
-	 * @param ids of string of connection ids on which search is performed
-	 * @return total number of meter reading objects if present in the table for
-	 *         that particular connection ids
-	 */
-	@Override
-	public int isMeterReadingConnectionExist(List<String> ids) {
-		Set<String> connectionIds = new HashSet<>(ids);
-		List<Object> preparedStatement = new ArrayList<>();
-		String query = queryBuilder.getNoOfMeterReadingConnectionQuery(connectionIds, preparedStatement);
-		log.debug("Query: " + query);
-		return jdbcTemplate.queryForObject(query, preparedStatement.toArray(), Integer.class);
-	}
 
 	@Override
 	public ArrayList<String> searchTenantIds() {
@@ -245,14 +148,6 @@ public class GCCalculationDaoImpl implements GCCalculationDao {
 	}
 	
 	@Override
-	public int isBillingPeriodExists(String connectionNo, String billingPeriod) {
-		List<Object> preparedStatement = new ArrayList<>();
-		String query = queryBuilder.isBillingPeriodExists(connectionNo, billingPeriod, preparedStatement);
-		log.info("Is BillingPeriod Exits Query: " + query);
-		return jdbcTemplate.queryForObject(query, preparedStatement.toArray(), Integer.class);
-	}
-	
-	@Override
 	public long getConnectionCount(String tenantid, Long fromDate, Long toDate) {
 		String query = queryBuilder.getCountQuery();
 		Long count = jdbcTemplate.queryForObject(query, Long.class);
@@ -311,18 +206,6 @@ public class GCCalculationDaoImpl implements GCCalculationDao {
 		List<Object> preparedStatement = new ArrayList<>();
 		String queryString = "select a2.usagecategory from eg_gc_connection a1 inner join eg_pt_property a2 on a1.property_id= a2.propertyid"
 				+ " where a1.connectionno = ?";
-		preparedStatement.add(consumerCodes);
-		log.info("preparedStatement: " + preparedStatement + " query : " + queryString);
-		return jdbcTemplate.queryForList(queryString, preparedStatement.toArray(), String.class);
-	}
-	@Override
-	public List<String> fetchSewConnection(String consumerCodes) {
-		if (consumerCodes == null || consumerCodes.trim().isEmpty()) {
-			return Collections.emptyList();
-		}
-		List<Object> preparedStatement = new ArrayList<>();
-		String queryString = "select a1.connectionno from eg_sw_connection a1 inner join eg_pt_property a2 on a1.property_id= a2.propertyid"
-				+ " where a1.property_id in (select property_id from eg_gc_connection where connectionno = ?)";
 		preparedStatement.add(consumerCodes);
 		log.info("preparedStatement: " + preparedStatement + " query : " + queryString);
 		return jdbcTemplate.queryForList(queryString, preparedStatement.toArray(), String.class);
@@ -470,25 +353,6 @@ public List<BillSearchs> getBillss(String tenantId, String demandid) {
 		jdbcTemplate.update(query, preparedStatement.toArray());	
 		return true;
 }
-	
-	public String getSwConnection(String tenantId, String consumerCode){
-	    List<Object> preparedStatement = new ArrayList<>();
-	    String query = queryBuilder.getRelatedSwConnenction(tenantId, consumerCode, preparedStatement);
-	    log.info("Query: {}", query);
-	    log.info("Parameters: {}", preparedStatement);
-
-	    try {
-	        String result = jdbcTemplate.queryForObject(query, preparedStatement.toArray(), String.class);
-	        log.info("Query result: {}", result);
-	        return result;
-	    } catch (EmptyResultDataAccessException e) {
-	        log.warn("No result found for tenantId={} and consumerCode={}", tenantId, consumerCode);
-	        return "";
-	    } catch (Exception e) {
-	        log.error("Error executing query", e);
-	        throw e; 
-	    }
-	}
 
 
 

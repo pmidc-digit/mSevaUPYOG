@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
@@ -34,6 +35,8 @@ public class InvestPunjabStatusService {
 
     private static final DateTimeFormatter REQUIRED_DATE_FORMAT =
             DateTimeFormatter.ofPattern(InvestPunjabConstants.DATE_TIME_FORMAT);
+    private static final DateTimeFormatter REQUIRED_SHORT_DATE_FORMAT =
+            DateTimeFormatter.ofPattern(InvestPunjabConstants.DATE_FORMAT);
 
     @Autowired
     public InvestPunjabStatusService(TokenService tokenService,
@@ -249,8 +252,12 @@ public class InvestPunjabStatusService {
         if (StringUtils.isBlank(payload.getReceiverDesignation())) {
             payload.setReceiverDesignation("NA");
         }
-        if (StringUtils.isBlank(payload.getClearanceIssuedOn())) {
-            payload.setClearanceIssuedOn("NA");
+        boolean isApproved = Integer.valueOf(InvestPunjabConstants.STATUS_APPROVED).equals(payload.getStatusId());
+        if (StringUtils.isBlank(payload.getClearanceIssuedOn())
+                || (isApproved && "NA".equalsIgnoreCase(payload.getClearanceIssuedOn().trim()))) {
+            payload.setClearanceIssuedOn(isApproved
+                    ? LocalDate.now().format(REQUIRED_SHORT_DATE_FORMAT)
+                    : "NA");
         }
         if (StringUtils.isBlank(payload.getClearanceExpiredOn())) {
             payload.setClearanceExpiredOn("NA");

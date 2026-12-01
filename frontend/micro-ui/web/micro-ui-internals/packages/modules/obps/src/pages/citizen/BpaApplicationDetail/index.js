@@ -1259,7 +1259,15 @@ const BpaApplicationDetail = () => {
 
       // Trigger eSign
       eSignCertificate(
-        { fileStoreId, tenantId, callbackUrl, authToken , businessService: data?.applicationData?.businessService },
+        {
+          fileStoreId,
+          tenantId,
+          callbackUrl,
+          authToken,
+          businessService: data?.applicationData?.businessService,
+          selfCertification: data?.applicationData?.additionalDetails?.isSelfCertification || null,
+          serviceName: "bpa-service",
+        },
         {
           onSuccess: () => void 0,
           onError: (error) => {
@@ -1290,7 +1298,15 @@ const BpaApplicationDetail = () => {
 
       // Trigger eSign
       eSignCertificate(
-        { fileStoreId, tenantId: tenant, callbackUrl, authToken },
+        {
+          fileStoreId,
+          tenantId: tenant,
+          callbackUrl,
+          authToken,
+          businessService: data?.applicationData?.businessService,
+          selfCertification: data?.applicationData?.additionalDetails?.isSelfCertification || null,
+          serviceName: "bpa-service",
+        },
         {
           onSuccess: () => void 0,
           onError: (error) => {

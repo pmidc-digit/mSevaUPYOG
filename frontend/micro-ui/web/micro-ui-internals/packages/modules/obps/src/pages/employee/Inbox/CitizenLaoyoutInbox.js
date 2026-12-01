@@ -512,6 +512,7 @@ const CitizenLaoyoutInbox = ({ parentRoute }) => {
       }
       topBar={
         <InboxTopBar
+          useWorkflowStatusKeys
           statuses={[]}
           activeTab={activeStatusTab}
           onTabClick={onStatusTabClick}

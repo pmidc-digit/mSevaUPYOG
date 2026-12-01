@@ -631,6 +631,7 @@ const Inbox = ({ parentRoute }) => {
           topBar={
             <InboxTopBar
               statuses={filteredTopBarStatuses}
+              useWorkflowStatusKeys
               activeTab={activeStatusTab}
               onTabClick={onStatusTabClick}
               searchValue={topBarSearch}

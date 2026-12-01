@@ -533,6 +533,7 @@ const LayoutInbox = ({ parentRoute }) => {
       }
       topBar={
         <InboxTopBar
+          useWorkflowStatusKeys
           statuses={[]}
           activeTab={activeStatusTab}
           onTabClick={onStatusTabClick}

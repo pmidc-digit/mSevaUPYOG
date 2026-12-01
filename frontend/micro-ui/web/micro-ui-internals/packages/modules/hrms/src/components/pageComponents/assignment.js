@@ -441,11 +441,10 @@ function Assignment({
           </div>
         </LabelFieldPair>
         <LabelFieldPair>
-          <CardLabel className={assignment?.id ? "card-label-smaller disabled" : "card-label-smaller hrms-text-transform-none"}> {`${t("HR_DEPT_LABEL")} `}<span className="hrms-emp-mapping__required-asterisk"> * </span></CardLabel>
+          <CardLabel className="card-label-smaller hrms-text-transform-none"> {`${t("HR_DEPT_LABEL")} `}<span className="hrms-emp-mapping__required-asterisk"> * </span></CardLabel>
           <Dropdown
             className="form-field"
             selected={getDepartmentValue(assignment, data?.MdmsRes?.["common-masters"]?.Department)}
-            disable={assignment?.id ? true : false}
             optionKey={"i18key"}
             option={getdepartmentdata(department) || []}
             select={selectDepartment}
@@ -454,11 +453,10 @@ function Assignment({
         </LabelFieldPair>
 
         <LabelFieldPair>
-          <CardLabel className={assignment?.id ? "card-label-smaller disabled" : "card-label-smaller hrms-text-transform-none"}>{`${t("HR_DESG_LABEL")} `}<span className="hrms-emp-mapping__required-asterisk"> * </span> </CardLabel>
+          <CardLabel className="card-label-smaller hrms-text-transform-none">{`${t("HR_DESG_LABEL")} `}<span className="hrms-emp-mapping__required-asterisk"> * </span> </CardLabel>
           <Dropdown
             className="form-field"
             selected={getDesignationValue(assignment, data?.MdmsRes?.["common-masters"]?.Designation)}
-            disable={assignment?.id ? true : false}
             option={getdesignationdata(designation) || []}
             select={selectDesignation}
             optionKey={"i18key"}

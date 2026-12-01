@@ -86,12 +86,22 @@ public class SearchPropertyService {
 		List<String> runingPropertyIdList = runningApplication.stream().map(d -> d.getPropertyId()).distinct()
 				.collect(Collectors.toList());
 		List<RLProperty> propertyList = boundaryService.loadPropertyData(propertyReportSearchRequest);
-		boolean isVacant = propertyReportSearchRequest.getSearchProperty().getSearchType().equals("1");
-		Object propertyLists = isVacant
-				? (propertyList.stream().filter(prop -> runingPropertyIdList.stream().noneMatch(id->id.equals(prop.getPropertyId())))
-						.collect(Collectors.toList()))
-				: (propertyList.stream().filter(prop -> runingPropertyIdList.stream().anyMatch(id->id.equals(prop.getPropertyId())))
-						.map(d -> {
+        String searchType = propertyReportSearchRequest.getSearchProperty().getSearchType();
+        Object propertyLists;
+        if ("2".equals(searchType)) {
+            // Return all properties without filtering
+            propertyLists = propertyList;
+        }
+        else if ("1".equals(searchType)) {
+            // Return vacant properties
+            propertyLists = propertyList.stream()
+                    .filter(prop -> runingPropertyIdList.stream().noneMatch(id -> id.equals(prop.getPropertyId())))
+                    .collect(Collectors.toList());
+        }
+        else {
+            propertyLists = propertyList.stream()
+                    .filter(prop -> runingPropertyIdList.stream().anyMatch(id -> id.equals(prop.getPropertyId())))
+                    .map(d -> {
 					AllotmentDetails al = runningApplication.stream().filter(d2 -> d2.getPropertyId().equals(d.getPropertyId())).collect(Collectors.toList()).get(0);
 					LocalDate endDate = new Date(al.getEndDate()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
 					LocalDate currentDate = LocalDate.now();
@@ -101,8 +111,8 @@ public class SearchPropertyService {
 					String days = String.valueOf(period.getDays()).replace("-", "");
                     String afterProperty="after "+months+" month "+days+" day"+(Long.valueOf(days)>1?"s":"")+" expaire".replaceAll("-", "");
                    return PropertyReport.builder().exapire(afterProperty).allocatedTo(al.getOwnerInfo()).property(d).build();
-				}).collect(Collectors.toList()));
-
+				}).collect(Collectors.toList());
+        }
 		return propertyLists;
 	}
 	

@@ -97,34 +97,35 @@ const Details = () => {
               />
               <Row label={t("HR_EMPLOYEE_ID_LABEL")} text={data?.Employees?.[0]?.code} />
             </StatusTable>
-            {data?.Employees?.[0]?.isActive == false ? (
-              <StatusTable>
-                <Row
-                  label={t("HR_EFFECTIVE_DATE")}
-                  text={convertEpochFormateToDate(
-                    data?.Employees?.[0]?.deactivationDetails?.sort((a, b) => new Date(a.effectiveFrom) - new Date(b.effectiveFrom))[0]?.effectiveFrom
-                  )}
-                />
-                <Row
-                  label={t("HR_DEACTIVATION_REASON")}
-                  text={
-                    t("EGOV_HRMS_DEACTIVATIONREASON_" + data?.Employees?.[0]?.deactivationDetails?.sort((a, b) => new Date(a.effectiveFrom) - new Date(b.effectiveFrom))[0]
-                      .reasonForDeactivation) || "NA"
-                  }
-                />
+            {data?.Employees?.[0]?.isActive == false ? (() => {
+              const latestDeactivation = [...(data?.Employees?.[0]?.deactivationDetails || [])].sort(
+                (a, b) => new Date(a.effectiveFrom) - new Date(b.effectiveFrom)
+              )[0];
+              return (
+                <StatusTable>
                   <Row
-                  label={t("HR_REMARKS")}
-                  text={
-                   data?.Employees?.[0]?.deactivationDetails?.sort((a, b) => new Date(a.effectiveFrom) - new Date(b.effectiveFrom))[0].remarks || "NA"
-                  }
-                />
-                
-                <Row
-                  label={t("HR_ORDER_NO")}
-                  text={data?.Employees?.[0]?.deactivationDetails?.sort((a, b) => new Date(a.effectiveFrom) - new Date(b.effectiveFrom))[0]?.orderNo || "NA"}
-                />
-              </StatusTable>
-            ) : null}
+                    label={t("HR_EFFECTIVE_DATE")}
+                    text={latestDeactivation?.effectiveFrom ? convertEpochFormateToDate(latestDeactivation.effectiveFrom) : "NA"}
+                  />
+                  <Row
+                    label={t("HR_DEACTIVATION_REASON")}
+                    text={
+                      latestDeactivation?.reasonForDeactivation
+                        ? t("EGOV_HRMS_DEACTIVATIONREASON_" + latestDeactivation.reasonForDeactivation) || "NA"
+                        : "NA"
+                    }
+                  />
+                  <Row
+                    label={t("HR_REMARKS")}
+                    text={latestDeactivation?.remarks || "NA"}
+                  />
+                  <Row
+                    label={t("HR_ORDER_NO")}
+                    text={latestDeactivation?.orderNo || "NA"}
+                  />
+                </StatusTable>
+              );
+            })() : null}
 
             {data?.Employees?.[0]?.documents ? <StatusTable className="hrms-mb-xl hrms-spacing--documents">
               <Row label={t("TL_APPROVAL_UPLOAD_HEAD")} text={""} />
@@ -140,12 +141,12 @@ const Details = () => {
               </div>
             </StatusTable>
               : null}
-            {data?.Employees?.[0]?.jurisdictions.length > 0 ? (
+            {data?.Employees?.[0]?.jurisdictions?.length > 0 ? (
               <CardSubHeader className="card-section-header">{t("HR_JURIS_DET_HEADER")}</CardSubHeader>
             ) : null}
 
             {data?.Employees?.[0]?.jurisdictions?.length > 0
-              ? data?.Employees?.[0]?.jurisdictions.map((element, index) => {
+              ? data?.Employees?.[0]?.jurisdictions?.map((element, index) => {
                 return (
                   <StatusTable
                     key={index}
@@ -160,16 +161,16 @@ const Details = () => {
                     <Row label={t("HR_BOUNDARY_LABEL")} text={t(element?.boundary)} />
                     <Row
                       label={t("HR_ROLE_LABEL")}
-                      text={data?.Employees?.[0]?.user.roles.filter((ele) => ele.tenantId == element?.boundary).map((ele) => t(`ACCESSCONTROL_ROLES_ROLES_` + ele?.code))}
+                      text={data?.Employees?.[0]?.user?.roles?.filter((ele) => ele.tenantId == element?.boundary).map((ele) => t(`ACCESSCONTROL_ROLES_ROLES_` + ele?.code))}
                     />
                   </StatusTable>
                 );
               })
               : null}
-            {data?.Employees?.[0]?.assignments.length > 0 ? (
+            {data?.Employees?.[0]?.assignments?.length > 0 ? (
               <CardSubHeader className="card-section-header">{t("HR_ASSIGN_DET_HEADER")}</CardSubHeader>
             ) : null}
-            {data?.Employees?.[0]?.assignments.map((element, index) => (
+            {data?.Employees?.[0]?.assignments?.map((element, index) => (
               <StatusTable
                 key={index}
                 className="hrms-jurisdiction-status-table"

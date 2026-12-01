@@ -135,6 +135,7 @@ const InboxWrapper = ({
   fetchAllData = null,
   showExport = true,
   tableHeaderAction = null,
+  headerAction = null,
   showTableOnEmpty = false,
   showSkeletonOnLoad = false,
   skeletonRows = 8,
@@ -150,6 +151,11 @@ const InboxWrapper = ({
         {totalCount ? (
           <span className="new-inbox-count-pill">{totalCount}</span>
         ) : null}
+        {headerAction && (
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "10px" }}>
+            {headerAction}
+          </div>
+        )}
       </div>
 
       <div className="new-inbox-layout">

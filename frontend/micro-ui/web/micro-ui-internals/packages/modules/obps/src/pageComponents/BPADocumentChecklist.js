@@ -38,7 +38,7 @@ const BPADocumentChecklist = ({ documents, applicationNo, tenantId, onRemarksCha
         if (_.isEqual(prev, initial)) return prev;
         return initial;
       });
-      onRemarksChange(initial);
+      onRemarksChange((prev) => ({ ...initial, ...prev }));
     }
   }, [searchChecklistData]);
 

@@ -164,7 +164,8 @@ const useInboxTableConfig = ({
       {
         Header: t("EVENTS_STATUS_LABEL"),
         id: "status",
-        accessor: (row) => (row?.state ? t(`WF_${row?.businessService}_${row?.state}`) : t("-")),
+        accessor: (row) => t(`WF_${row?.businessService}_${row?.status}`),
+        isStatusColumn: false,
         disableSortBy: true,
       },
       getStatusChangeDateColumn(t),

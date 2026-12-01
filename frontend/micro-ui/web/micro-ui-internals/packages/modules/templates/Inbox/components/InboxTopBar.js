@@ -163,6 +163,7 @@ import { useTranslation } from "react-i18next";
 
 const InboxTopBar = ({
   statuses = [],
+  useWorkflowStatusKeys = false,
   activeTab = "ALL",
   onTabClick,
   searchValue = "",
@@ -231,7 +232,7 @@ const InboxTopBar = ({
               className={`new-inbox-tab ${activeTab === uniqueKey ? "new-inbox-tab-active" : ""}`}
               onClick={() => onTabClick?.(uniqueKey, status)}
             >
-              {t(status?.applicationstatus)}
+              {t(useWorkflowStatusKeys && businessService ? `WF_${businessService}_${status?.applicationstatus}` : status?.applicationstatus)}
               {hasDuplicateName && businessServiceLabel ? ` (${businessServiceLabel})` : ""}
               <span className={`new-inbox-tab-count ${activeTab === uniqueKey ? "new-inbox-tab-count-active" : ""}`}>{getStatusCount(status)}</span>
             </button>

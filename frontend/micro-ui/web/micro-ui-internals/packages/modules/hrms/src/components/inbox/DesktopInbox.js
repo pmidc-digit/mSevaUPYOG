@@ -72,9 +72,11 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
   // Unified filter + search states
   const [department, setDepartment] = useState(null);
   const [selectedRolesList, setSelectedRolesList] = useState([]);
-  const [employeeStatus, setEmployeeStatus] = useState(() =>
-    props?.searchParams?.isActive === false ? statusOptions[1] : statusOptions[0]
-  );
+  const [employeeStatus, setEmployeeStatus] = useState(() => {
+    if (props?.searchParams?.isActive === true) return statusOptions[0];
+    if (props?.searchParams?.isActive === false) return statusOptions[1];
+    return null;
+  });
   const [nameInput, setNameInput] = useState(props?.searchParams?.names || "");
   const [phoneInput, setPhoneInput] = useState(props?.searchParams?.phone || "");
   const [codeInput, setCodeInput] = useState(props?.searchParams?.codes || "");
@@ -263,7 +265,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
   const handleClearAll = () => {
     setDepartment(null);
     setSelectedRolesList([]);
-    setEmployeeStatus(statusOptions[0]);
+    setEmployeeStatus(null);
     setNameInput("");
     setPhoneInput("");
     setCodeInput("");
@@ -277,8 +279,8 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
     };
     setSelectedTenant(resetTenant);
 
-    const keysToDelete = Object.keys(props?.searchParams || {}).filter((k) => k !== "isActive");
-    props.onSearch({ isActive: true, delete: keysToDelete });
+    const keysToDelete = Object.keys(props?.searchParams || {});
+    props.onSearch({ delete: keysToDelete });
   };
 
   const employees = props?.data?.Employees;
@@ -505,6 +507,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
               select={setEmployeeStatus}
               optionKey="name"
               t={t}
+              placeholder={t("Select")}
             />
           </div>
         </div>
@@ -579,6 +582,15 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
         </div>
       </div>
     </form>
+  );
+
+  const addEmployeeAction = (
+    <Link to="/digit-ui/employee/hrms/create" className="hrms-add-employee-btn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 5V19M5 12H19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+      <span>{translateOrFallback("HR_ADD_EMPLOYEE", "Add Employee")}</span>
+    </Link>
   );
 
   const tableSearchInput =
@@ -779,6 +791,28 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
           min-height: 42px !important;
           white-space: nowrap;
         }
+        .hrms-add-employee-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 8px;
+          background: #1d4ed8;
+          color: #ffffff !important;
+          font-size: 0.85rem;
+          font-weight: 600;
+          line-height: 1;
+          text-decoration: none !important;
+          white-space: nowrap;
+          box-sizing: border-box;
+          transition: background-color 0.15s ease;
+        }
+        .hrms-add-employee-btn:hover {
+          background: #1e40af;
+          color: #ffffff !important;
+        }
         .hrms-table-quick-search {
           display: flex !important;
           align-items: center !important;
@@ -816,6 +850,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
       <InboxWrapper
         title={!props.isSearch ? t("HR_HOME_SEARCH_RESULTS_HEADING") : t("ES_COMMON_SEARCH")}
         totalCount={searchText.trim() ? tableData.length : props.badgeCount ?? props.totalRecords ?? tableData.length ?? 0}
+        headerAction={addEmployeeAction}
         isLoading={props.isLoading || (isQuickSearchActive && isQuickSearchLoading)}
         tableData={tableData}
         tableProps={tableProps}

@@ -18,13 +18,13 @@ const Inbox = ({ parentRoute, businessService = "HRMS", initialStates = {}, filt
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === "object") {
-          return { isActive: true, ...parsed };
+          return { ...parsed };
         }
       }
     } catch (e) {
       // Ignore storage read errors
     }
-    return { isActive: true, ...(initialStates.searchParams || {}) };
+    return { ...(initialStates.searchParams || {}) };
   });
 
   useEffect(() => {

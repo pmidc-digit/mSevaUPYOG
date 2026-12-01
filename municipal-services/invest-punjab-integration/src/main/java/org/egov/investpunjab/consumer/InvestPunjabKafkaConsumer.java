@@ -455,21 +455,30 @@ public class InvestPunjabKafkaConsumer {
         }
 
         if (node.isObject()) {
-            if (node.has(targetKey)) {
-                return node.get(targetKey).asText();
+        	 JsonNode exact = node.get(targetKey);
+             if (exact != null) {
+                 return extractNonNullText(exact);
             }
             // Check case-insensitively
             java.util.Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> entry = fields.next();
                 if (entry.getKey().equalsIgnoreCase(targetKey)) {
-                    return entry.getValue().asText();
-                }
+                    return extractNonNullText(entry.getValue());                }
             }
         }
         return null;
     }
 
+    
+    private String extractNonNullText(JsonNode valNode) {
+        if (valNode == null || valNode.isNull()) {
+            return null;
+        }
+        String val = valNode.asText();
+        return (StringUtils.isNotBlank(val) && !"null".equalsIgnoreCase(val.trim())) ? val.trim() : null;
+    }
+    
     private void publishKafkaError(InvestPunjabStatusUpdateRequest request, String errorMsg) {
         InvestPunjabEventResult failureEvent = InvestPunjabEventResult.builder()
                 .eventId(UUID.randomUUID().toString())

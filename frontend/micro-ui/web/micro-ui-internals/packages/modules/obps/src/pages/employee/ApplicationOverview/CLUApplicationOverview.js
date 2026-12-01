@@ -446,7 +446,7 @@ const CLUEmployeeApplicationDetails = () => {
       const authToken = localStorage.getItem("token");
       // Trigger eSign
       eSignCertificate(
-        { fileStoreId, tenantId, callbackUrl, authToken },
+        { fileStoreId, tenantId, callbackUrl, authToken , businessService: businessServiceCode },
         {
           onSuccess: () => console.log("✅ eSign initiated successfully"),
           onError: (error) => {

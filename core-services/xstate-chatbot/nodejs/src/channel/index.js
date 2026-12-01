@@ -12,6 +12,9 @@ if(config.whatsAppProvider == 'GupShup') {
 } else if(config.whatsAppProvider == 'Kaleyra') {
     console.log('Using Kaleyra as the channel');
     module.exports = require('./kaleyra');
+} else if(config.whatsAppProvider == 'Karix') {
+    console.log('Using Karix as the channel');
+    module.exports = require('./karix');
 } else {
     console.log('Using console as the output channel');
     module.exports = consoleProvider;

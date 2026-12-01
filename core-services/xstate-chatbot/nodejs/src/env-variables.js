@@ -7,8 +7,8 @@ const envVariables = {
     port: process.env.SERVICE_PORT || 8082,
     contextPath : process.env.CONTEXT_PATH || '/xstate-chatbot',
 
-   whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'ValueFirst',
-   //whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'console',
+//    whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'ValueFirst',
+   whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'console',
 
     serviceProvider: process.env.SERVICE_PROVIDER || 'eGov',
 
@@ -77,6 +77,13 @@ const envVariables = {
         valuefirstNotificationTrackCompliantTemplateid: process.env.VALUEFIRST_NOTIFICATION_TRACK_COMPLAINT_TEMPLATEID || '4052381,4156335',
         valuefirstNotificationLodgeCompliantTemplateid: process.env.VALUEFIRST_NOTIFICATION_LODGE_COMPLAINT_TEMPLATEID || '4052379,4156333',
         valuefirstLoginAuthorizationHeader: process.env.VALUEFIRST_LOGIN_AUTHORIZATION_HEADER || 'Basic bXNldmF1cmJhbndhOjE+PkdpZ3pINCU=',
+    },
+
+    karixWhatsAppProvider: {
+        sendMessageUrl: process.env.KARIX_SEND_MESSAGE_URL || 'https://rcmapi.instaalerts.zone/services/rcm/sendMessage',
+        authToken: process.env.KARIX_AUTH_TOKEN || '',
+        webHookDNId: process.env.KARIX_WEBHOOK_DN_ID || '1001',
+        metaDataVersion: process.env.KARIX_METADATA_VERSION || 'v1.0.9',
     },
 
     egovServices: {

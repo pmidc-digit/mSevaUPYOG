@@ -20,6 +20,15 @@ import { epochToDisplayDate, formatAmount, getInitialFieldValue, getReportTitle,
 //  - "Total" row for columns marked total: true (over all rows)
 //  - PDF (page size from additionalConfig.print.pdfPageSize, landscape when > 6 columns) and XLS of ALL rows
 
+// text of a raw API row used by the "Search in results" box (same as Table's allFieldsGlobalFilter)
+const getSearchableText = (value) => {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map(getSearchableText).join(" ");
+  if (typeof value === "object") return Object.values(value).map(getSearchableText).join(" ");
+  return "";
+};
+
 function activateModal(state, action) {
   switch (action.type) {
     case "set":
@@ -106,6 +115,9 @@ const ReportSearchApplication = ({
   });
   const tableRef = useRef();
   const [searchText, setSearchText] = useState("");
+  // current table sort ([{ id: "col_3", desc: true }, ...]) so the Excel download follows what the user sees
+  const [tableSortBy, setTableSortBy] = useState([]);
+  const handleTableSort = useCallback((sortBy) => setTableSortBy(sortBy || []), []);
   const [currentlyActiveMobileModal, setActiveMobileModal] = useReducer(activateModal, false);
   const isMobile = window.Digit.Utils.browser.isMobile();
 
@@ -180,10 +192,12 @@ const ReportSearchApplication = ({
     [formatCell]
   );
 
+  const snoLabel = t("REPORTS_SNO") !== "REPORTS_SNO" ? t("REPORTS_SNO") : "S. No";
+
   const columns = useMemo(
     () => [
       {
-        Header: t("REPORTS_SNO") !== "REPORTS_SNO" ? t("REPORTS_SNO") : "S. No",
+        Header: snoLabel,
         id: "__sno",
         disableSortBy: true,
         accessor: (row, rowIndex) => rowIndex + 1,
@@ -207,7 +221,7 @@ const ReportSearchApplication = ({
         };
       }),
     ],
-    [visibleIdx, headers, formatCell, makeSortType, t]
+    [visibleIdx, headers, formatCell, makeSortType, t, snoLabel]
   );
 
   // ---- downloads (all rows, not only the visible page) ----
@@ -242,15 +256,58 @@ const ReportSearchApplication = ({
       badge: "XLS",
       color: "#16a34a",
       onClick: () => {
+        // same as the old DataTables XLS button: only rows matching the search box, in the current sort order
+        const query = String(searchText || "").trim().toLowerCase();
+        let rows = rowData.map((row, position) => ({ row, position }));
+        if (query) rows = rows.filter(({ row }) => getSearchableText(row).toLowerCase().includes(query));
+        const sorters = (tableSortBy || [])
+          .filter((s) => String(s?.id || "").startsWith("col_"))
+          .map((s) => ({ compare: makeSortType(Number(s.id.slice(4))), desc: !!s.desc }));
+        if (sorters.length) {
+          rows.sort((a, b) => {
+            for (const s of sorters) {
+              const c = s.compare({ original: a.row }, { original: b.row });
+              if (c) return s.desc ? -c : c;
+            }
+            return a.position - b.position;
+          });
+        }
+
+        // amount / total columns are written as real numbers (not "1,234.50" text) so they can be summed in Excel
+        const cellValue = (row, i) => {
+          if (!isAmountColumn(headers[i])) return formatCell(row, i);
+          const raw = row?.[i];
+          if (raw === null || raw === undefined || raw === "") return "";
+          const n = toNumber(raw);
+          return typeof n === "number" && !isNaN(n) ? n : formatCell(row, i);
+        };
+        const aoa = rows.map(({ row }, r) => [r + 1, ...visibleIdx.map((i) => cellValue(row, i))]);
+        if (hasTotals && rows.length) {
+          // totals of the exported rows (equal to the on-screen totals when nothing is searched)
+          aoa.push([
+            "Total",
+            ...visibleIdx.map((i) => {
+              if (!(i in totals)) return "";
+              let sum;
+              rows.forEach(({ row }) => {
+                const n = toNumber(row?.[i]);
+                if (typeof n === "number" && !isNaN(n)) sum = (sum || 0) + n;
+              });
+              return sum === undefined ? "" : Math.round(sum * 100) / 100;
+            }),
+          ]);
+        }
+
         // unique column keys so two columns with the same label don't overwrite each other
         const keys = [];
-        exportHeaders.forEach((h) => {
+        [snoLabel, ...visibleIdx.map((i) => t(headers[i]?.label))].forEach((h) => {
           let k = `${h}`;
           let n = 2;
           while (keys.includes(k)) k = `${h} (${n++})`;
           keys.push(k);
         });
-        const json = getExportRows().map((row) => {
+        const amountKeys = new Set(visibleIdx.map((i, n) => (isAmountColumn(headers[i]) ? keys[n + 1] : null)).filter(Boolean));
+        const json = aoa.map((row) => {
           const obj = {};
           keys.forEach((k, i) => (obj[k] = row[i]));
           return obj;
@@ -266,6 +323,9 @@ const ReportSearchApplication = ({
         });
         Digit.Download.Excel(json, reportName, {
           headerRows: [["mSeva Reports"], [reportTitle], ...(resultLabel ? [[resultLabel]] : []), [`Downloaded on: ${downloadedOn}`]],
+          // full report name for the file; only the sheet name has Excel's 31 character limit
+          sheetName: reportName,
+          cellFormat: (key, value) => (amountKeys.has(key) ? (value % 1 === 0 ? "#,##0" : "#,##0.00") : undefined),
         });
       },
     },
@@ -462,6 +522,7 @@ const ReportSearchApplication = ({
               footerRow={tableFooterRow}
               disableSort={false}
               manualSort={false}
+              onSort={handleTableSort}
             />
           </div>
         </section>

@@ -55,14 +55,17 @@ const PropertyDetails = () => {
     sessionStorage.removeItem("revalidateddone");
   }, []);
 
+  console.log("applicationDetails",applicationDetails)
+
   const { data: fetchBillData, isLoading: fetchBillLoading, revalidate } = Digit.Hooks.useFetchBillsForBuissnessService(
     {
       businessService: "PT",
       consumerCode: applicationNumber,
-      tenantId,
+      tenantId: applicationDetails?.tenantId,
     },
     {
       refetchOnMount: "always",
+      enabled: !!applicationDetails?.tenantId,
     }
   );
   // useEffect(()=>{

@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useRef, Fragment } from "react";
+import React, { useEffect, useState, useRef, useCallback, useMemo, Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import ApplicationDetailsTemplate from "../../../../../templates/ApplicationDetails";
+import PropertyDocuments from "../../../../../templates/ApplicationDetails/components/PropertyDocuments";
 
 import { useParams, useLocation, useHistory } from "react-router-dom";
 import { ActionBar, Header, Loader, SubmitBar, Card, CardSubHeader, CardSectionHeader, LinkLabel, CardLabel, CardHeader, CardText, CheckBox } from "@mseva/digit-ui-react-components";
@@ -23,7 +24,9 @@ const AssessmentDetails = () => {
   const stateId = Digit.ULBService.getStateId();
   const location = useLocation();
   const AssessmentData = location?.state?.Assessment;
-  const submitLabel = location?.state?.submitLabel;
+  // Not every caller passes submitLabel in route state (e.g. the template's "Assess Property" modal), so fall back to a default
+  const submitLabel =
+    location?.state?.submitLabel || t(location?.state?.reAssess === true ? "PT_REASSESS_PROPERTY" : "PT_ASSESS_PROPERTY_BUTTON");
 
   const [showToast, setShowToast] = useState(null);
   const queryClient = useQueryClient();
@@ -48,168 +51,52 @@ const AssessmentDetails = () => {
 
   const getPropertySubtypeLocale = (value) => `PROPERTYTAX_BILLING_SLAB_${value}`;
 
-  let { isLoading, isError, data: applicationDetails, error } = Digit.Hooks.pt.useApplicationDetail(t, tenantId, AssessmentData?.propertyId);
-  const { isLoading: assessmentLoading, mutate: assessmentMutate } = Digit.Hooks.pt.usePropertyAssessment(tenantId);
+  let { isLoading, isError, data: applicationDetails, error } = Digit.Hooks.pt.useApplicationDetail(
+    t,
+    AssessmentData?.tenantId || tenantId,
+    AssessmentData?.propertyId
+  );
+
+  // Tenant of the property being assessed; falls back to the current ULB until details load
+  const propertyTenantId = applicationDetails?.tenantId || AssessmentData?.tenantId || tenantId;
+
+  const { isLoading: assessmentLoading, mutate: assessmentMutate } = Digit.Hooks.pt.usePropertyAssessment(propertyTenantId);
   const {
     isLoading: ptCalculationEstimateLoading,
     data: ptCalculationEstimateData,
     mutate: ptCalculationEstimateMutate,
-  } = Digit.Hooks.pt.usePtCalculationEstimate(tenantId);
+  } = Digit.Hooks.pt.usePtCalculationEstimate(propertyTenantId);
 
   const { data: ChargeSlabsMenu, isLoading: isChargeSlabsLoading } = Digit.Hooks.pt.usePropertyMDMS(stateId, "PropertyTax", "ChargeSlabs");
-  let { data: rebateImportantDates } = Digit.Hooks.pt.useMDMS(stateId, "PropertyTax", "Rebate");
-  let { data: penalityImportantDates } = Digit.Hooks.pt.useMDMS(stateId, "PropertyTax", "Penality");
-  let { data: interestImportantDates } = Digit.Hooks.pt.useMDMS(stateId, "PropertyTax", "Interest");
-  let [rebateObj, setRebateObj] = useState(null)
-  let [penalityObj, setPenalityObj] = useState(null)
-  let [interestObj, setInterestObj] = useState(null)
-  const getMonth = (date) => {
-    return parseInt(date.split("/")[1]);
-  };
-  const findCorrectDateObj = (financialYear, category) => {
-    category.sort((a, b) => {
-      let yearOne = a.fromFY && a.fromFY.slice(0, 4);
-      let yearTwo = b.fromFY && b.fromFY.slice(0, 4);
-      if (yearOne < yearTwo) {
-        return 1;
-      } else return -1;
-    });
-    let assessYear = financialYear && financialYear.slice(0, 4);
-    let chosenDateObj = {};
-    let categoryYear = category.reduce((categoryYear, item) => {
-      const year = item.fromFY && item.fromFY.slice(0, 4);
-      categoryYear.push(year);
-      return categoryYear;
-    }, []);
-    const index = categoryYear.indexOf(assessYear);
-    if (index > -1) {
-      chosenDateObj = category[index];
-    } else {
-      for (let i = 0; i < categoryYear.length; i++) {
-        if (assessYear > categoryYear[i]) {
-          chosenDateObj = category[i];
-          break;
-        }
-      }
-    }
-    let month = null;
-    if (chosenDateObj.startingDay) {
-      month = getMonth(chosenDateObj.startingDay);
-      if (month === 1 || month === 2 || month === 3) {
-        chosenDateObj.startingDay = chosenDateObj.startingDay + `/${++assessYear}`;
-      } else {
-        chosenDateObj.startingDay = chosenDateObj.startingDay + `/${assessYear}`;
-      }
-    } else if (chosenDateObj.endingDay) {
-      month = getMonth(chosenDateObj.endingDay);
-      if (month === 1 || month === 2 || month === 3) {
-        chosenDateObj.endingDay = chosenDateObj.endingDay + `/${++assessYear}`;
-      } else {
-        chosenDateObj.endingDay = chosenDateObj.endingDay + `/${assessYear}`;
-      }
-    }
-    return chosenDateObj;
-  };
-  const findCorrectDateObjPenaltyIntrest = (financialYear, category) => {
-    category.sort((a, b) => {
-      let yearOne = a.fromFY && a.fromFY.slice(0, 4);
-      let yearTwo = b.fromFY && b.fromFY.slice(0, 4);
-      if (yearOne < yearTwo) {
-        return 1;
-      } else return -1;
-    });
-    let assessYear = financialYear && financialYear.slice(0, 4);
-    let chosenDateObj = {};
-    let categoryYear = category.reduce((categoryYear, item) => {
-      const year = item.fromFY && item.fromFY.slice(0, 4);
-      categoryYear.push(year);
-      return categoryYear;
-    }, []);
-    const index = categoryYear.indexOf(assessYear);
-    if (index > -1) {
-      chosenDateObj = category[index];
-    } else {
-      for (let i = 0; i < categoryYear.length; i++) {
-        if (assessYear > categoryYear[i]) {
-          chosenDateObj = category[i];
-          break;
-        }
-      }
-    }
-    let month = null;
-    if (chosenDateObj.startingDay) {
-      let yearDiff = assessYear - chosenDateObj.fromFY.split("-")[0];
-      let date = chosenDateObj.startingDay.split("/");
-      let yr = parseInt(date.pop()) + yearDiff;
-      let len = date.push(yr.toString());
-      chosenDateObj.startingDay = date.join("/");
-      month = getMonth(chosenDateObj.startingDay);
-    }
-    return chosenDateObj;
-  };
-
-  useEffect(() => {
-    if (penalityImportantDates?.PropertyTax?.Interest?.length > 0 && penalityObj === null) {
-
-      // let rebateDateObj=rebateImportantDates.filter((item)=>item.fromFY===AssessmentData.financialYear)
-      let penalityObjj = findCorrectDateObjPenaltyIntrest(AssessmentData.financialYear, penalityImportantDates?.PropertyTax?.Interest)
-      setPenalityObj(penalityObjj)
-
-
-    }
-    if (rebateImportantDates?.PropertyTax?.Rebate?.length > 0 && rebateObj === null) {
-
-      let rebateObjj = findCorrectDateObj(AssessmentData.financialYear, rebateImportantDates?.PropertyTax?.Rebate)
-      setRebateObj(rebateObjj)
-
-
-    }
-    if (interestImportantDates?.PropertyTax?.Interest?.length > 0 && interestObj === null) {
-
-      // let rebateDateObj=rebateImportantDates.filter((item)=>item.fromFY===AssessmentData.financialYear)
-      let interestObjj = findCorrectDateObjPenaltyIntrest(AssessmentData.financialYear, interestImportantDates?.PropertyTax?.Interest)
-      setInterestObj(interestObjj)
-
-
-    }
-  }, [penalityImportantDates?.PropertyTax?.Interest || rebateImportantDates?.PropertyTax?.Interest || interestImportantDates?.PropertyTax?.Interest])
 
   const fetchBillParams = { consumerCode: AssessmentData?.propertyId };
 
 
   useEffect(() => {
-    try {
-      if (ptCalculationEstimateData?.Calculation?.length > 0) {
-        let id = ptCalculationEstimateData?.Calculation[0]?.billingSlabIds.map(item => item.split('|')[0]).join(',');
-        let filters = {
-          id: id
-        }
-        Digit.PTService.billingSlabSearch(tenantId, filters)
-          .then((response) => {
-
-            setUnitsCharge(response.billingSlab)
-          })
-      }
-    }
-    catch {
-
-    }
-  }, [ptCalculationEstimateData])
+    const billingSlabIds = ptCalculationEstimateData?.Calculation?.[0]?.billingSlabIds;
+    if (!billingSlabIds?.length) return;
+    const filters = { id: billingSlabIds.map((item) => item.split("|")[0]).join(",") };
+    Digit.PTService.billingSlabSearch(propertyTenantId, filters)
+      .then((response) => setUnitsCharge(response?.billingSlab || []))
+      .catch(() => setUnitsCharge([]));
+  }, [ptCalculationEstimateData, propertyTenantId]);
   let ptCalculationEstimateDataCopy;
   if (!ptCalculationEstimateDataCopy)
     ptCalculationEstimateDataCopy = ptCalculationEstimateData?.Calculation[0];
 
   const paymentDetails = Digit.Hooks.useFetchBillsForBuissnessService(
-    { businessService: "PT", ...fetchBillParams, tenantId: tenantId },
+    { businessService: "PT", ...fetchBillParams, tenantId: applicationDetails?.tenantId },
     {
-      enabled: AssessmentData?.propertyId ? true : false,
+      // wait for the property's tenant; the hook's cache key ignores tenantId
+      enabled: !!AssessmentData?.propertyId && !!applicationDetails?.tenantId,
     }
   );
 
   useEffect(() => {
-    // estimate calculation
+    // estimate calculation — wait for the property's tenant so the estimate goes to the right city
+    if (!AssessmentData || !applicationDetails?.tenantId) return;
     ptCalculationEstimateMutate({ Assessment: AssessmentData });
-  }, []);
+  }, [applicationDetails?.tenantId]);
   useEffect(() => {
     setPenalty(parseInt(ptCalculationEstimateData?.Calculation[0]?.taxHeadEstimates[6]?.estimateAmount))
     setRebate(parseInt(ptCalculationEstimateData?.Calculation[0]?.taxHeadEstimates[5]?.estimateAmount))
@@ -249,47 +136,48 @@ const AssessmentDetails = () => {
   const closeToast = () => {
     setShowToast(null);
   };
-  const handleUpdateAssessment = (assessment) =>{
-    try{
-
-    Digit.PTService.assessmentUpdate({Assessment:assessment,tenantId:tenantId})
-    .then
-    (response =>
-    {
-      if(response?.Assessments?.length>0){
-          history.push("/digit-ui/citizen/pt/property/pt-acknowledgement",{message:"PT_PROPERTY_RE_ASSESSMENT_SUCCESS_MSG",response:response?.Assessments[0]?.assessmentNumber,isSuccess:true,labelName:"PT_ASSESSMENT_NUMBER",responseData:response?.Assessments[0],previouspath:location,headerName:t("PT_REASSESS_PROPERTY")})
-
-      }
-    })
-    }
-    catch(error){
-
-    }
-  }
-  const handleReAssessment = ()=>{
+  const showErrorToast = (error, fallbackMessage) => {
+    const apiError = error?.response?.data?.Errors?.[0];
+    const message = apiError?.message || error?.message || fallbackMessage;
+    setShowToast({ key: "error", action: message, error: { message: apiError?.code || message } });
+    setTimeout(closeToast, 5000);
+  };
+  const handleUpdateAssessment = (assessment) => {
+    Digit.PTService.assessmentUpdate({ Assessment: assessment }, propertyTenantId)
+      .then((response) => {
+        if (response?.Assessments?.length > 0) {
+          history.push("/digit-ui/citizen/pt/property/pt-acknowledgement", {
+            message: "PT_PROPERTY_RE_ASSESSMENT_SUCCESS_MSG",
+            response: response?.Assessments[0]?.assessmentNumber,
+            isSuccess: true,
+            labelName: "PT_ASSESSMENT_NUMBER",
+            responseData: response?.Assessments[0],
+            previouspath: location,
+            headerName: t("PT_REASSESS_PROPERTY"),
+          });
+        } else {
+          showErrorToast(null, t("PT_ASSESSMENT_UPDATE_FAILED"));
+        }
+      })
+      .catch((error) => showErrorToast(error, t("PT_ASSESSMENT_UPDATE_FAILED")));
+  };
+  const handleReAssessment = () => {
     if (AssessmentData && AssessmentData.assessmentNumber) {
       handleUpdateAssessment(AssessmentData);
       return;
     }
 
-     let filters={assessmentNumbers:applicationNo}
-
-
-    try{
-    Digit.PTService.assessmentSearch({tenantId:tenantId,filters:filters})
-    .then
-    (response =>
-    {
-    if(response?.Assessments?.length>0){
-
-       handleUpdateAssessment(response.Assessments[0]) 
-    }
-    })
-    }
-    catch(error){
-
-    }
-  }
+    const filters = { assessmentNumbers: applicationNo };
+    Digit.PTService.assessmentSearch({ tenantId: propertyTenantId, filters })
+      .then((response) => {
+        if (response?.Assessments?.length > 0) {
+          handleUpdateAssessment(response.Assessments[0]);
+        } else {
+          showErrorToast(null, t("PT_ASSESSMENT_NOT_FOUND"));
+        }
+      })
+      .catch((error) => showErrorToast(error, t("PT_ASSESSMENT_NOT_FOUND")));
+  };
   const handleAssessment = () => {
     if(isCheck){
       if(location?.state?.reAssess===true){
@@ -301,10 +189,7 @@ const AssessmentDetails = () => {
       assessmentMutate(
         { Assessment: AssessmentData },
         {
-          onError: (error, variables) => {
-            setShowToast({ key: "error", action: error?.response?.data?.Errors[0]?.message || error.message, error: { message: error?.response?.data?.Errors[0]?.code || error.message } });
-            setTimeout(closeToast, 5000);
-          },
+          onError: (error, variables) => showErrorToast(error),
           onSuccess: (data, variables) => {
             sessionStorage.setItem("IsPTAccessDone", data?.Assessments?.[0]?.auditDetails?.lastModifiedTime);
             let user = sessionStorage.getItem("Digit.User")
@@ -315,11 +200,11 @@ const AssessmentDetails = () => {
             // queryClient.clear();
             // queryClient.setQueryData(["PT_ASSESSMENT", propertyId, location?.state?.Assessment?.financialYear], true);
             if (userType?.value?.info?.type == "CITIZEN") {
-                history.push("/digit-ui/citizen/pt/property/pt-acknowledgement",{message:"PT_PROPERTY_RE_ASSESSMENT_SUCCESS_MSG",response:response?.Assessments[0]?.assessmentNumber,isSuccess:true,labelName:"PT_ASSESSMENT_NUMBER",responseData:response?.Assessments[0],previouspath:location,headerName:t("PT_ASSESS_PROPERTY")})
+                history.push("/digit-ui/citizen/pt/property/pt-acknowledgement",{message:"PT_PROPERTY_RE_ASSESSMENT_SUCCESS_MSG",response:data?.Assessments?.[0]?.assessmentNumber,isSuccess:true,labelName:"PT_ASSESSMENT_NUMBER",responseData:data?.Assessments?.[0],previouspath:location,headerName:t("PT_ASSESS_PROPERTY")})
             //  history.push(`/digit-ui/citizen/payment/my-bills/PT/${AssessmentData?.propertyId}`);
             }
             else {
-                history.push("/digit-ui/citizen/pt/property/pt-acknowledgement",{message:"PT_PROPERTY_RE_ASSESSMENT_SUCCESS_MSG",response:response?.Assessments[0]?.assessmentNumber,isSuccess:true,labelName:"PT_ASSESSMENT_NUMBER",responseData:response?.Assessments[0],previouspath:location,headerName:t("PT_ASSESS_PROPERTY")})
+                history.push("/digit-ui/citizen/pt/property/pt-acknowledgement",{message:"PT_PROPERTY_RE_ASSESSMENT_SUCCESS_MSG",response:data?.Assessments?.[0]?.assessmentNumber,isSuccess:true,labelName:"PT_ASSESSMENT_NUMBER",responseData:data?.Assessments?.[0],previouspath:location,headerName:t("PT_ASSESS_PROPERTY")})
               //proceeedToPay()
             }
 
@@ -337,6 +222,40 @@ const AssessmentDetails = () => {
   const proceeedToPay = () => {
     history.push(`/digit-ui/employee/payment/collect/PT/${AssessmentData?.propertyId}`);
   };
+
+  // Owners in the { title, values: [{ title, value }] } shape that the template's PropertyOwners expects
+  const ownerCards = (applicationDetails?.applicationData?.owners || [])
+    .filter((owner) => owner?.status !== "INACTIVE")
+    .map((owner) => ({
+      title: t("PT_OWNER"),
+      values: [
+        { title: t("NAME"), value: owner?.name || t("CS_NA") },
+        { title: t("GUARDIAN NAME"), value: owner?.fatherOrHusbandName || t("CS_NA") },
+        { title: t("GENDER"), value: owner?.gender || t("CS_NA") },
+        { title: t("MOBILE NO"), value: owner?.mobileNumber || t("CS_NA") },
+        { title: t("EMAIL ID"), value: owner?.emailId || t("CS_NA") },
+        { title: t("OWNERSHIP PERCENTAGE"), value: owner?.ownerShipPercentage || t("CS_NA") },
+        { title: t("CATEGORY"), value: owner?.ownerType === "NONE" ? "Not Applicable" : owner?.ownerType || t("CS_NA") },
+        { title: t("CORRESPONDENCE ADDRESS"), value: owner?.permanentAddress || owner?.correspondenceAddress || t("CS_NA") },
+      ],
+    }));
+
+  // Rendered inside the "Property Documents" section. Both the documents array and the component are memoised:
+  // PropertyDocuments refetches file links whenever its `documents` prop changes identity.
+  const propertyDocs = applicationDetails?.applicationData?.documents;
+  const documentsForView = useMemo(
+    () => (propertyDocs?.length ? [{ values: propertyDocs.map((doc) => ({ ...doc, title: doc?.documentType })) }] : null),
+    [propertyDocs]
+  );
+  const PropertyDocumentsSection = useCallback(
+    () =>
+      documentsForView ? (
+        <PropertyDocuments documents={documentsForView} />
+      ) : (
+        <p style={{ color: "#505A5F" }}>{t("PT_NO_DOCUMENTS_UPLOADED")}</p>
+      ),
+    [documentsForView, t]
+  );
 
   if (ptCalculationEstimateLoading || assessmentLoading || !applicationDetails?.applicationDetails) {
     return <Loader />;
@@ -745,33 +664,16 @@ const AssessmentDetails = () => {
               {
                 title: "Owner Details",
                 values: [
-                  { title: t("NAME"), value: applicationDetails?.applicationData?.owners[0]?.name },
-                  { title: t("GUARDIAN NAME"), value: applicationDetails?.applicationData?.owners[0]?.fatherOrHusbandName || t("CS_NA") },
-                  { title: t("GENDER"), value: applicationDetails?.applicationData?.owners[0]?.gender || t("CS_NA") },
-                  { title: t("OWNERSHIP TYPE"), value: applicationDetails?.applicationData?.ownershipCategory.split('.')[1] || t("CS_NA") },
-                  { title: t("MOBILE NO"), value: applicationDetails?.applicationData?.owners[0]?.mobileNumber || t("CS_NA") },
-                  { title: t("EMAIL ID"), value: applicationDetails?.applicationData?.owners[0]?.emailId || t("CS_NA") },
-                  { title: t("OWNERSHIP PERCENTAGE"), value: applicationDetails?.applicationData?.owners[0]?.ownerShipPercentage || t("CS_NA") },
-                  { title: t("CATEGORY"), value: applicationDetails?.applicationData?.owners[0]?.ownerType === "NONE" ? "Not Applicable" : applicationDetails?.applicationData?.owners[0]?.ownerType || t("CS_NA") },
-                  { title: t("CORRESPONDENCE ADDRESS"), value: applicationDetails?.applicationData?.owners[0]?.permanentAddress || t("CS_NA") },
+                  { title: t("OWNERSHIP TYPE"), value: applicationDetails?.applicationData?.ownershipCategory?.split('.')[1] || t("CS_NA") },
                 ],
                 additionalDetails: {
-                  owners: applicationDetails?.applicationData?.owners
+                  owners: ownerCards.length > 0 ? ownerCards : undefined,
                 },
               },
               {
                 title: "Property Documents",
-                additionalDetails: {
-                  assessmentDocuments: applicationDetails?.applicationData?.documents
-                }
+                belowComponent: PropertyDocumentsSection,
               },
-              {
-                title: "DECLARATION",
-                additionalDetails: {
-                  declaration: t("PT_FINAL_DECLARATION_MESSAGE")
-                }
-              }
-
             ]
           }
         }
@@ -834,7 +736,7 @@ const AssessmentDetails = () => {
               ?.filter((e) => e.active)
               ?.sort?.((a, b) => a.floorNo - b.floorNo)
               ?.map((unit, index) => (
-                <Row label={`${t(`PROPERTYTAX_FLOOR_${unit?.floorNo}`)} ${t(`PT_UNIT`)} - ${index + 1}`} text={unitsCharge[index]?.unitRate} />
+                <Row label={`${t(`PROPERTYTAX_FLOOR_${unit?.floorNo}`)} ${t(`PT_UNIT`)} - ${index + 1}`} key={unit?.id || index} text={unitsCharge?.[index]?.unitRate} />
               ))}
           </StatusTable>
         </div>

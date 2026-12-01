@@ -1,7 +1,9 @@
 const config = require('../../env-variables');
 const localisationService = require('../util/localisation-service');
 const urlencode = require('urlencode');
-const valueFirst = require('../../channel/value-first');        // TODO: import channel
+const notificationChannel = config.whatsAppProvider == 'Karix'
+    ? require('../../channel/karix')
+    : require('../../channel/value-first');
 const fetch = require("node-fetch");
 const userService = require('../../session/user-service');
 const chatStateRepository = require('../../session/repo');
@@ -121,7 +123,7 @@ class PGRStatusUpdateEventFormatter{
                 reformattedMessage.push(userChatNodeForStatusUpdate);
             }
 
-            await valueFirst.getTransformMessageForTemplate(reformattedMessage);        // TODO: Use channel.sendMessageToUser()       
+            await notificationChannel.getTransformMessageForTemplate(reformattedMessage);        // TODO: Use channel.sendMessageToUser()       
         }
         
     }

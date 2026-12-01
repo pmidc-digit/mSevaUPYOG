@@ -56,6 +56,17 @@ const envVariables = {
         apikey: process.env.KALEYRA_API_KEY || '',
     },
    
+    karix: {
+        sendMessageUrl: process.env.KARIX_SEND_MESSAGE_URL || 'https://rcmapi.instaalerts.zone/services/rcm/sendMessage',
+        mediaDownloadUrl: process.env.KARIX_MEDIA_DOWNLOAD_URL || 'https://rcmmedia.instaalerts.zone/services/media/download/{{mediaId}}',
+        apiKey: process.env.KARIX_API_KEY || '',
+        authHeaderName: process.env.KARIX_AUTH_HEADER_NAME || 'Authentication',
+        apiVersion: process.env.KARIX_API_VERSION || 'v1.0.9',
+        webHookDNId: process.env.KARIX_WEBHOOK_DN_ID || '',
+        // JSON map of ValueFirst template id -> Karix template name, e.g. {"205987":"pgr_assigned_en"}
+        templateMap: (() => { try { return JSON.parse(process.env.KARIX_TEMPLATE_MAP || '{}'); } catch (e) { console.error('Invalid KARIX_TEMPLATE_MAP JSON'); return {}; } })(),
+    },
+
     valueFirstWhatsAppProvider: {
         valueFirstUsername: process.env.VALUEFIRST_USERNAME || 'demo',
         valueFirstPassword: process.env.VALUEFIRST_PASSWORD || 'demo',

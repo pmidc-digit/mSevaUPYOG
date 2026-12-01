@@ -1,5 +1,7 @@
 const config = require('../../env-variables');
-const valueFirst = require('../../channel/value-first');        // TODO: import channel
+const notificationChannel = config.whatsAppProvider == 'Karix'
+    ? require('../../channel/karix')
+    : require('../../channel/value-first');
 const fetch = require("node-fetch");
 const dialog = require('../util/dialog');
 const userService = require('../../session/user-service');
@@ -201,7 +203,7 @@ class PaymentStatusUpdateEventFormatter{
             type: "text"
           };
           waitMessage.push(messageContent);
-          await valueFirst.sendMessageToUser(recipientUser, waitMessage, extraInfo);
+          await notificationChannel.sendMessageToUser(recipientUser, waitMessage, extraInfo);
 
           if (responseBody && responseBody.filestoreIds && responseBody.filestoreIds[0]) {
             let message = [];
@@ -210,14 +212,14 @@ class PaymentStatusUpdateEventFormatter{
               type: "pdf"
             };
             message.push(pdfContent);
-            await valueFirst.sendMessageToUser(recipientUser, message, extraInfo);
+            await notificationChannel.sendMessageToUser(recipientUser, message, extraInfo);
           }
 
           let payBillmessage = [];
           let templateContent = await this.prepareSucessMessage(payment, locale, isOwner);
           payBillmessage.push(templateContent);
           await new Promise(resolve => setTimeout(resolve, 3000));
-          await valueFirst.sendMessageToUser(recipientUser, payBillmessage, extraInfo);
+          await notificationChannel.sendMessageToUser(recipientUser, payBillmessage, extraInfo);
 
           if(!isOwner){
             let question = dialog.get_message(messageBundle.endStatement,locale);
@@ -227,7 +229,7 @@ class PaymentStatusUpdateEventFormatter{
             };
 
             await new Promise(resolve => setTimeout(resolve, 3000));
-            await valueFirst.sendMessageToUser(recipientUser, [registrationMessage], extraInfo);
+            await notificationChannel.sendMessageToUser(recipientUser, [registrationMessage], extraInfo);
           }
           if(userId){
             telemetry.log(userId, 'payment', {message : {type: "whatsapp payment", status: "success", businessService: businessService, consumerCode: consumerCode,transactionNumber: payment.transactionNumber, locale: locale}});
@@ -438,7 +440,7 @@ convertEpochToDate (dateEpoch ) {
       template = template.replace('{{transaction_number}}',transactionNumber);
       //template = template.replace('{{link}}',link);
       message.push(template);
-      await valueFirst.sendMessageToUser(user, message,extraInfo);
+      await notificationChannel.sendMessageToUser(user, message,extraInfo);
       if(userId){
         telemetry.log(userId, 'payment', {message : {type: "whatsapp payment", status: "failed", businessService: businessService, consumerCode: consumerCode,transactionNumber: transactionNumber, locale: locale}});
       }
@@ -640,7 +642,7 @@ convertEpochToDate (dateEpoch ) {
       let user = {
         mobileNumber: mobileNumber
       };
-      await valueFirst.sendMessageToUser(user, message, extraInfo);
+      await notificationChannel.sendMessageToUser(user, message, extraInfo);
     }
 
   }

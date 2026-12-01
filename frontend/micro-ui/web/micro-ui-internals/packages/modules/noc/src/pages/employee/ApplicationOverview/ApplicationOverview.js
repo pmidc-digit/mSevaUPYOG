@@ -503,7 +503,7 @@ const NOCEmployeeApplicationOverview = () => {
       const authToken = localStorage.getItem("token");
       // Trigger eSign
       eSignCertificate(
-        { fileStoreId, tenantId, callbackUrl, authToken },
+        { fileStoreId, tenantId, callbackUrl, authToken , businessServiceCode: businessServiceCode },
         {
           onSuccess: () => console.log("✅ eSign initiated successfully"),
           onError: (error) => {

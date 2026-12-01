@@ -1916,7 +1916,7 @@ const BpaApplicationDetail = () => {
 
       // Trigger eSign
       eSignCertificate(
-        { fileStoreId, tenantId, callbackUrl, authToken },
+        { fileStoreId, tenantId, callbackUrl, authToken , businessService: data?.applicationData?.businessService},
         {
           onSuccess: () => void 0,
           onError: (error) => {

@@ -5,6 +5,12 @@ export const newConfig = [
     body: [
       {
         type: "component",
+        component: "SelectEmployeeUlb",
+        key: "SelectEmployeeUlb",
+        withoutLabel: true,
+      },
+      {
+        type: "component",
         component: "SelectEmployeeName",
         key: "SelectEmployeeName",
         withoutLabel: true,

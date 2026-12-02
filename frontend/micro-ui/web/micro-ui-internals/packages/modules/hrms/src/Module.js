@@ -15,6 +15,7 @@ import SelectEmployeeGender from "./components/pageComponents/SelectEmployeeGend
 import SelectEmployeeId from "./components/pageComponents/SelectEmployeeId";
 import SelectEmployeeName from "./components/pageComponents/SelectEmployeeName";
 import SelectEmployeeType from "./components/pageComponents/SelectEmployeeType";
+import SelectEmployeeUlb from "./components/pageComponents/SelectEmployeeUlb";
 import EmployeeApp from "./pages";
 import CreateEmployee from "./pages/createEmployee";
 import CreateEmployeeStepForm from "./pages/CreateEmployeeStepForm";
@@ -68,6 +69,7 @@ const componentsToRegister = {
   SelectEmployeePhoneNumber,
   SelectDateofEmployment,
   SelectEmployeeType,
+  SelectEmployeeUlb,
   SelectEmployeeCorrespondenceAddress,
   SelectEmployeeGender,
   SelectDateofBirthEmployment,

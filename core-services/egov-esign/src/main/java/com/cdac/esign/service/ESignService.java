@@ -211,12 +211,7 @@ public class ESignService {
 						city + "\n" + 
 						dateFormat.format(new Date());
 			}
-        	
-			layer2Text = "Digitally Signed by " + requestInfo.getUserInfo().getName() +"\n" + 
-							designation + "\n" + 
-							ulbType + "\n" + 
-							city + "\n" + 
-							dateFormat.format(new Date());
+			
         	} catch (Exception e) { // ADDED
         		logger.error("Could not resolve designation/ULB details for signature text; using default text", e);
         	}

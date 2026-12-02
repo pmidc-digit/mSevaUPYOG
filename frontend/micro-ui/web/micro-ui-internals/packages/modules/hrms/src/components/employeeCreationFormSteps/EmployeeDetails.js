@@ -42,17 +42,17 @@ const EmployeeDetails = ({ config, onGoNext, t }) => {
   const [showToast, setShowToast] = useState(null);
   const tenantId = Digit.ULBService.getCurrentTenantId();
   const isEdit = window.location.pathname.includes("/edit/");
+  const selectedUlbCode = currentStepData?.SelectEmployeeUlb?.code;
+  const tenantToSearch = tenantId === "pb.punjab" ? selectedUlbCode : tenantId;
+
   // Mobile number uniqueness check (with debounce)
   useEffect(() => {
-    if (!mobileNumber) {
+    if (!mobileNumber || !tenantToSearch) {
       setPhonecheck(false);
       return;
     }
     if (mobileNumber.length === 10 && mobileNumber.match(Digit.Utils.getPattern("MobileNo"))) {
       setShowToast(null);
-      const tenantToSearch = tenantId === "pb.punjab"
-        ? (Digit.SessionStorage.get("punjab-tenantId") || tenantId)
-        : tenantId;
       const tid = setTimeout(() => {
         Digit.HRMSService.search(tenantToSearch, null, { phone: mobileNumber })
           .then((result) => {
@@ -64,7 +64,6 @@ const EmployeeDetails = ({ config, onGoNext, t }) => {
             }
           })
           .catch((e) => {
-
             setPhonecheck(false);
           });
       }, 400);
@@ -72,7 +71,7 @@ const EmployeeDetails = ({ config, onGoNext, t }) => {
     } else {
       setPhonecheck(false);
     }
-  }, [mobileNumber]);
+  }, [mobileNumber, tenantToSearch]);
 
   // Employee ID uniqueness check (with debounce) — skip in edit mode
   useEffect(() => {
@@ -80,14 +79,11 @@ const EmployeeDetails = ({ config, onGoNext, t }) => {
       setIdUnique(true);
       return;
     }
-    if (!employeeId || employeeId.trim().length === 0) {
+    if (!employeeId || employeeId.trim().length === 0 || !tenantToSearch) {
       setIdUnique(false);
       return;
     }
     setShowToast(null);
-    const tenantToSearch = tenantId === "pb.punjab"
-      ? (Digit.SessionStorage.get("punjab-tenantId") || tenantId)
-      : tenantId;
     const tid = setTimeout(() => {
       Digit.HRMSService.search(tenantToSearch, null, { codes: employeeId.trim() })
         .then((result) => {
@@ -104,7 +100,7 @@ const EmployeeDetails = ({ config, onGoNext, t }) => {
         });
     }, 400);
     return () => clearTimeout(tid);
-  }, [employeeId]);
+  }, [employeeId, tenantToSearch]);
   const checkMailNameNum = (formData) => {
     const email = formData?.SelectEmployeeEmailId?.emailId || "";
     const name = formData?.SelectEmployeeName?.employeeName || "";
@@ -131,6 +127,7 @@ const EmployeeDetails = ({ config, onGoNext, t }) => {
       setEmployeeId(newEmpId);
     }
     if (
+      (isEdit || formData?.SelectEmployeeUlb?.code) &&
       formData?.SelectEmployeeName?.employeeName &&
       formData?.SelectEmployeePhoneNumber?.mobileNumber &&
       formData?.SelectEmployeeGender?.gender.code &&

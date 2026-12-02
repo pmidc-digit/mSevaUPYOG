@@ -91,4 +91,34 @@ public class SwachhataRetryRepository {
             return null;
         }
     }
+
+    /**
+     * Fetches active Swachhata vendor_name and access_key for a tenant from swach_vendor_mapping.
+     */
+    public Map<String, String> findActiveVendorCredentials(String tenantId) {
+        if (tenantId == null || tenantId.trim().isEmpty()) {
+            return null;
+        }
+        String sql = "SELECT vendor_name, access_key FROM swach_vendor_mapping " +
+                "WHERE LOWER(TRIM(tenantid)) = LOWER(TRIM(?)) AND active = true LIMIT 1";
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, tenantId.trim());
+            if (rows == null || rows.isEmpty()) {
+                return null;
+            }
+            Map<String, Object> row = rows.get(0);
+            String vendorName = row.get("vendor_name") != null ? String.valueOf(row.get("vendor_name")).trim() : "";
+            String accessKey = row.get("access_key") != null ? String.valueOf(row.get("access_key")).trim() : "";
+            if (vendorName.isEmpty() || accessKey.isEmpty()) {
+                return null;
+            }
+            Map<String, String> creds = new java.util.HashMap<>();
+            creds.put("vendor_name", vendorName);
+            creds.put("access_key", accessKey);
+            return creds;
+        } catch (Exception e) {
+            log.error("Error querying swach_vendor_mapping for tenantId={}: {}", tenantId, e.getMessage());
+            return null;
+        }
+    }
 }

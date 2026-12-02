@@ -68,8 +68,6 @@ public class SwachhataIntegrationTest {
         ReflectionTestUtils.setField(swachhataIntegration, "swachhataEnabled", true);
         ReflectionTestUtils.setField(swachhataIntegration, "postComplaintUrl", "https://api.swachh.city/sbm/v1/post-complaint");
         ReflectionTestUtils.setField(swachhataIntegration, "updateStatusUrl", "https://api.swachh.city/engineer/v1/complaint-status-update");
-        ReflectionTestUtils.setField(swachhataIntegration, "vendorName", "demo");
-        ReflectionTestUtils.setField(swachhataIntegration, "accessKey", "demo123");
         ReflectionTestUtils.setField(swachhataIntegration, "deviceOs", "external");
         ReflectionTestUtils.setField(swachhataIntegration, "apiKey", "af4e61d75d2782a33eac7641e42bba6f");
         ReflectionTestUtils.setField(swachhataIntegration, "mdmsHost", "http://mdms:8080");
@@ -106,11 +104,27 @@ public class SwachhataIntegrationTest {
     }
 
     @Test
+    public void testPostComplaintSkipsWhenVendorMappingMissingOrInactive() {
+        ServiceRequest req = buildSampleRequest("pb.jalandhar", "GarbageDump",
+                Collections.singletonList("https://cdn.example.com/img1.jpg"));
+        when(swachhataRetryRepository.findServiceRequestSummary("PB-PGR-001")).thenReturn(null);
+        when(swachhataRetryRepository.findActiveVendorCredentials("pb.jalandhar")).thenReturn(null);
+
+        Map<String, Object> result = swachhataIntegration.processPostComplaint(req);
+        assertEquals("SKIPPED_NO_ACTIVE_VENDOR_MAPPING", result.get("status"));
+    }
+
+    @Test
     public void testPostComplaintSuccessPersistsGenericId() {
         ServiceRequest req = buildSampleRequest("pb.jalandhar", "GarbageDump",
                 Collections.singletonList("https://cdn.example.com/img1.jpg"));
 
+        Map<String, String> creds = new HashMap<>();
+        creds.put("vendor_name", "demo");
+        creds.put("access_key", "demo123");
+
         when(swachhataRetryRepository.findServiceRequestSummary("PB-PGR-001")).thenReturn(null);
+        when(swachhataRetryRepository.findActiveVendorCredentials("pb.jalandhar")).thenReturn(creds);
         when(serviceRequestRepository.fetchResult(any(StringBuilder.class), any()))
                 .thenReturn(buildMdmsResponse("pb.jalandhar", "demo", "demo123", "GarbageDump", 3));
         when(grievanceService.getMohallNames(any(), anyString(), anyList(), anyString(), anyString()))
@@ -153,7 +167,11 @@ public class SwachhataIntegrationTest {
 
         Map<String, Object> summary = new HashMap<>();
         summary.put("swachhata_complaint_id", "W03000C28597596");
+        Map<String, String> creds = new HashMap<>();
+        creds.put("vendor_name", "demo");
+        creds.put("access_key", "demo123");
         when(swachhataRetryRepository.findServiceRequestSummary("PB-PGR-001")).thenReturn(summary);
+        when(swachhataRetryRepository.findActiveVendorCredentials("pb.jalandhar")).thenReturn(creds);
 
         mockServer.expect(requestTo(containsString("https://api.swachh.city/engineer/v1/complaint-status-update")))
                 .andExpect(method(HttpMethod.PUT))

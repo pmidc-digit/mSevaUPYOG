@@ -64,12 +64,6 @@ public class SwachhataIntegration {
     @Value("${swachhata.update.status.url}")
     private String updateStatusUrl;
 
-    @Value("${swachhata.vendor.name:}")
-    private String vendorName;
-
-    @Value("${swachhata.access.key:}")
-    private String accessKey;
-
     @Value("${swachhata.device.os:external}")
     private String deviceOs;
 
@@ -198,11 +192,12 @@ public class SwachhataIntegration {
             return outcome;
         }
 
-        // 2. Validate Swachhata credentials from application.properties & fetch category mapping from MDMS
-        if (!hasValidCredentials()) {
-            log.warn("[SWACHHATA-POST] Swachhata vendor_name or access_key not configured. Skipping [{}].",
-                    serviceRequestId);
-            outcome.put("status", "SKIPPED_NO_CREDENTIALS");
+        // 2. Fetch active Swachhata vendor_name & access_key from swach_vendor_mapping and category mapping from MDMS
+        Map<String, String> credentials = resolveVendorCredentials(tenantId);
+        if (credentials == null) {
+            log.info("[SWACHHATA-POST] No active vendor mapping in swach_vendor_mapping for tenant [{}]. Skipping [{}].",
+                    tenantId, serviceRequestId);
+            outcome.put("status", "SKIPPED_NO_ACTIVE_VENDOR_MAPPING");
             return outcome;
         }
 
@@ -232,8 +227,8 @@ public class SwachhataIntegration {
         String complaintLandmark = locationAndLandmark[1];
 
         URI requestUri = UriComponentsBuilder.fromHttpUrl(postComplaintUrl)
-                .queryParam("vendor_name", vendorName.trim())
-                .queryParam("access_key", accessKey.trim())
+                .queryParam("vendor_name", credentials.get("vendor_name"))
+                .queryParam("access_key", credentials.get("access_key"))
                 .queryParam("mobileNumber", mobileNumber)
                 .queryParam("categoryId", categoryId)
                 .queryParam("complaintLatitude", latLong[0])
@@ -324,11 +319,12 @@ public class SwachhataIntegration {
             return outcome;
         }
 
-        // 3. Validate Swachhata credentials from application.properties
-        if (!hasValidCredentials()) {
-            log.warn("[SWACHHATA-UPDATE] Swachhata vendor_name or access_key not configured. Skipping [{}].",
-                    serviceRequestId);
-            outcome.put("status", "SKIPPED_NO_CREDENTIALS");
+        // 3. Fetch active Swachhata vendor_name & access_key from swach_vendor_mapping
+        Map<String, String> credentials = resolveVendorCredentials(tenantId);
+        if (credentials == null) {
+            log.info("[SWACHHATA-UPDATE] No active vendor mapping in swach_vendor_mapping for tenant [{}]. Skipping [{}].",
+                    tenantId, serviceRequestId);
+            outcome.put("status", "SKIPPED_NO_ACTIVE_VENDOR_MAPPING");
             return outcome;
         }
 
@@ -337,8 +333,8 @@ public class SwachhataIntegration {
                 "Complaint status updated to " + StringUtils.defaultString(action));
 
         URI requestUri = UriComponentsBuilder.fromHttpUrl(updateStatusUrl)
-                .queryParam("vendor_name", vendorName.trim())
-                .queryParam("access_key", accessKey.trim())
+                .queryParam("vendor_name", credentials.get("vendor_name"))
+                .queryParam("access_key", credentials.get("access_key"))
                 .queryParam("deviceOs", deviceOs)
                 .queryParam("statusId", statusId)
                 .queryParam("complaintId", numericComplaintId)
@@ -489,8 +485,8 @@ public class SwachhataIntegration {
         }
     }
 
-    private boolean hasValidCredentials() {
-        return StringUtils.isNotBlank(vendorName) && StringUtils.isNotBlank(accessKey);
+    private Map<String, String> resolveVendorCredentials(String tenantId) {
+        return swachhataRetryRepository.findActiveVendorCredentials(tenantId);
     }
 
     /**

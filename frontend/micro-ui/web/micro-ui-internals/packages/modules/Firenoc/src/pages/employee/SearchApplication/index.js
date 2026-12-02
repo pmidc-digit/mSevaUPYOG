@@ -83,7 +83,17 @@ const Search = ({ path }) => {
 
   return (
     <div>
-      <CardHeader styles={!isMobile ? {fontSize: "32px", fontWeight: "700"} : {fontSize: "32px", fontWeight: "700", paddingLeft: "10px"}}>{t("ACTION_TEST_SEARCH_NOC_APPLICATION")}</CardHeader>
+      {/* On desktop the title and result count are shown by InboxWrapper (see SearchAtom/desktop.js) */}
+      {isMobile && (
+      <div style={{ marginBottom: "16px", paddingLeft: "10px" }}>
+        <CardHeader styles={{ fontSize: isMobile ? "24px" : "28px", fontWeight: "700", marginBottom: "4px" }}>
+          {t("ACTION_TEST_SEARCH_NOC_APPLICATION")}
+        </CardHeader>
+        <p style={{ margin: 0, fontSize: "15px", color: "#505A5F" }}>
+          {t("NOC_SEARCH_PAGE_SUBTITLE", "Find Fire NOC applications by number, applicant, status or date.")}
+        </p>
+      </div>
+      )}
       <SearchApplication
         t={t}
         tenantId={tenantId}

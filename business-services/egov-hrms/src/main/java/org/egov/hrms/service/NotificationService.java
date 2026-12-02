@@ -1,5 +1,6 @@
 package org.egov.hrms.service;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,9 +14,11 @@ import org.egov.hrms.repository.RestCallRepository;
 import org.egov.hrms.utils.HRMSConstants;
 import org.egov.hrms.web.contract.EmployeeRequest;
 import org.egov.hrms.web.contract.RequestInfoWrapper;
+import org.egov.mdms.model.MdmsResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -34,6 +37,9 @@ public class NotificationService {
 
 	@Autowired
 	private RestTemplate restTemplate;
+
+	@Autowired
+	private MDMSService mdmsService;
 
 	@Value("${kafka.topics.notification.sms}")
     private String smsTopic;
@@ -65,15 +71,34 @@ public class NotificationService {
 	 * @param pwdMap
 	 */
 	public void sendNotification(EmployeeRequest request, Map<String, String> pwdMap) {
-		String message = getMessage(request,HRMSConstants.HRMS_EMP_CREATE_LOCLZN_CODE);
-		if(StringUtils.isEmpty(message)) {
-			log.info("SMS content has not been configured for this case");
+		if (request == null || CollectionUtils.isEmpty(request.getEmployees())) {
 			return;
 		}
-		for(Employee employee: request.getEmployees()) {
-			message = buildMessage(employee, message, pwdMap);
-			SMSRequest smsRequest = SMSRequest.builder().mobileNumber(employee.getUser().getMobileNumber()).message(message).build();
-			producer.push(smsTopic,smsRequest.getMobileNumber(), smsRequest);
+		String messageTemplate = getMessage(request, HRMSConstants.HRMS_EMP_CREATE_LOCLZN_CODE);
+		if (StringUtils.isEmpty(messageTemplate)) {
+			return;
+		}
+		Map<String, String> tenantCityMap = Collections.emptyMap();
+		if (messageTemplate.contains("$city") || messageTemplate.contains("$tenant")) {
+			String rootTenantId = extractRootTenantId(request.getEmployees().get(0).getTenantId());
+			tenantCityMap = fetchTenantCityNames(request.getRequestInfo(), rootTenantId);
+		}
+		for (Employee employee : request.getEmployees()) {
+			if (employee == null || employee.getUser() == null
+					|| StringUtils.isBlank(employee.getUser().getMobileNumber())) {
+				continue;
+			}
+			try {
+				String smsMessage = buildMessage(employee, messageTemplate, pwdMap, tenantCityMap);
+				SMSRequest smsRequest = SMSRequest.builder()
+						.mobileNumber(employee.getUser().getMobileNumber().trim())
+						.message(smsMessage)
+						.build();
+				producer.push(smsTopic, smsRequest.getMobileNumber(), smsRequest);
+			} catch (Exception e) {
+				log.error("Failed to send employee creation SMS notification for employee {}: ",
+						employee.getCode(), e);
+			}
 		}
 	}
 
@@ -133,13 +158,19 @@ public class NotificationService {
 	 * @param request
 	 * @return
 	 */
-	public String getMessage(EmployeeRequest request,String msgCode) {
-		String tenantId = request.getEmployees().get(0).getTenantId().split("\\.")[0];
-		Map<String, Map<String, String>> localizedMessageMap = getLocalisedMessages(request.getRequestInfo(), tenantId, 
+	public String getMessage(EmployeeRequest request, String msgCode) {
+		if (request == null || CollectionUtils.isEmpty(request.getEmployees())
+				|| StringUtils.isBlank(request.getEmployees().get(0).getTenantId())) {
+			return null;
+		}
+		String tenantId = extractRootTenantId(request.getEmployees().get(0).getTenantId());
+		Map<String, Map<String, String>> localizedMessageMap = getLocalisedMessages(request.getRequestInfo(), tenantId,
 				HRMSConstants.HRMS_LOCALIZATION_ENG_LOCALE_CODE, HRMSConstants.HRMS_LOCALIZATION_MODULE_CODE);
-		return localizedMessageMap.get(HRMSConstants.HRMS_LOCALIZATION_ENG_LOCALE_CODE +"|"+tenantId).get(msgCode);
+		Map<String, String> messages = localizedMessageMap
+				.get(HRMSConstants.HRMS_LOCALIZATION_ENG_LOCALE_CODE + "|" + tenantId);
+		return messages != null ? messages.get(msgCode) : null;
 	}
-	
+
 	/**
 	 * Builds msg based on the format
 	 * 
@@ -149,10 +180,139 @@ public class NotificationService {
 	 * @return
 	 */
 	public String buildMessage(Employee employee, String message, Map<String, String> pwdMap) {
-		message = message.replace("$username", employee.getCode()).replace("$password", pwdMap.get(employee.getUuid()))
-				.replace("$employeename", employee.getUser().getName());
-		message = message.replace("$applink", appLink);
-		return message;
+		return buildMessage(employee, message, pwdMap, Collections.emptyMap());
+	}
+
+	/**
+	 * Builds msg based on the format using resolved MDMS tenant city names.
+	 *
+	 * @param employee
+	 * @param message
+	 * @param pwdMap
+	 * @param tenantCityMap
+	 * @return
+	 */
+	public String buildMessage(Employee employee, String message, Map<String, String> pwdMap,
+			Map<String, String> tenantCityMap) {
+		if (StringUtils.isEmpty(message) || employee == null) {
+			return message;
+		}
+		String userName = StringUtils.defaultString(employee.getCode());
+		String password = (pwdMap != null) ? StringUtils.defaultString(pwdMap.get(employee.getUuid())) : "";
+		String employeeName = (employee.getUser() != null)
+				? StringUtils.defaultString(employee.getUser().getName()) : "";
+		String cityName = resolveCityName(employee.getTenantId(), tenantCityMap);
+		String link = StringUtils.defaultString(appLink);
+
+		return message
+				.replace("$username", userName)
+				.replace("$password", password)
+				.replace("$employeename", employeeName)
+				.replace("$city", cityName)
+				.replace("$tenant", cityName)
+				.replace("$applink", link);
+	}
+
+	/**
+	 * Fetches a map of tenant code (e.g. "pb.amritsar") to display city name (e.g. "Amritsar") from MDMS.
+	 */
+	@SuppressWarnings("unchecked")
+	Map<String, String> fetchTenantCityNames(RequestInfo requestInfo, String rootTenantId) {
+		Map<String, String> cityMap = new HashMap<>();
+		if (mdmsService == null || StringUtils.isBlank(rootTenantId)) {
+			return cityMap;
+		}
+		try {
+			MdmsResponse mdmsResponse = mdmsService.fetchMDMSDataTenant(
+					requestInfo != null ? requestInfo : new RequestInfo(), rootTenantId);
+			if (mdmsResponse == null || mdmsResponse.getMdmsRes() == null) {
+				return cityMap;
+			}
+			Object tenantModule = mdmsResponse.getMdmsRes().get("tenant");
+			if (!(tenantModule instanceof Map)) {
+				return cityMap;
+			}
+			Object tenantsObj = ((Map<String, Object>) tenantModule).get("tenants");
+			if (!(tenantsObj instanceof List)) {
+				return cityMap;
+			}
+			for (Object item : (List<?>) tenantsObj) {
+				if (!(item instanceof Map)) {
+					continue;
+				}
+				Map<String, Object> tenantEntry = (Map<String, Object>) item;
+				Object codeObj = tenantEntry.get("code");
+				if (codeObj == null) {
+					continue;
+				}
+				String code = String.valueOf(codeObj).trim();
+				String displayName = extractTenantDisplayName(tenantEntry);
+				if (StringUtils.isNotBlank(code) && StringUtils.isNotBlank(displayName)) {
+					cityMap.put(code, displayName);
+				}
+			}
+		} catch (Exception e) {
+			log.debug("Unable to fetch tenant city names from MDMS for tenant {}: {}", rootTenantId, e.getMessage());
+		}
+		return cityMap;
+	}
+
+	@SuppressWarnings("unchecked")
+	private String extractTenantDisplayName(Map<String, Object> tenantEntry) {
+		Object cityObj = tenantEntry.get("city");
+		if (cityObj instanceof Map) {
+			Object cityNameObj = ((Map<String, Object>) cityObj).get("name");
+			if (cityNameObj != null && StringUtils.isNotBlank(String.valueOf(cityNameObj))) {
+				return String.valueOf(cityNameObj).trim();
+			}
+		}
+		Object nameObj = tenantEntry.get("name");
+		return (nameObj != null) ? String.valueOf(nameObj).trim() : null;
+	}
+
+	private String resolveCityName(String tenantId, Map<String, String> tenantCityMap) {
+		if (StringUtils.isBlank(tenantId)) {
+			return "";
+		}
+		String trimmed = tenantId.trim();
+		if (tenantCityMap != null && !tenantCityMap.isEmpty()) {
+			String mapped = tenantCityMap.get(trimmed);
+			if (StringUtils.isNotBlank(mapped)) {
+				return mapped;
+			}
+			for (Map.Entry<String, String> entry : tenantCityMap.entrySet()) {
+				if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(trimmed)
+						&& StringUtils.isNotBlank(entry.getValue())) {
+					return entry.getValue();
+				}
+			}
+		}
+		return formatTenantName(trimmed);
+	}
+
+	private String formatTenantName(String tenantId) {
+		String[] tenantParts = tenantId.split("\\.");
+		String clean = (tenantParts.length > 1) ? tenantParts[tenantParts.length - 1] : tenantId;
+		String[] words = clean.trim().split("[_\\-\\s]+");
+		StringBuilder sb = new StringBuilder();
+		for (String word : words) {
+			if (!word.isEmpty()) {
+				if (sb.length() > 0) {
+					sb.append(" ");
+				}
+				sb.append(Character.toUpperCase(word.charAt(0)))
+						.append(word.substring(1).toLowerCase());
+			}
+		}
+		return sb.toString();
+	}
+
+	private String extractRootTenantId(String tenantId) {
+		if (StringUtils.isBlank(tenantId)) {
+			return "";
+		}
+		String[] parts = tenantId.trim().split("\\.");
+		return parts.length > 0 ? parts[0] : tenantId.trim();
 	}
 	
 	/**
@@ -170,7 +330,7 @@ public class NotificationService {
 		StringBuilder uri = new StringBuilder();
 		RequestInfoWrapper requestInfoWrapper = new RequestInfoWrapper();
 		requestInfoWrapper.setRequestInfo(requestInfo);
-		tenantId = tenantId.split("\\.")[0];
+		tenantId = extractRootTenantId(tenantId);
 		uri.append(localizationHost).append(localizationSearchEndpoint).append("?tenantId=" + tenantId)
 				.append("&module=" + module).append("&locale=" + locale);
 		List<String> codes = null;
@@ -183,8 +343,9 @@ public class NotificationService {
 		} catch (Exception e) {
 			log.error("Exception while fetching from localization: " + e);
 		}
-		if (null != result) {
-			for (int i = 0; i < codes.size(); i++) {
+		if (null != result && codes != null && messages != null) {
+			int count = Math.min(codes.size(), messages.size());
+			for (int i = 0; i < count; i++) {
 				mapOfCodesAndMessages.put(codes.get(i), messages.get(i));
 			}
 			localizedMessageMap.put(locale + "|" + tenantId, mapOfCodesAndMessages);

@@ -1,14 +1,45 @@
-import React, { use, useEffect, useState } from "react";
-import { TextInput, CardLabel, Dropdown, TextArea, ActionBar, SubmitBar, LabelFieldPair, UploadFile, Toast } from "@mseva/digit-ui-react-components";
+import React, { useEffect, useState } from "react";
+import {
+  TextInput,
+  CardLabel,
+  Dropdown,
+  ActionBar,
+  SubmitBar,
+  LabelFieldPair,
+  Toast,
+  RadioButtons,
+  Modal,
+  StatusTable,
+  Table,
+  MobileNumber,
+} from "@mseva/digit-ui-react-components";
 import { Controller, useForm } from "react-hook-form";
+import { useHistory } from "react-router-dom";
 import { Loader } from "../components/Loader";
 
-import { parse, format } from "date-fns";
+const Close = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFFFFF">
+    <path d="M0 0h24v24H0V0z" fill="none" />
+    <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z" />
+  </svg>
+);
+
+const CloseBtn = (props) => (
+  <div className="icon-bg-secondary" onClick={props.onClick}>
+    <Close />
+  </div>
+);
 
 const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
+  const history = useHistory();
   const tenantId = window.location.href.includes("employee") ? Digit.ULBService.getCurrentPermanentCity() : localStorage.getItem("CITIZEN.CITY");
-  const isCitizen = window.location.href.includes("citizen");
   const [getPropertyId, setPropertyId] = useState(null);
+  const [selectedProperty, setSelectedProperty] = useState(null);
+  const [searchBy, setSearchBy] = useState({ code: "PROPERTY_ID", name: "Property ID" });
+  const [mobileSearchInput, setMobileSearchInput] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [showPropertyModal, setShowPropertyModal] = useState(false);
+  const [noPropertyFound, setNoPropertyFound] = useState(false);
   const [loader, setLoader] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [error, setError] = useState("");
@@ -51,7 +82,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
         GarbageConnection: {
           ...updatedDatacheck,
           tenantId: tenantId,
-          propertyId: data?.propertyId,
+          propertyId: data?.propertyId || selectedProperty?.propertyId,
           frequency: data?.frequency?.name,
           typeOfWaste: data?.typeOfWaste?.name,
           propertyType: data?.propertyType?.name,
@@ -75,7 +106,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
           additionalDetails: {
             connectionCategory: "Permanent",
             // connectionCategory: data?.connectionCategory?.name,
-            locality: propertyDetailsFetch?.Properties?.[0]?.address?.locality?.code,
+            locality: selectedProperty?.address?.locality?.code,
             floorNo: data?.floorNo?.floorNo,
             defAmount: data?.defAmount,
             isRented: isRented,
@@ -101,7 +132,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
       const payload = {
         GarbageConnection: {
           tenantId: tenantId,
-          propertyId: data?.propertyId,
+          propertyId: data?.propertyId || selectedProperty?.propertyId,
           frequency: data?.frequency?.name,
           typeOfWaste: data?.typeOfWaste?.name,
           propertyType: data?.propertyType?.name,
@@ -127,7 +158,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
           },
           additionalDetails: {
             connectionCategory: "Permanent",
-            locality: propertyDetailsFetch?.Properties?.[0]?.address?.locality?.code,
+            locality: selectedProperty?.address?.locality?.code,
             floorNo: data?.floorNo?.floorNo,
             defAmount: data?.defAmount,
             isRented: isRented,
@@ -213,59 +244,122 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
 
   // PT-1012-2006092
   useEffect(() => {
-    if (propertyDetailsFetch?.Properties[0]) {
-      setPUnits(propertyDetailsFetch?.Properties[0]?.units);
-      if (propertyDetailsFetch?.Properties || currentStepData?.venueDetails || currentStepData?.apiResponseData) {
-        const backStepData = currentStepData?.venueDetails || currentStepData?.apiResponseData;
-
-        const location =
-          propertyDetailsFetch?.Properties?.[0]?.owners?.[0]?.permanentAddress ||
-          backStepData?.location ||
-          propertyDetailsFetch?.Properties?.[0]?.address?.locality?.name;
-        const plotSize = propertyDetailsFetch?.Properties?.[0]?.landArea || backStepData?.plotSize;
-        const propertyType = propertyDetailsFetch?.Properties?.[0]?.usageCategory || backStepData?.propertyType;
-
-        if (backStepData?.propertyId) setValue("propertyId", backStepData?.propertyId);
-        setValue("location", location);
-        setValue("plotSize", plotSize);
-        const pTypeOptions = GCData?.["gc-services-calculation"]?.PropertyUsageType || [];
-
-        const freqTypeOptions = FreqType?.["gc-services-masters"]?.GarbageCollectionFrequency || [];
-        const wasteTypeOptions = WasteType?.["gc-services-masters"]?.TypeOfWaste || [];
-        // const connectionCatoptions = connectionCategory?.["gc-services-masters"]?.connectionCategory || [];
-        const usage = propertyDetailsFetch?.Properties?.[0]?.usageCategory;
-        const frequency = backStepData?.frequency;
-        const typeOfWaste = backStepData?.typeOfWaste;
-        // const connetionType = backStepData?.connectionCategory;
-        const pType = pTypeOptions?.find((item) => item?.name === propertyType || item?.code === propertyType);
-        const freType = freqTypeOptions?.find((item) => item.name == frequency);
-        const wasteType = wasteTypeOptions?.find((item) => item.name == typeOfWaste);
-        // const connectionCategoryType = connectionCatoptions?.find((item) => item.code == connetionType);
-        const checkUnitid = getPUnits?.find((item) => item?.id == backStepData?.unitId);
-
-        const getFloors = uniqueFloors?.find((item) => item?.floorNo == backStepData?.additionalDetails?.floorNo);
-        setValue("propertyType", pType || null);
-        setValue("frequency", freType || null);
-        setValue("typeOfWaste", wasteType || null);
-        // setValue("connectionCategory", connectionCategoryType || null);
-        setValue("unitId", checkUnitid || null);
-        setValue("defAmount", backStepData?.additionalDetails?.defAmount || null);
-        setValue("floorNo", getFloors || null);
-        setValue("termsAccepted", backStepData?.additionalDetails?.isRented);
-      }
+    if (propertyDetailsFetch?.Properties?.[0]) {
+      setSelectedProperty(propertyDetailsFetch.Properties[0]);
+      setNoPropertyFound(false);
     }
-  }, [propertyDetailsFetch, GCData, setValue, currentStepData, getPUnits, uniqueFloors]);
+  }, [propertyDetailsFetch]);
+
+  useEffect(() => {
+    if (selectedProperty) {
+      setPUnits(selectedProperty?.units || []);
+      const backStepData = currentStepData?.venueDetails || currentStepData?.apiResponseData;
+
+      const location =
+        selectedProperty?.owners?.[0]?.permanentAddress ||
+        backStepData?.location ||
+        selectedProperty?.address?.locality?.name;
+      const plotSize = selectedProperty?.landArea || backStepData?.plotSize;
+      const propertyType = selectedProperty?.usageCategory || backStepData?.propertyType;
+
+      if (selectedProperty?.propertyId) setValue("propertyId", selectedProperty.propertyId);
+      else if (backStepData?.propertyId) setValue("propertyId", backStepData?.propertyId);
+      setValue("location", location);
+      setValue("plotSize", plotSize);
+      const pTypeOptions = GCData?.["gc-services-calculation"]?.PropertyUsageType || [];
+
+      const freqTypeOptions = FreqType?.["gc-services-masters"]?.GarbageCollectionFrequency || [];
+      const wasteTypeOptions = WasteType?.["gc-services-masters"]?.TypeOfWaste || [];
+      const frequency = backStepData?.frequency;
+      const typeOfWaste = backStepData?.typeOfWaste;
+      const pType = pTypeOptions?.find((item) => item?.name === propertyType || item?.code === propertyType);
+      const freType = freqTypeOptions?.find((item) => item.name == frequency);
+      const wasteType = wasteTypeOptions?.find((item) => item.name == typeOfWaste);
+      const units = selectedProperty?.units || [];
+      const checkUnitid = units?.find((item) => item?.id == backStepData?.unitId);
+      const floorsMap = new Map();
+      units.forEach((item) => {
+        if (!floorsMap.has(item.floorNo)) floorsMap.set(item.floorNo, item);
+      });
+      const floors = Array.from(floorsMap.values()).sort((a, b) => a.floorNo - b.floorNo);
+      const getFloors = floors?.find((item) => item?.floorNo == backStepData?.additionalDetails?.floorNo);
+      setValue("propertyType", pType || null);
+      setValue("frequency", freType || null);
+      setValue("typeOfWaste", wasteType || null);
+      setValue("unitId", checkUnitid || null);
+      setValue("defAmount", backStepData?.additionalDetails?.defAmount || null);
+      setValue("floorNo", getFloors || null);
+      setValue("termsAccepted", backStepData?.additionalDetails?.isRented);
+      setIsRented(Boolean(backStepData?.additionalDetails?.isRented));
+    }
+  }, [selectedProperty, GCData, FreqType, WasteType, setValue, currentStepData]);
+
+  const applySelectedProperty = (property) => {
+    if (!property) return;
+    setNoPropertyFound(false);
+    setSelectedProperty(property);
+    setValue("propertyId", property.propertyId || "");
+  };
 
   const searchProperty = async () => {
-    const pId = watch("propertyId");
-    setPropertyId(pId);
+    const isMobileMode = searchBy?.code === "MOBILE_NUMBER";
+    const query = isMobileMode ? String(mobileSearchInput || "").trim() : String(watch("propertyId") || "").trim();
+
+    if (!query) {
+      setShowToast(true);
+      setError(
+        isMobileMode
+          ? t("CORE_COMMON_APPLICANT_MOBILE_NUMBER_INVALID") || "Enter a valid 10-digit mobile number"
+          : t("NDC_MESSAGE_PROPERTY_ID") || "Enter Property ID"
+      );
+      return;
+    }
+
+    if (isMobileMode && !/^[6-9]\d{9}$/.test(query)) {
+      setShowToast(true);
+      setError(t("CORE_COMMON_APPLICANT_MOBILE_NUMBER_INVALID") || "Enter a valid 10-digit mobile number");
+      return;
+    }
+
+    setLoader(true);
+    setNoPropertyFound(false);
+    try {
+      const fetchedData = await Digit.PTService.search({
+        tenantId,
+        filters: isMobileMode ? { mobileNumber: query } : { propertyIds: query },
+      });
+      const properties = fetchedData?.Properties || [];
+      setLoader(false);
+
+      if (properties.length === 0) {
+        setSelectedProperty(null);
+        setSearchResults([]);
+        setShowPropertyModal(false);
+        setNoPropertyFound(true);
+      } else if (properties.length === 1) {
+        setSearchResults([]);
+        setShowPropertyModal(false);
+        applySelectedProperty(properties[0]);
+      } else {
+        setSearchResults(properties);
+        setShowPropertyModal(true);
+      }
+    } catch (err) {
+      setLoader(false);
+      setSelectedProperty(null);
+      setSearchResults([]);
+      setShowPropertyModal(false);
+      setNoPropertyFound(true);
+    }
   };
 
   useEffect(() => {
     if (currentStepData?.apiResponseData || currentStepData?.venueDetails) {
-      const propertyId = currentStepData?.venueDetails || currentStepData?.apiResponseData;
-      if (propertyId) setValue("propertyId", propertyId?.propertyId);
-      searchProperty();
+      const savedData = currentStepData?.venueDetails || currentStepData?.apiResponseData;
+      if (savedData?.propertyId) {
+        setValue("propertyId", savedData.propertyId);
+        setPropertyId(savedData.propertyId);
+      }
     }
   }, [currentStepData]);
 
@@ -280,7 +374,13 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     setValue("location", "");
     setValue("frequency", null);
     setValue("typeOfWaste", null);
-    // setValue("connectionCategory", null);
+    setValue("floorNo", null);
+    setValue("unitId", null);
+    setValue("defAmount", "");
+    setPUnits([]);
+    setSelectedProperty(null);
+    setSearchResults([]);
+    setNoPropertyFound(false);
     setPropertyId(null); // prevent auto fetch
   };
 
@@ -299,41 +399,139 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     <React.Fragment>
       <form className="employeeCard gc-style-ca65dc4865" onSubmit={handleSubmit(onSubmit)}>
         <div className="card">
-          {/* property id */}
-          <LabelFieldPair className="gc-style-045aac899d">
-            <CardLabel className="card-label-smaller">
-              {`${t("NDC_MSG_PROPERTY_LABEL")}`} <span className="gc-style-31981a7d51">*</span>
+          {/* search by Property ID or Mobile Number */}
+          <LabelFieldPair className="gc-style-045aac899d" style={{ alignItems: "center" }}>
+            <CardLabel className="card-label-smaller" style={{ marginBottom: 0 }}>
+              {t("Search Property By") || "Search Property By"}
             </CardLabel>
             <div className="form-field">
-              <div className="gc-style-86988696ea">
-                <div className="gc-style-ee3d55bf99">
-                  <Controller
-                    control={control}
-                    name="propertyId"
-                    rules={{
-                      required: `${t("NDC_MESSAGE_PROPERTY_ID")}`,
-                    }}
-                    render={(props) => (
-                      <TextInput
-                        className="gc-style-648149cea2"
-                        value={props.value}
-                        onChange={(e) => {
-                          props.onChange(e.target.value);
-                          handleReset();
-                        }}
-                        t={t}
-                      />
-                    )}
-                  />
+              <RadioButtons
+                onSelect={(val) => {
+                  setSearchBy(val);
+                  handleReset();
+                  setMobileSearchInput("");
+                }}
+                selectedOption={searchBy}
+                optionsKey="name"
+                options={[
+                  { code: "PROPERTY_ID", name: "Property ID" },
+                  { code: "MOBILE_NUMBER", name: "Mobile Number" },
+                ]}
+                style={{ display: "flex", alignItems: "center", gap: "24px", flexWrap: "wrap", margin: 0 }}
+                innerStyles={{ display: "inline-flex", alignItems: "center", gap: "8px", margin: 0 }}
+              />
+            </div>
+          </LabelFieldPair>
+
+          {/* property id / mobile number */}
+          <LabelFieldPair className="gc-style-045aac899d" style={{ alignItems: "flex-start" }}>
+            <CardLabel className="card-label-smaller" style={{ paddingTop: "10px", marginBottom: 0 }}>
+              {searchBy?.code === "MOBILE_NUMBER" ? `${t("CORE_COMMON_MOBILE_NUMBER") || "Mobile Number"}` : `${t("NDC_MSG_PROPERTY_LABEL")}`} <span className="gc-style-31981a7d51">*</span>
+            </CardLabel>
+            <div className="form-field">
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "nowrap", width: "100%" }}>
+                <div style={{ flex: "1 1 auto", minWidth: 0 }}>
+                  {searchBy?.code === "MOBILE_NUMBER" ? (
+                    <MobileNumber
+                      value={mobileSearchInput}
+                      onChange={(val) => {
+                        setMobileSearchInput(val);
+                        handleReset();
+                      }}
+                      style={{ marginBottom: 0, width: "100%" }}
+                      t={t}
+                    />
+                  ) : (
+                    <Controller
+                      control={control}
+                      name="propertyId"
+                      rules={{
+                        required: `${t("NDC_MESSAGE_PROPERTY_ID")}`,
+                      }}
+                      render={(props) => (
+                        <TextInput
+                          className="gc-style-648149cea2"
+                          style={{ marginBottom: 0, width: "100%" }}
+                          value={props.value}
+                          onChange={(e) => {
+                            props.onChange(e.target.value);
+                            handleReset();
+                          }}
+                          t={t}
+                        />
+                      )}
+                    />
+                  )}
                 </div>
-                <button className="submit-bar gcButton" type="button" onClick={searchProperty}>
+                <button
+                  className="submit-bar"
+                  type="button"
+                  onClick={searchProperty}
+                  style={{ width: "auto", minWidth: "110px", height: "40px", padding: "0 18px", margin: 0, flexShrink: 0 }}
+                >
                   {`${t("PT_SEARCH")}`}
                 </button>
               </div>
-              {errors?.propertyId && <p className="gc-style-ed9ef6a95c">{errors.propertyId.message}</p>}
+              {noPropertyFound && (
+                <div
+                  role="alert"
+                  style={{
+                    marginTop: "12px",
+                    padding: "12px 16px",
+                    borderRadius: "8px",
+                    backgroundColor: "#fef2f2",
+                    border: "1px solid #fecaca",
+                    borderLeft: "4px solid #dc2626",
+                    color: "#991b1b",
+                    fontSize: "14px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: "1 1 240px" }}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+                      <circle cx="12" cy="12" r="10" fill="#dc2626" />
+                      <path d="M12 7V13" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+                      <circle cx="12" cy="16.5" r="1.2" fill="#ffffff" />
+                    </svg>
+                    <span style={{ fontWeight: 600, lineHeight: 1.4 }}>
+                      {searchBy?.code === "MOBILE_NUMBER"
+                        ? "No property is linked to this mobile number in our records. Please go ahead and add a property."
+                        : "This property is not in our records. Please go ahead and add a property."}
+                    </span>
+                  </div>
+                  <button
+                    className="submit-bar"
+                    type="button"
+                    onClick={() =>
+                      history.push(
+                        window.location.href.includes("employee")
+                          ? "/digit-ui/employee/pt/new-application"
+                          : "/digit-ui/citizen/pt/property/create-application"
+                      )
+                    }
+                    style={{
+                      width: "auto",
+                      minWidth: "128px",
+                      height: "36px",
+                      padding: "0 16px",
+                      margin: 0,
+                      flexShrink: 0,
+                      backgroundColor: "#dc2626",
+                      borderColor: "#dc2626",
+                    }}
+                  >
+                    {t("PT_ADD_PROPERTY") !== "PT_ADD_PROPERTY" ? t("PT_ADD_PROPERTY") : "Add Property"}
+                  </button>
+                </div>
+              )}
+              {errors?.propertyId && searchBy?.code !== "MOBILE_NUMBER" && <p className="gc-style-ed9ef6a95c">{errors.propertyId.message}</p>}
             </div>
           </LabelFieldPair>
-          {(propertyDetailsFetch?.Properties || currentStepData?.venueDetails || currentStepData?.apiResponseData) && (
+          {selectedProperty && (
             <div>
               {/* is rented */}
               <div className="gc-style-b76bfae924">
@@ -568,7 +766,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
                         className="form-field gc-style-648149cea2"
                         select={(e) => {
                           props.onChange(e);
-                          const pID = propertyDetailsFetch?.Properties[0]?.propertyId;
+                          const pID = selectedProperty?.propertyId;
                           checkConnection(pID, e?.id);
                           filterAmountData(e);
                         }}
@@ -610,9 +808,90 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
         </div>
         <ActionBar>
           <SubmitBar className="gc-style-84b5441470" label="Back" onSubmit={onGoBack} />
-          <SubmitBar label="Next" submit="submit" disabled={getActiveStatus} />
+          <SubmitBar label="Next" submit="submit" disabled={getActiveStatus || !selectedProperty} />
         </ActionBar>
       </form>
+      {showPropertyModal && searchResults?.length > 1 && (
+        <Modal
+          headerBarMain={<h1 className="heading-m">{t("PT_SELECT_PROPERTY") !== "PT_SELECT_PROPERTY" ? t("PT_SELECT_PROPERTY") : "Select Property"}</h1>}
+          headerBarEnd={<CloseBtn onClick={() => setShowPropertyModal(false)} />}
+          formId="gc-property-select-modal"
+          hideSubmit={true}
+          popupStyles={{ width: "92%", maxWidth: "980px", padding: "20px" }}
+        >
+          <div style={{ maxHeight: "58vh", overflowY: "auto", overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "6px" }}>
+            <Table
+              className="customTable table-border-style"
+              t={t}
+              data={searchResults}
+              columns={[
+                {
+                  Header: t("PT_PROPERTY_ID") !== "PT_PROPERTY_ID" ? t("PT_PROPERTY_ID") : "Property ID",
+                  accessor: "propertyId",
+                  disableSortBy: true,
+                  Cell: ({ value }) => value || "NA",
+                },
+                {
+                  Header: t("PT_OWNER_NAME") !== "PT_OWNER_NAME" ? t("PT_OWNER_NAME") : "Owner Name",
+                  accessor: "owners",
+                  id: "ownerName",
+                  disableSortBy: true,
+                  Cell: ({ value }) => (value?.find((o) => o?.isPrimaryOwner) || value?.[0])?.name || "NA",
+                },
+                {
+                  Header: t("CORE_COMMON_MOBILE_NUMBER") !== "CORE_COMMON_MOBILE_NUMBER" ? t("CORE_COMMON_MOBILE_NUMBER") : "Mobile Number",
+                  accessor: "owners",
+                  id: "mobileNumber",
+                  disableSortBy: true,
+                  Cell: ({ value }) => (value?.find((o) => o?.isPrimaryOwner) || value?.[0])?.mobileNumber || "NA",
+                },
+                {
+                  Header: t("PT_COMMON_COL_ADDRESS") !== "PT_COMMON_COL_ADDRESS" ? t("PT_COMMON_COL_ADDRESS") : "Address",
+                  accessor: "address",
+                  disableSortBy: true,
+                  Cell: ({ value }) => {
+                    const { doorNo, buildingName, street, locality, city } = value || {};
+                    return [doorNo, buildingName, street, locality?.name, city].filter(Boolean).join(", ") || "NA";
+                  },
+                },
+                {
+                  Header: t("NDC_MSG_PROPERTY_TYPE_LABEL") !== "NDC_MSG_PROPERTY_TYPE_LABEL" ? t("NDC_MSG_PROPERTY_TYPE_LABEL") : "Property Type",
+                  accessor: "usageCategory",
+                  disableSortBy: true,
+                  Cell: ({ value }) => (
+                    <span style={{ display: "inline-block", maxWidth: "180px", whiteSpace: "normal", wordBreak: "break-word" }}>
+                      {value || "NA"}
+                    </span>
+                  ),
+                },
+                {
+                  Header: "",
+                  accessor: "propertyId",
+                  id: "action",
+                  disableSortBy: true,
+                  Cell: ({ row }) => (
+                    <div style={{ display: "flex", justifyContent: "flex-end", minWidth: "96px" }}>
+                      <SubmitBar
+                        label={t("ES_COMMON_SELECT") !== "ES_COMMON_SELECT" ? t("ES_COMMON_SELECT") : "Select"}
+                        style={{ width: "auto", minWidth: "84px", height: "34px", padding: "0 14px", margin: 0 }}
+                        onSubmit={() => {
+                          applySelectedProperty(row.original);
+                          setShowPropertyModal(false);
+                        }}
+                      />
+                    </div>
+                  ),
+                },
+              ]}
+              getCellProps={() => ({ style: { whiteSpace: "normal", wordBreak: "break-word", verticalAlign: "middle", padding: "10px 12px" } })}
+              disableSort={true}
+              autoSort={false}
+              manualPagination={false}
+              isPaginationRequired={false}
+            />
+          </div>
+        </Modal>
+      )}
       {showToast && <Toast isDleteBtn={true} error={true} label={error} onClose={closeToast} />}
 
       {(amountDataLoading || loader || isLoading || GCLoading || WasteTypeLoading || FreqTypeLoading) && <Loader page={true} />}

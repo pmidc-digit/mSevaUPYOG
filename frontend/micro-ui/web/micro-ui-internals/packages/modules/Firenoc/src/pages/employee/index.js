@@ -73,29 +73,36 @@ const EmployeeApp = ({ path }) => {
 
   }, []);
 
+  const isSearchPage = /\/firenoc\/search\/?$/.test(location.pathname);
+
   const showNewApplicationButton =
     !location.pathname.includes("new-application") &&
     !location.pathname.includes("edit-application") &&
     !location.pathname.includes("firenoc/inbox") &&
     !location.pathname.includes("application-overview") &&
+    // On the desktop search page the button sits in the page header instead (SearchAtom/desktop.js)
+    !(isSearchPage && !isMobile) &&
     !isResponse;
 
   return (
-    <Fragment>
+    <div className="ground-container">
       {!isResponse ? (
         <div
-          style={
-            window.location.href.includes("application-overview") || isMobile
-              ? { marginLeft: "10px", marginTop: "34px", display: "flex", justifyContent: "space-between", alignItems: "center" }
-              : { display: "flex", justifyContent: "space-between", alignItems: "center", marginLeft: "10px", marginTop: "34px", }
-          }
+          className="fnoc-breadcrumb-wrapper"
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "12px",
+          }}
         >
           <NOCBreadCrumbs location={location} />
-          {showNewApplicationButton && (
+          {/* {showNewApplicationButton && (
             <Link style={{ marginRight: "10px" }} to="/digit-ui/employee/firenoc/new-application">
               <SubmitBar label={t("NOC_NEW_APPLICATION")} />
             </Link>
-          )}
+          )} */}
         </div>
       ) : null}
       <Switch>
@@ -110,7 +117,7 @@ const EmployeeApp = ({ path }) => {
         <PrivateRoute path={`${path}/esign/complete/:id/:file`} component={NOCEsignResponse} />
         <PrivateRoute path={`${path}/application-overview/:appNo`} component={FIRENOCCitizenApplicationOverview} />
       </Switch>
-    </Fragment>
+    </div>
   );
 };
 

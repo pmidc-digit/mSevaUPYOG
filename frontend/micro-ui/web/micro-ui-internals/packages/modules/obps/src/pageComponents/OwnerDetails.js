@@ -974,6 +974,12 @@ const OwnerDetails = ({ t, config, onSelect, userType, formData, currentStepData
         conversionOwners.push({
           ...matchingLandOwner,
           ...owner,
+          status:
+            owner?.status === "ACTIVE" || owner?.status === true || owner?.status === "true"
+              ? true
+              : owner?.status === "INACTIVE" || owner?.status === false || owner?.status === "false"
+              ? false
+              : owner?.status,
           active: true,
           name: owner?.name,
           emailId: owner?.emailId,

@@ -33,9 +33,11 @@ import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.UriComponentsBuilder;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -226,24 +228,25 @@ public class SwachhataIntegration {
         String complaintLocation = locationAndLandmark[0];
         String complaintLandmark = locationAndLandmark[1];
 
-        URI requestUri = UriComponentsBuilder.fromHttpUrl(postComplaintUrl)
-                .queryParam("vendor_name", credentials.get("vendor_name"))
-                .queryParam("access_key", credentials.get("access_key"))
-                .queryParam("mobileNumber", mobileNumber)
-                .queryParam("categoryId", categoryId)
-                .queryParam("complaintLatitude", latLong[0])
-                .queryParam("complaintLongitude", latLong[1])
-                .queryParam("complaintLocation", complaintLocation)
-                .queryParam("complaintLandmark", complaintLandmark)
-                .queryParam("fullName", fullName)
-                .queryParam("userLatitude", latLong[0])
-                .queryParam("userLongitude", latLong[1])
-                .queryParam("userLocation", complaintLocation)
-                .queryParam("deviceOs", deviceOs)
-                .queryParam("file", imageUrl)
-                .build()
-                .encode()
-                .toUri();
+        Map<String, Object> queryParams = new LinkedHashMap<>();
+        queryParams.put("vendor_name", credentials.get("vendor_name"));
+        queryParams.put("access_key", credentials.get("access_key"));
+        queryParams.put("mobileNumber", mobileNumber);
+        queryParams.put("categoryId", categoryId);
+        queryParams.put("complaintLatitude", latLong[0]);
+        queryParams.put("complaintLongitude", latLong[1]);
+        queryParams.put("complaintLocation", complaintLocation);
+        queryParams.put("complaintLandmark", complaintLandmark);
+        queryParams.put("fullName", fullName);
+        queryParams.put("userLatitude", latLong[0]);
+        queryParams.put("userLongitude", latLong[1]);
+        queryParams.put("userLocation", complaintLocation);
+        queryParams.put("deviceOs", deviceOs);
+        queryParams.put("file", imageUrl);
+
+        URI requestUri = buildQueryUri(postComplaintUrl, queryParams);
+        log.info("[SWACHHATA-POST] Calling post-complaint for serviceRequestId [{}] with file=[{}]",
+                serviceRequestId, imageUrl);
 
         return executePostComplaintCall(serviceRequest, service, requestUri, outcome);
     }
@@ -332,18 +335,19 @@ public class SwachhataIntegration {
                 actionInfo != null ? actionInfo.getComment() : null,
                 "Complaint status updated to " + StringUtils.defaultString(action));
 
-        URI requestUri = UriComponentsBuilder.fromHttpUrl(updateStatusUrl)
-                .queryParam("vendor_name", credentials.get("vendor_name"))
-                .queryParam("access_key", credentials.get("access_key"))
-                .queryParam("deviceOs", deviceOs)
-                .queryParam("statusId", statusId)
-                .queryParam("complaintId", numericComplaintId)
-                .queryParam("complaintDescription", description)
-                .queryParam("file", StringUtils.defaultString(imageUrl))
-                .queryParam("apiKey", apiKey)
-                .build()
-                .encode()
-                .toUri();
+        Map<String, Object> queryParams = new LinkedHashMap<>();
+        queryParams.put("vendor_name", credentials.get("vendor_name"));
+        queryParams.put("access_key", credentials.get("access_key"));
+        queryParams.put("deviceOs", deviceOs);
+        queryParams.put("statusId", statusId);
+        queryParams.put("complaintId", numericComplaintId);
+        queryParams.put("complaintDescription", description);
+        queryParams.put("file", StringUtils.defaultString(imageUrl));
+        queryParams.put("apiKey", apiKey);
+
+        URI requestUri = buildQueryUri(updateStatusUrl, queryParams);
+        log.info("[SWACHHATA-UPDATE] Calling complaint-status-update for serviceRequestId [{}] with file=[{}]",
+                serviceRequestId, StringUtils.defaultString(imageUrl));
 
         return executeStatusUpdateCall(serviceRequest, serviceRequestId, requestUri, outcome);
     }
@@ -649,8 +653,8 @@ public class SwachhataIntegration {
             if (fileStoreListObj instanceof List) {
                 for (Map<String, Object> entry : (List<Map<String, Object>>) fileStoreListObj) {
                     if (entry != null && entry.get("url") != null) {
-                        String url = String.valueOf(entry.get("url")).trim();
-                        if (StringUtils.isNotBlank(url) && !"null".equalsIgnoreCase(url)) {
+                        String url = extractSingleUrl(String.valueOf(entry.get("url")));
+                        if (StringUtils.isNotBlank(url)) {
                             return url;
                         }
                     }
@@ -661,7 +665,7 @@ public class SwachhataIntegration {
             for (String id : fileStoreIdsToResolve) {
                 Object val = fsBody.get(id);
                 if (val != null) {
-                    String url = String.valueOf(val).trim();
+                    String url = extractSingleUrl(String.valueOf(val));
                     if (url.startsWith("http://") || url.startsWith("https://")) {
                         return url;
                     }
@@ -910,6 +914,48 @@ public class SwachhataIntegration {
         return raw.length() > 1
                 ? raw.substring(0, 1).toUpperCase() + raw.substring(1).toLowerCase()
                 : raw.toUpperCase();
+    }
+
+    protected URI buildQueryUri(String baseUrl, Map<String, Object> queryParams) {
+        StringBuilder sb = new StringBuilder(baseUrl);
+        if (queryParams != null && !queryParams.isEmpty()) {
+            sb.append(baseUrl.contains("?") ? "&" : "?");
+            boolean first = true;
+            for (Map.Entry<String, Object> entry : queryParams.entrySet()) {
+                if (!first) {
+                    sb.append('&');
+                }
+                first = false;
+                sb.append(urlEncode(entry.getKey()))
+                  .append('=')
+                  .append(urlEncode(entry.getValue() != null ? String.valueOf(entry.getValue()) : ""));
+            }
+        }
+        return URI.create(sb.toString());
+    }
+
+    private String urlEncode(String value) {
+        try {
+            return URLEncoder.encode(StringUtils.defaultString(value), StandardCharsets.UTF_8.name())
+                    .replace("+", "%20");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException("UTF-8 encoding not supported", e);
+        }
+    }
+
+    private String extractSingleUrl(String rawUrl) {
+        if (StringUtils.isBlank(rawUrl)) {
+            return "";
+        }
+        String trimmed = rawUrl.trim();
+        if ("null".equalsIgnoreCase(trimmed)) {
+            return "";
+        }
+        int nextUrlIdx = trimmed.indexOf(",http");
+        if (nextUrlIdx > 0) {
+            return trimmed.substring(0, nextUrlIdx).trim();
+        }
+        return trimmed;
     }
 
     protected RestTemplate createRestTemplate(int connectTimeoutMs, int readTimeoutMs) {

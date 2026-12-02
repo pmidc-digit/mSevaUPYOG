@@ -115,6 +115,17 @@ public class SwachhataIntegrationTest {
     }
 
     @Test
+    public void testBuildQueryUriEncodesFileUrlCleanly() {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("vendor_name", "demo");
+        params.put("file", "https://mseva.lgpunjab.gov.in/filestore/v1/files/viewfile?name=pb%2FRainmaker%2Fimg.jpg");
+        java.net.URI uri = swachhataIntegration.buildQueryUri("https://api.swachh.city/sbm/v1/post-complaint", params);
+        assertEquals(
+                "https://api.swachh.city/sbm/v1/post-complaint?vendor_name=demo&file=https%3A%2F%2Fmseva.lgpunjab.gov.in%2Ffilestore%2Fv1%2Ffiles%2Fviewfile%3Fname%3Dpb%252FRainmaker%252Fimg.jpg",
+                uri.toString());
+    }
+
+    @Test
     public void testPostComplaintSuccessPersistsGenericId() {
         ServiceRequest req = buildSampleRequest("pb.jalandhar", "GarbageDump",
                 Collections.singletonList("https://cdn.example.com/img1.jpg"));

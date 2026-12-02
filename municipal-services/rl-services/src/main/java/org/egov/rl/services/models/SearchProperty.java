@@ -50,5 +50,8 @@ public class SearchProperty {
 
 	@JsonProperty("toDate")
 	private Long toDate;
+
+    @JsonProperty("applicationNumber")
+    private String applicationNumber;
 	
 }

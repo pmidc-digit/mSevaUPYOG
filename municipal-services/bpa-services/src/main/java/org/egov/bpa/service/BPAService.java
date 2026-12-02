@@ -516,19 +516,16 @@ public class BPAService {
 										&& !role.equalsIgnoreCase("SYSTEM"))
 								.collect(Collectors.toList());
 
-					if (nextState != null && CollectionUtils.isEmpty(bpa.getWorkflow().getAssignes())
+					// Skip HRMS assignee search if payload already provides assignees
+				if (nextState != null && CollectionUtils.isEmpty(bpa.getWorkflow().getAssignes())
 							&& !CollectionUtils.isEmpty(nextState.getActions())) {
 						List<String> assignee = null;
 						if (!CollectionUtils.isEmpty(roles))
 							assignee = userService.getAssigneeFromBPA(bpa, roles, requestInfo, false);
 						bpa.getWorkflow().setAssignes(assignee);
-
-					}
-
-					if (!CollectionUtils.isEmpty(roles)) {
-						List<String> assignee = null;
-						assignee = userService.getAssigneeFromBPA(bpa, roles, requestInfo, false);
-						bpa.getWorkflow().setAssignes(assignee);
+					} else if (!CollectionUtils.isEmpty(bpa.getWorkflow().getAssignes())) {
+						log.info("Skipping assignee search — using assignees from payload: {}",
+								bpa.getWorkflow().getAssignes());
 					}
 					
 					String hrmsSearchPath = userService.getEmployeeSearchPATH(bpaRequest.getBPA().getTenantId(), additionalDetails);

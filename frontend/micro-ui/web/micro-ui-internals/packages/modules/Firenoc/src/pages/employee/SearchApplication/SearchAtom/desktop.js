@@ -1,26 +1,153 @@
-import React, { useCallback, useEffect, useState, useMemo } from "react";
-import { SearchForm, Table, Card, Loader } from "@mseva/digit-ui-react-components";
+import React, { useCallback, useMemo, useState } from "react";
+import { SearchIcon } from "@mseva/digit-ui-react-components";
+import { Link } from "react-router-dom";
 import { useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { InboxWrapper } from "../../../../../../templates/Inbox/components";
 
-const SearchApplicationDesktopView = ({ columns, SearchFormFieldsComponent, onSubmit, data, error, isLoading, Count }) => {
+const DEFAULT_VISIBLE_COLUMNS = ["applicationNo", "fireNOCNumber", "fireNOCType", "applicantName", "date", "applicationStatus"];
+
+const searchPageStyles = `
+  /* ---------- Header "New Application" button ---------- */
+  .fnoc-new-app-btn {
+    gap: 6px;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 16px !important;
+    white-space: nowrap;
+  }
+  .fnoc-new-app-btn svg { flex-shrink: 0; }
+
+  /* ---------- Results table header actions ---------- */
+  .fnoc-table-actions { display: flex; align-items: center; gap: 10px; }
+  .fnoc-table-actions .new-inbox-search {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    box-sizing: border-box !important;
+    min-width: 260px !important;
+    height: 36px !important;
+    padding: 0 12px !important;
+    border: 1px solid #c6d4e5 !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+  }
+  .fnoc-table-actions .new-inbox-search svg { flex-shrink: 0; position: static !important; margin: 0 !important; }
+  .fnoc-table-actions .new-inbox-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 32px;
+    padding: 0 4px;
+    margin: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 0.85rem;
+    color: #0b0c0c;
+  }
+  .fnoc-search-clear-x {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: #64748b;
+    font-size: 16px;
+    line-height: 1;
+    padding: 0 2px;
+  }
+  .fnoc-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #c6d4e5;
+    border-radius: 8px;
+    background: #fff;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .fnoc-icon-btn:hover,
+  .fnoc-icon-btn.is-active { border-color: #2563eb; color: #2563eb; background: rgba(37, 99, 235, 0.06); }
+  .fnoc-icon-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+  .fnoc-columns { position: relative; }
+  .fnoc-columns__backdrop { position: fixed; inset: 0; z-index: 999; }
+  .fnoc-columns__menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 1000;
+    min-width: 230px;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+  }
+  .fnoc-columns__title {
+    padding: 2px 6px 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid #eef2f7;
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .fnoc-columns__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 6px;
+    border-radius: 6px;
+    font-size: 14px;
+    color: #1e293b;
+    cursor: pointer;
+    user-select: none;
+  }
+  .fnoc-columns__item:hover { background: #f8fafc; }
+  .fnoc-columns__item.is-locked { color: #94a3b8; cursor: not-allowed; }
+  .fnoc-columns__item input { accent-color: #2563eb; cursor: inherit; }
+
+  /* ---------- Empty state ---------- */
+  .fnoc-search-empty { padding: 28px 16px; text-align: center; }
+  .fnoc-search-empty__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: rgba(37, 99, 235, 0.08);
+    color: #2563eb;
+  }
+  .fnoc-search-empty__title { margin: 0; font-size: 16px; font-weight: 700; color: #0f172a; }
+  .fnoc-search-empty__hint { margin: 6px 0 0; font-size: 14px; color: #64748b; }
+
+  @media (max-width: 767px) {
+    .fnoc-table-actions { width: 100%; flex-wrap: wrap; }
+    .fnoc-table-actions .new-inbox-search { flex: 1; min-width: 0; }
+  }
+`;
+
+const SearchApplicationDesktopView = ({ columns, SearchFormFieldsComponent, onSubmit, data, isLoading, Count }) => {
   const { handleSubmit, setValue, getValues } = useFormContext();
   if (getValues("offset") == undefined) setValue("offset", 0);
   if (getValues("limit") == undefined) setValue("limit", 10);
 
-  const [currPage, setCurrPage] = useState(0);
-  const [limit, setLimit] = useState(10);
   const { t } = useTranslation();
-
-  const fetchLastPage = () => {
-    if (filteredData.length > 0) {
-      setCurrPage(Math.ceil(filteredData.length / limit) - 1);
-    }
+  const tr = (key, fallback) => {
+    const value = t(key);
+    return value && value !== key ? value : fallback;
   };
 
-  const fetchFirstPage = () => {
-    setCurrPage(0);
-  };
+  const [visibleColumnIds, setVisibleColumnIds] = useState(DEFAULT_VISIBLE_COLUMNS);
+  const [isColumnMenuOpen, setIsColumnMenuOpen] = useState(false);
+  const [localSearchTerm, setLocalSearchTerm] = useState("");
 
   const onSort = useCallback((args) => {
     if (args.length === 0) return;
@@ -28,597 +155,168 @@ const SearchApplicationDesktopView = ({ columns, SearchFormFieldsComponent, onSu
     setValue("sortOrder", args.desc ? "DESC" : "ASC");
   }, []);
 
-  function onPageSizeChange(e) {
-    const newLimit = Number(e.target.value);
-    setLimit(newLimit);
-    setCurrPage(0);
-  }
-
-  function nextPage() {
-    setCurrPage((prev) => prev + 1);
-  }
-  function previousPage() {
-    setCurrPage((prev) => Math.max(0, prev - 1));
-  }
-
-  const [visibleColumnIds, setVisibleColumnIds] = useState([
-    "applicationNo",
-    "fireNOCNumber",
-    "fireNOCType",
-    "applicantName",
-    "date",
-    "applicationStatus",
-  ]);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [localSearchTerm, setLocalSearchTerm] = useState("");
-  const [showLocalSearchInput, setShowLocalSearchInput] = useState(false);
-  const [isSmallScreen, setIsSmallScreen] = useState(window.innerWidth < 768);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsSmallScreen(window.innerWidth < 768);
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const allColumnsList = useMemo(() => [
-    { id: "applicationNo", label: t("NOC_APPLICATION_NUMBER") },
-    { id: "fireNOCNumber", label: t("NOC_FIRENOC_NUMBER") || "NOC No" },
-    { id: "fireNOCType", label: t("NOC_TYPE") || "NOC Type" },
-    { id: "applicantName", label: t("NOC_APPLICANT_NAME") || "Applicant Name" },
-    { id: "date", label: t("TL_COMMON_TABLE_COL_APP_DATE") },
-    { id: "applicationStatus", label: t("PT_COMMON_TABLE_COL_STATUS_LABEL") },
-    { id: "tenantId", label: t("NOC_TENANT_ID") || "Tenant Id" },
-  ], [t]);
+  const allColumnsList = useMemo(
+    () => [
+      { id: "applicationNo", label: t("NOC_APPLICATION_NUMBER") },
+      { id: "fireNOCNumber", label: tr("NOC_FIRENOC_NUMBER", "NOC No") },
+      { id: "fireNOCType", label: tr("NOC_TYPE", "NOC Type") },
+      { id: "applicantName", label: tr("NOC_APPLICANT_NAME", "Applicant Name") },
+      { id: "date", label: t("TL_COMMON_TABLE_COL_APP_DATE") },
+      { id: "applicationStatus", label: t("PT_COMMON_TABLE_COL_STATUS_LABEL") },
+      { id: "tenantId", label: tr("NOC_TENANT_ID", "Tenant Id") },
+    ],
+    [t]
+  );
 
   const toggleColumn = (id) => {
     if (id === "applicationNo") return;
-    setVisibleColumnIds((prev) =>
-      prev.includes(id) ? prev.filter((colId) => colId !== id) : [...prev, id]
-    );
+    setVisibleColumnIds((prev) => (prev.includes(id) ? prev.filter((colId) => colId !== id) : [...prev, id]));
   };
 
-  const filteredColumns = useMemo(() => {
-    return columns.filter((col) => visibleColumnIds.includes(col.id));
-  }, [columns, visibleColumnIds]);
+  const visibleColumns = useMemo(() => columns.filter((col) => visibleColumnIds.includes(col.id)), [columns, visibleColumnIds]);
 
-  const filteredData = useMemo(() => {
-    if (!data) return [];
-    if (!localSearchTerm) return data;
-    return data.filter((row) =>
-      Object.values(row).some((val) =>
-        String(val).toLowerCase().includes(localSearchTerm.toLowerCase())
-      )
-    );
-  }, [data, localSearchTerm]);
+  // The search hook returns [{ display: "ES_COMMON_NO_DATA" }] when there are no results.
+  const isEmptyResult = !data || data.length === 0 || !!data?.[0]?.display;
+  const rows = useMemo(() => (isEmptyResult ? [] : data), [data, isEmptyResult]);
 
-  useEffect(() => {
-    setCurrPage(0);
-  }, [data]);
+  const filteredRows = useMemo(() => {
+    const term = localSearchTerm.trim().toLowerCase();
+    if (!term) return rows;
+    return rows.filter((row) => Object.values(row).some((val) => String(val ?? "").toLowerCase().includes(term)));
+  }, [rows, localSearchTerm]);
 
-  const tableComponent = useMemo(() => {
-    if (isLoading) {
-      return <Loader />;
-    } else {
-      return data?.[0]?.display ? (
-        <Card style={{ marginTop: 20 }}>
-          {t(data?.[0]?.display)
-            .split("\\n")
-            .map((text, index) => (
-              <p key={index} style={{ textAlign: "center" }}>
-                {text}
-              </p>
-            ))}
-        </Card>
-      ) : (
-        <React.Fragment>
-          {!isLoading && data && data.length > 0 && !data?.[0]?.display && (
-            <div id="print-table-container">
-              <div 
-                style={{ 
-                  display: "flex", 
-                  justifyContent: "space-between", 
-                  alignItems: "center", 
-                  background: "#fff", 
-                  border: "1px solid #E4E7EB",
-                  borderBottom: "none",
-                  borderTopLeftRadius: "6px",
-                  borderTopRightRadius: "6px",
-                  padding: "16px 20px", 
-                  marginTop: "24px",
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                }}
-              >
-                <div style={{ color: "#0B0C0C", fontSize: "18px", fontWeight: "700" }}>
-                  {`${t("SEARCH_RESULTS_FOR_NOC") || "Search Results for NOC"} (${Count || 0})`}
-                </div>
-                
-                <div className="no-print" style={{ display: "flex", alignItems: "center", gap: "20px", position: "relative" }}>
-                  {showLocalSearchInput && (
-                    <input
-                      type="text"
-                      placeholder={t("SEARCH_IN_TABLE") || "Search in table..."}
-                      value={localSearchTerm}
-                      onChange={(e) => setLocalSearchTerm(e.target.value)}
-                      style={{
-                        border: "1px solid #A0AEC0",
-                        borderRadius: "4px",
-                        padding: "6px 12px",
-                        fontSize: "14px",
-                        width: "200px",
-                        outline: "none"
-                      }}
-                      autoFocus
-                    />
-                  )}
+  // Same structure as HRMS: the search form is passed to InboxWrapper as its `topBar` card.
+  const topBar = (
+    <form className="new-inbox-topbar pt-new-inbox-search fnoc-search-topbar" onSubmit={handleSubmit(onSubmit)}>
+      <SearchFormFieldsComponent onSubmit={onSubmit} handleSubmit={handleSubmit} isMobileView={false} />
+    </form>
+  );
 
-                  {/* Search Icon */}
-                  <button
-                    type="button"
-                    onClick={() => setShowLocalSearchInput(!showLocalSearchInput)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: showLocalSearchInput || localSearchTerm ? "#F47738" : "#505A5F",
-                      cursor: "pointer",
-                      padding: "4px",
-                      display: "flex",
-                      alignItems: "center",
-                      transition: "color 0.2s"
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.color = "#F47738"}
-                    onMouseLeave={(e) => e.currentTarget.style.color = showLocalSearchInput || localSearchTerm ? "#F47738" : "#505A5F"}
-                    title={t("SEARCH_TABLE") || "Search in Table"}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="11" cy="11" r="8"></circle>
-                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                  </button>
+  const headerAction = (
+    <Link to="/digit-ui/employee/firenoc/new-application" className="pt-new-inbox-search-button fnoc-new-app-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+      {t("NOC_NEW_APPLICATION")}
+    </Link>
+  );
 
-                  {/* Print Icon */}
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "#505A5F",
-                      cursor: "pointer",
-                      padding: "4px",
-                      display: "flex",
-                      alignItems: "center",
-                      transition: "color 0.2s"
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.color = "#F47738"}
-                    onMouseLeave={(e) => e.currentTarget.style.color = "#505A5F"}
-                    title={t("PRINT_TABLE") || "Print"}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                      <rect x="6" y="14" width="12" height="8"></rect>
-                    </svg>
-                  </button>
+  const tableHeaderAction = rows.length > 0 && (
+    <div className="fnoc-table-actions">
+      <div className="new-inbox-search">
+        <SearchIcon />
+        <input
+          type="text"
+          className="new-inbox-search-input"
+          value={localSearchTerm}
+          onChange={(e) => setLocalSearchTerm(e.target.value)}
+          placeholder={tr("NOC_SEARCH_TABLE_PLACEHOLDER", "Search in results...")}
+          aria-label={tr("NOC_SEARCH_TABLE_PLACEHOLDER", "Search in results...")}
+        />
+        {localSearchTerm && (
+          <button type="button" className="fnoc-search-clear-x" onClick={() => setLocalSearchTerm("")} aria-label="Clear search">
+            &times;
+          </button>
+        )}
+      </div>
 
-                  {/* Columns Selection Dropdown Toggle Button */}
-                  <div style={{ position: "relative" }}>
-                    <button
-                      type="button"
-                      onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: isDropdownOpen ? "#F47738" : "#505A5F",
-                        cursor: "pointer",
-                        padding: "4px",
-                        display: "flex",
-                        alignItems: "center",
-                        transition: "color 0.2s"
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.color = "#F47738"}
-                      onMouseLeave={(e) => e.currentTarget.style.color = isDropdownOpen ? "#F47738" : "#505A5F"}
-                      title={t("SHOW_HIDE_COLUMNS") || "Columns"}
-                    >
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                        <line x1="9" y1="3" x2="9" y2="21"></line>
-                        <line x1="15" y1="3" x2="15" y2="21"></line>
-                      </svg>
-                    </button>
+      <div className="fnoc-columns">
+        <button
+          type="button"
+          className={`fnoc-icon-btn ${isColumnMenuOpen ? "is-active" : ""}`}
+          onClick={() => setIsColumnMenuOpen((open) => !open)}
+          aria-expanded={isColumnMenuOpen}
+          aria-haspopup="true"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="9" y1="3" x2="9" y2="21"></line>
+            <line x1="15" y1="3" x2="15" y2="21"></line>
+          </svg>
+          {tr("SHOW_HIDE_COLUMNS", "Columns")}
+        </button>
 
-                    {isDropdownOpen && (
-                      <React.Fragment>
-                        <div 
-                          style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }} 
-                          onClick={() => setIsDropdownOpen(false)} 
-                        />
-                        <div
-                          style={{
-                            position: "absolute",
-                            top: "32px",
-                            right: "0px",
-                            zIndex: "1000",
-                            background: "#ffffff",
-                            border: "1px solid #E4E7EB",
-                            borderRadius: "6px",
-                            boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)",
-                            padding: "12px",
-                            minWidth: "220px",
-                            animation: "fadeIn 0.15s ease-out",
-                          }}
-                        >
-                          <div style={{ fontWeight: "700", fontSize: "13px", color: "#4A5568", marginBottom: "8px", borderBottom: "1px solid #E2E8F0", paddingBottom: "6px" }}>
-                            {t("SELECT_COLUMNS") || "Select Columns"}
-                          </div>
-                          {allColumnsList.map((col) => (
-                            <label
-                              key={col.id}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "10px",
-                                padding: "6px 4px",
-                                cursor: col.id === "applicationNo" ? "not-allowed" : "pointer",
-                                fontSize: "14px",
-                                color: col.id === "applicationNo" ? "#A0AEC0" : "#2D3748",
-                                userSelect: "none",
-                              }}
-                            >
-                              <input
-                                type="checkbox"
-                                disabled={col.id === "applicationNo"}
-                                checked={visibleColumnIds.includes(col.id)}
-                                onChange={() => toggleColumn(col.id)}
-                                style={{
-                                  cursor: col.id === "applicationNo" ? "not-allowed" : "pointer",
-                                  accentColor: "#F47738",
-                                }}
-                              />
-                              {col.label}
-                            </label>
-                          ))}
-                        </div>
-                      </React.Fragment>
-                    )}
-                  </div>
-                </div>
-                
-                <style>{`
-                  @keyframes fadeIn {
-                    from { opacity: 0; transform: translateY(-5px); }
-                    to { opacity: 1; transform: translateY(0); }
-                  }
-                  @keyframes slideIn {
-                    from { transform: scaleX(0); opacity: 0; transform-origin: right; }
-                    to { transform: scaleX(1); opacity: 1; transform-origin: right; }
-                  }
-                  @media print {
-                    html, body, #root, #root > *, .app-container, .app-wrapper, main {
-                      height: auto !important;
-                      overflow: visible !important;
-                    }
-                    /* Completely collapse and hide layout panels and search forms to remove blank space */
-                    header, footer, form, .sidebar, .header, .left-side-menu, .employee-card-wrapper {
-                      display: none !important;
-                      height: 0 !important;
-                      margin: 0 !important;
-                      padding: 0 !important;
-                    }
-                    body * {
-                      visibility: hidden !important;
-                    }
-                    #print-table-container, #print-table-container * {
-                      visibility: visible !important;
-                    }
-                    #print-table-container {
-                      position: relative !important;
-                      width: 100%;
-                      background: white !important;
-                      padding: 0 !important;
-                      margin: 0 !important;
-                      display: block !important;
-                    }
-                    .no-print, .no-print *, .pagination, .table-footer, .pagination-container {
-                      display: none !important;
-                      height: 0 !important;
-                      margin: 0 !important;
-                      padding: 0 !important;
-                    }
-                    #print-table-container table:not(.print-only-table):not(.print-only-mobile-container table) {
-                      display: none !important;
-                    }
-                    #print-table-container .print-only-table {
-                      display: table !important;
-                      width: 100% !important;
-                      table-layout: auto !important;
-                    }
-                    #print-table-container .print-only-table tr {
-                      page-break-inside: avoid !important;
-                      break-inside: avoid !important;
-                    }
-                    #print-table-container .print-only-table th,
-                    #print-table-container .print-only-table td {
-                      padding: 6px 8px !important;
-                      font-size: 11px !important;
-                      word-break: break-all !important;
-                      white-space: normal !important;
-                    }
-                    #print-table-container .print-only-mobile-container {
-                      display: block !important;
-                      width: 100% !important;
-                    }
-                    #print-table-container .print-only-mobile-container table {
-                      display: table !important;
-                      width: 100% !important;
-                    }
-                    #print-table-container .print-only-mobile-container tr {
-                      page-break-inside: avoid !important;
-                      break-inside: avoid !important;
-                    }
-                  }
-                `}</style>
-              </div>
-              
-              {/* Desktop Wide Screen View */}
-              {!isSmallScreen && (
-                <div className="no-print">
-                  <Table
-                    t={t}
-                    data={filteredData}
-                    columns={filteredColumns}
-                    getCellProps={(cellInfo) => {
-                      return {
-                        style: {
-                          minWidth: cellInfo.column.Header === t("ES_INBOX_APPLICATION_NO") ? "240px" : "",
-                          padding: "20px 18px",
-                          fontSize: "16px",
-                        },
-                      };
-                    }}
-                    onSort={onSort}
-                    disableSort={false}
-                    sortParams={[{ id: getValues("sortBy"), desc: getValues("sortOrder") === "DESC" ? true : false }]}
-                    manualPagination={false}
-                  />
-                </div>
-              )}
-
-              {/* Mobile / Small Screen Card List View */}
-              {isSmallScreen && (
-                <div className="no-print" style={{ display: "flex", flexDirection: "column", background: "#fff", border: "1px solid #E4E7EB", borderTop: "none" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", background: "#fff" }}>
-                    <tbody>
-                      {filteredData.slice(currPage * limit, (currPage + 1) * limit).map((row, rowIndex) => (
-                        <React.Fragment key={rowIndex}>
-                          {/* Visual separation spacer bar between records */}
-                          {rowIndex > 0 && (
-                            <tr style={{ background: "#F4F5F6", height: "16px" }}>
-                              <td colSpan="2" style={{ padding: 0, height: "16px", borderBottom: "1px solid #E4E7EB" }} />
-                            </tr>
-                          )}
-                          {filteredColumns.map((col, colIndex) => {
-                            let cellValue = "-";
-                            if (col.Cell) {
-                              const rowProps = { original: row };
-                              cellValue = col.Cell({ row: rowProps });
-                            } else if (typeof col.accessor === "function") {
-                              cellValue = col.accessor(row);
-                            } else if (col.accessor) {
-                              cellValue = row[col.accessor];
-                            }
-                            
-                            return (
-                              <tr 
-                                key={col.id} 
-                                style={{ 
-                                  borderBottom: "1px solid #E4E7EB"
-                                }}
-                              >
-                                <td 
-                                  style={{ 
-                                    padding: "12px 20px", 
-                                    fontSize: "14px", 
-                                    fontWeight: "600",
-                                    color: "#505A5F", 
-                                    width: "45%",
-                                    textAlign: "left",
-                                    verticalAlign: "middle"
-                                  }}
-                                >
-                                  {col.Header}
-                                </td>
-                                <td 
-                                  style={{ 
-                                    padding: "12px 20px", 
-                                    fontSize: "14px", 
-                                    color: "#0B0C0C", 
-                                    width: "55%",
-                                    textAlign: "left",
-                                    verticalAlign: "middle"
-                                  }}
-                                >
-                                  {cellValue}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </React.Fragment>
-                      ))}
-                    </tbody>
-                  </table>
-
-                  {/* Mobile View Pagination Controls */}
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "#fff" }}>
-                    <button 
-                      onClick={previousPage} 
-                      disabled={currPage === 0}
-                      style={{
-                        padding: "8px 16px",
-                        background: currPage === 0 ? "#E4E7EB" : "#F47738",
-                        color: currPage === 0 ? "#A0AEC0" : "#fff",
-                        border: "none",
-                        borderRadius: "4px",
-                        cursor: currPage === 0 ? "not-allowed" : "pointer",
-                        fontWeight: "600"
-                      }}
-                    >
-                      {t("COMMON_PREV") || "Previous"}
-                    </button>
-                    <span style={{ fontSize: "14px", fontWeight: "600", color: "#505A5F" }}>
-                      {currPage + 1}
-                    </span>
-                    <button 
-                      onClick={nextPage} 
-                      disabled={(currPage + 1) * limit >= filteredData.length}
-                      style={{
-                        padding: "8px 16px",
-                        background: (currPage + 1) * limit >= filteredData.length ? "#E4E7EB" : "#F47738",
-                        color: (currPage + 1) * limit >= filteredData.length ? "#A0AEC0" : "#fff",
-                        border: "none",
-                        borderRadius: "4px",
-                        cursor: (currPage + 1) * limit >= filteredData.length ? "not-allowed" : "pointer",
-                        fontWeight: "600"
-                      }}
-                    >
-                      {t("COMMON_NEXT") || "Next"}
-                    </button>
-                  </div>
-                </div>
-              )}
-              
-              {isSmallScreen ? (
-                <div 
-                  className="print-only-mobile-container"
-                  style={{
-                    display: "none",
-                    width: "100%"
-                  }}
-                >
-                  {filteredData.map((row, rowIndex) => (
-                    <table 
-                      key={rowIndex}
-                      style={{
-                        width: "100%",
-                        borderCollapse: "collapse",
-                        marginTop: rowIndex === 0 ? "0px" : "24px",
-                        border: "1px solid #E4E7EB",
-                        background: "#fff",
-                        pageBreakInside: "avoid",
-                        breakInside: "avoid"
-                      }}
-                    >
-                      <tbody>
-                        {filteredColumns.map((col) => {
-                          let cellValue = "-";
-                          if (col.Cell) {
-                            const rowProps = { original: row };
-                            cellValue = col.Cell({ row: rowProps });
-                          } else if (typeof col.accessor === "function") {
-                            cellValue = col.accessor(row);
-                          } else if (col.accessor) {
-                            cellValue = row[col.accessor];
-                          }
-                          
-                          return (
-                            <tr key={col.id} style={{ borderBottom: "1px solid #E4E7EB" }}>
-                              <td style={{ padding: "12px 16px", fontSize: "14px", fontWeight: "600", color: "#505A5F", width: "45%", borderRight: "1px solid #E4E7EB" }}>
-                                {col.Header}
-                              </td>
-                              <td style={{ padding: "12px 16px", fontSize: "14px", color: "#0B0C0C", width: "55%" }}>
-                                {cellValue}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  ))}
-                </div>
-              ) : (
-                <table 
-                  className="print-only-table"
-                  style={{
-                    width: "100%",
-                    borderCollapse: "collapse",
-                    marginTop: "20px",
-                    display: "none",
-                    background: "#fff"
-                  }}
-                >
-                  <thead>
-                    <tr style={{ background: "#F4F5F6", borderBottom: "2px solid #E4E7EB" }}>
-                      {filteredColumns.map((col) => (
-                        <th 
-                          key={col.id} 
-                          style={{ 
-                            padding: "12px 16px", 
-                            textAlign: "left", 
-                            fontWeight: "700", 
-                            fontSize: "14px", 
-                            color: "#505A5F",
-                            border: "1px solid #E4E7EB"
-                          }}
-                        >
-                          {col.Header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredData.map((row, rowIndex) => (
-                      <tr 
-                        key={rowIndex} 
-                        style={{ 
-                          borderBottom: "1px solid #E4E7EB",
-                          background: rowIndex % 2 === 0 ? "#fff" : "#F9FAFB" 
-                        }}
-                      >
-                        {filteredColumns.map((col) => {
-                          let cellValue = "-";
-                          if (col.Cell) {
-                            const rowProps = { original: row };
-                            cellValue = col.Cell({ row: rowProps });
-                          } else if (typeof col.accessor === "function") {
-                            cellValue = col.accessor(row);
-                          } else if (col.accessor) {
-                            cellValue = row[col.accessor];
-                          }
-                          
-                          return (
-                            <td 
-                              key={col.id} 
-                              style={{ 
-                                padding: "12px 16px", 
-                                fontSize: "14px", 
-                                color: "#0B0C0C",
-                                border: "1px solid #E4E7EB"
-                              }}
-                            >
-                              {cellValue}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+        {isColumnMenuOpen && (
+          <React.Fragment>
+            <div className="fnoc-columns__backdrop" onClick={() => setIsColumnMenuOpen(false)} />
+            <div className="fnoc-columns__menu" role="menu">
+              <div className="fnoc-columns__title">{tr("SELECT_COLUMNS", "Select columns")}</div>
+              {allColumnsList.map((col) => {
+                const locked = col.id === "applicationNo";
+                return (
+                  <label key={col.id} className={`fnoc-columns__item ${locked ? "is-locked" : ""}`}>
+                    <input type="checkbox" disabled={locked} checked={visibleColumnIds.includes(col.id)} onChange={() => toggleColumn(col.id)} />
+                    {col.label}
+                  </label>
+                );
+              })}
             </div>
-          )}
-        </React.Fragment>
-      );
-    }
-  }, [isLoading, data, filteredData, filteredColumns, isSmallScreen, currPage, limit, t, visibleColumnIds, localSearchTerm, showLocalSearchInput, isDropdownOpen, columns]);
+          </React.Fragment>
+        )}
+      </div>
+    </div>
+  );
+
+  const emptyMessage = (
+    <div className="fnoc-search-empty">
+      <div className="fnoc-search-empty__icon" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+      </div>
+      <p className="fnoc-search-empty__title">
+        {localSearchTerm ? tr("NOC_SEARCH_NO_MATCH", "No results match your search") : t("ES_COMMON_NO_DATA").replace(/\\n/g, " ")}
+      </p>
+      <p className="fnoc-search-empty__hint">
+        {localSearchTerm
+          ? tr("NOC_SEARCH_NO_MATCH_HINT", "Try a different keyword or clear the search box.")
+          : tr("NOC_SEARCH_EMPTY_HINT", "Try changing or clearing the filters above, then search again.")}
+      </p>
+    </div>
+  );
+
+  const tableProps = {
+    t,
+    translateStatus: false,
+    data: filteredRows,
+    columns: visibleColumns,
+    getCellProps: (cellInfo) => ({
+      style: {
+        minWidth: cellInfo.column.id === "applicationNo" ? "220px" : "",
+        padding: "16px 18px",
+        fontSize: "14px",
+      },
+    }),
+    isPaginationRequired: filteredRows.length > 0,
+    manualPagination: false,
+    pageSizeLimit: 10,
+    onSort,
+    disableSort: false,
+    sortParams: [{ id: getValues("sortBy"), desc: getValues("sortOrder") === "DESC" }],
+  };
 
   return (
-    <React.Fragment>
-      <SearchForm onSubmit={onSubmit} handleSubmit={handleSubmit}>
-        <SearchFormFieldsComponent onSubmit={onSubmit} handleSubmit={handleSubmit} isMobileView={false} />
-      </SearchForm>
-      {tableComponent}
-    </React.Fragment>
+    <div className="fnoc-search">
+      <style>{searchPageStyles}</style>
+      <InboxWrapper
+        title={t("ACTION_TEST_SEARCH_NOC_APPLICATION")}
+        totalCount={localSearchTerm ? filteredRows.length : Count || rows.length}
+        headerAction={headerAction}
+        topBar={topBar}
+        isLoading={isLoading}
+        tableData={filteredRows}
+        tableProps={tableProps}
+        tableHeader="SEARCH_RESULTS_FOR_NOC"
+        tableHeaderAction={tableHeaderAction}
+        emptyMessage={emptyMessage}
+        showExport={true}
+        showTableOnEmpty={localSearchTerm.length > 0}
+        showSkeletonOnLoad={true}
+        skeletonRows={8}
+      />
+    </div>
   );
 };
 

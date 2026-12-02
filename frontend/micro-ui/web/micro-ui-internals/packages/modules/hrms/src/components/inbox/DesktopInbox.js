@@ -463,11 +463,11 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
   };
 
   const topBar = (
-    <form className="new-inbox-topbar pt-new-inbox-search hrms-unified-card" onSubmit={handleSearchSubmit}>
+    <form className="new-inbox-topbar pt-new-inbox-search digit-inbox-unified-card" onSubmit={handleSearchSubmit}>
       {!props.isSearch && (
-        <div className="hrms-unified-row hrms-unified-row--filters">
-          <div className="hrms-unified-field">
-            <label className="hrms-unified-label">{t("HR_CITY_LABEL") || t("HR_ULB_LABEL")}</label>
+        <div className="digit-inbox-unified-row digit-inbox-unified-row--filters">
+          <div className="digit-inbox-unified-field">
+            <label className="digit-inbox-unified-label">{t("HR_CITY_LABEL") || t("HR_ULB_LABEL")}</label>
             <Dropdown
               option={mappedTenantOptions}
               selected={selectedTenant}
@@ -477,8 +477,8 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
               disable={!isStateLevelTenant}
             />
           </div>
-          <div className="hrms-unified-field">
-            <label className="hrms-unified-label">{t("HR_COMMON_TABLE_COL_DEPT")}</label>
+          <div className="digit-inbox-unified-field">
+            <label className="digit-inbox-unified-label">{t("HR_COMMON_TABLE_COL_DEPT")}</label>
             <Dropdown
               option={departmentOptions}
               selected={department}
@@ -488,8 +488,8 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
               placeholder={t("Select")}
             />
           </div>
-          <div className="hrms-unified-field">
-            <label className="hrms-unified-label">{t("HR_COMMON_TABLE_COL_ROLE")}</label>
+          <div className="digit-inbox-unified-field">
+            <label className="digit-inbox-unified-label">{t("HR_COMMON_TABLE_COL_ROLE")}</label>
             <Dropdown
               option={roleOptions}
               selected={roleDropdownSelected}
@@ -499,8 +499,8 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
               placeholder={t("Select")}
             />
           </div>
-          <div className="hrms-unified-field">
-            <label className="hrms-unified-label">{t("HR_EMP_STATUS_LABEL")}</label>
+          <div className="digit-inbox-unified-field">
+            <label className="digit-inbox-unified-label">{t("HR_EMP_STATUS_LABEL")}</label>
             <Dropdown
               option={statusOptions}
               selected={employeeStatus}
@@ -514,7 +514,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
       )}
 
       {!props.isSearch && selectedRolesList.length > 0 && (
-        <div className="tag-container hrms-selected-roles-strip">
+        <div className="tag-container digit-inbox-tags-strip">
           {selectedRolesList.map((role, index) => (
             <RemoveableTag
               key={role.code || index}
@@ -525,44 +525,44 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
         </div>
       )}
 
-      <div className="hrms-unified-row hrms-unified-row--search">
-        <div className="hrms-unified-field">
-          <label className="hrms-unified-label">{t("HR_NAME_LABEL")}</label>
+      <div className="digit-inbox-unified-row digit-inbox-unified-row--search">
+        <div className="digit-inbox-unified-field">
+          <label className="digit-inbox-unified-label">{t("HR_NAME_LABEL")}</label>
           <input
             type="text"
-            className="hrms-unified-input"
+            className="digit-inbox-unified-input"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
             placeholder={translateOrFallback("HR_NAME_PLACEHOLDER", "Enter Employee Name")}
           />
         </div>
-        <div className="hrms-unified-field">
-          <label className="hrms-unified-label">{t("HR_MOB_NO_LABEL")}</label>
-          <div className="hrms-unified-phone-wrap">
-            <span className="hrms-unified-phone-prefix">+91</span>
+        <div className="digit-inbox-unified-field">
+          <label className="digit-inbox-unified-label">{t("HR_MOB_NO_LABEL")}</label>
+          <div className="digit-inbox-phone-wrap">
+            <span className="digit-inbox-phone-prefix">+91</span>
             <input
               type="tel"
               inputMode="numeric"
               maxLength={10}
-              className="hrms-unified-input hrms-unified-phone-input"
+              className="digit-inbox-unified-input digit-inbox-phone-input"
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ""))}
               placeholder={translateOrFallback("HR_PHONE_PLACEHOLDER", "Enter Mobile Number")}
             />
           </div>
         </div>
-        <div className="hrms-unified-field">
-          <label className="hrms-unified-label">{t("HR_EMPLOYEE_ID_LABEL")}</label>
+        <div className="digit-inbox-unified-field">
+          <label className="digit-inbox-unified-label">{t("HR_EMPLOYEE_ID_LABEL")}</label>
           <input
             type="text"
-            className="hrms-unified-input"
+            className="digit-inbox-unified-input"
             value={codeInput}
             onChange={(e) => setCodeInput(e.target.value)}
             placeholder={translateOrFallback("HR_EMPLOYEE_ID_PLACEHOLDER", "Enter Employee ID")}
           />
         </div>
-        <div className="hrms-unified-field">
-          <label className="hrms-unified-label">{t("HR_EMPLOYEE_DESG_LABEL")}</label>
+        <div className="digit-inbox-unified-field">
+          <label className="digit-inbox-unified-label">{t("HR_EMPLOYEE_DESG_LABEL")}</label>
           <Dropdown
             option={designationOptions}
             selected={designation}
@@ -572,7 +572,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
             placeholder={translateOrFallback("HR_SELECT_DESIGNATION", "Select Designation")}
           />
         </div>
-        <div className="hrms-unified-actions">
+        <div className="digit-inbox-unified-actions">
           <button type="submit" className="pt-new-inbox-search-button">
             {t("ES_COMMON_SEARCH")}
           </button>
@@ -585,7 +585,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
   );
 
   const addEmployeeAction = (
-    <Link to="/digit-ui/employee/hrms/create" className="hrms-add-employee-btn">
+    <Link to="/digit-ui/employee/hrms/create" className="digit-inbox-primary-action-btn">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M12 5V19M5 12H19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
       </svg>
@@ -595,7 +595,7 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
 
   const tableSearchInput =
     employees?.length > 0 ? (
-      <div className="new-inbox-search hrms-table-quick-search">
+      <div className="new-inbox-search digit-inbox-quick-search">
         <SearchIcon />
         <input
           type="text"
@@ -619,234 +619,6 @@ const DesktopInbox = ({ tableConfig, filterComponent, ...props }) => {
 
   return (
     <React.Fragment>
-      <style>{`
-        /* Keep HRMS Breadcrumb horizontal even when pinned on scroll */
-        .hrms-breadcrumb-wrapper .inbox-sticky-breadcrumbs.is-pinned {
-          width: 100% !important;
-          padding: 10px 24px !important;
-          z-index: 999 !important;
-        }
-        .hrms-breadcrumb-wrapper .bread-crumb {
-          display: flex !important;
-          flex-direction: row !important;
-          flex-wrap: nowrap !important;
-          align-items: center !important;
-          gap: 6px !important;
-          white-space: nowrap !important;
-        }
-        .hrms-breadcrumb-wrapper .bread-crumb li {
-          display: inline-flex !important;
-          align-items: center !important;
-          width: auto !important;
-        }
-
-        /* Single Unified Card matching PT design */
-        .hrms-unified-card {
-          display: flex !important;
-          flex-direction: column !important;
-          align-items: stretch !important;
-          gap: 14px !important;
-          width: 100% !important;
-          box-sizing: border-box !important;
-        }
-        .hrms-unified-row {
-          display: grid;
-          gap: 12px;
-          align-items: start;
-          width: 100%;
-        }
-        .hrms-unified-row--filters {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          padding-bottom: 12px;
-          border-bottom: 1px solid #eef2f7;
-        }
-        .hrms-selected-roles-strip {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 6px;
-          width: 100%;
-          padding: 8px 12px;
-          background: #f0f6ff;
-          border: 1px solid #dbeafe;
-          border-radius: 8px;
-          box-sizing: border-box;
-        }
-        .hrms-selected-roles-strip .tag {
-          margin: 0 !important;
-        }
-        .hrms-unified-row--search {
-          grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
-        }
-        @media (max-width: 1100px) {
-          .hrms-unified-row--filters,
-          .hrms-unified-row--search {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-          .hrms-unified-actions {
-            padding-top: 0 !important;
-            grid-column: 1 / -1;
-          }
-        }
-        .hrms-unified-field {
-          display: flex;
-          flex-direction: column;
-          min-width: 0;
-        }
-        .hrms-unified-label {
-          font-size: 0.8rem;
-          font-weight: 700;
-          color: #1e3a8a;
-          line-height: 18px;
-          margin: 0 0 6px 0;
-        }
-        .hrms-unified-input {
-          box-sizing: border-box !important;
-          width: 100% !important;
-          height: 42px !important;
-          min-height: 42px !important;
-          max-height: 42px !important;
-          padding: 0 12px !important;
-          border: 1px solid #c6d4e5 !important;
-          border-radius: 8px !important;
-          background: #ffffff !important;
-          color: #0b0c0c !important;
-          font: inherit;
-          font-size: 0.88rem !important;
-          outline: none !important;
-        }
-        .hrms-unified-input:focus {
-          border-color: #1d4ed8 !important;
-        }
-        .hrms-unified-phone-wrap {
-          display: flex;
-          align-items: center;
-          width: 100%;
-          height: 42px;
-        }
-        .hrms-unified-phone-prefix {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          height: 42px;
-          padding: 0 10px;
-          background: #f8fafc;
-          border: 1px solid #c6d4e5;
-          border-right: none;
-          border-radius: 8px 0 0 8px;
-          color: #475569;
-          font-weight: 600;
-          font-size: 0.84rem;
-          box-sizing: border-box;
-        }
-        .hrms-unified-phone-input {
-          border-radius: 0 8px 8px 0 !important;
-        }
-        .hrms-unified-card .select-wrap {
-          margin: 0 !important;
-          padding: 0 !important;
-          width: 100% !important;
-        }
-        .hrms-unified-card .select,
-        .hrms-unified-card .select-active {
-          width: 100% !important;
-          min-width: 0 !important;
-          height: 42px !important;
-          min-height: 42px !important;
-          max-height: 42px !important;
-          margin: 0 !important;
-          padding-top: 0 !important;
-          padding-bottom: 0 !important;
-          border: 1px solid #c6d4e5 !important;
-          border-radius: 8px !important;
-          background: #ffffff !important;
-          box-sizing: border-box !important;
-          display: flex !important;
-          align-items: center !important;
-        }
-        .hrms-unified-card .select-active {
-          border-color: #1d4ed8 !important;
-        }
-        .hrms-unified-card .select input,
-        .hrms-unified-card .select-active input {
-          height: 100% !important;
-          min-height: 0 !important;
-          border: none !important;
-          box-shadow: none !important;
-          background: transparent !important;
-          margin: 0 !important;
-          padding-top: 0 !important;
-          padding-bottom: 0 !important;
-        }
-        .hrms-unified-actions {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding-top: 24px;
-          flex: 0 0 auto;
-        }
-        .hrms-unified-actions .pt-new-inbox-search-button,
-        .hrms-unified-actions .pt-new-inbox-clear-button {
-          height: 42px !important;
-          min-height: 42px !important;
-          white-space: nowrap;
-        }
-        .hrms-add-employee-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 6px;
-          height: 36px;
-          padding: 0 14px;
-          border-radius: 8px;
-          background: #1d4ed8;
-          color: #ffffff !important;
-          font-size: 0.85rem;
-          font-weight: 600;
-          line-height: 1;
-          text-decoration: none !important;
-          white-space: nowrap;
-          box-sizing: border-box;
-          transition: background-color 0.15s ease;
-        }
-        .hrms-add-employee-btn:hover {
-          background: #1e40af;
-          color: #ffffff !important;
-        }
-        .hrms-table-quick-search {
-          display: flex !important;
-          align-items: center !important;
-          gap: 8px !important;
-          min-width: 260px !important;
-          height: 36px !important;
-          padding: 0 12px !important;
-          border: 1px solid #c6d4e5 !important;
-          border-radius: 8px !important;
-          background: #ffffff !important;
-          box-sizing: border-box !important;
-        }
-        .hrms-table-quick-search svg {
-          flex-shrink: 0 !important;
-          position: static !important;
-          margin: 0 !important;
-        }
-        .hrms-table-quick-search .new-inbox-search-input,
-        .hrms-table-quick-search input {
-          flex: 1 1 auto !important;
-          min-width: 0 !important;
-          width: 100% !important;
-          height: 32px !important;
-          min-height: 0 !important;
-          padding: 0 4px !important;
-          margin: 0 !important;
-          border: none !important;
-          outline: none !important;
-          background: transparent !important;
-          font-size: 0.85rem !important;
-          color: #0b0c0c !important;
-          box-shadow: none !important;
-        }
-      `}</style>
       <InboxWrapper
         title={!props.isSearch ? t("HR_HOME_SEARCH_RESULTS_HEADING") : t("ES_COMMON_SEARCH")}
         totalCount={searchText.trim() ? tableData.length : props.badgeCount ?? props.totalRecords ?? tableData.length ?? 0}

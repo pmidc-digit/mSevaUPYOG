@@ -157,7 +157,11 @@ const getAcknowledgementData = async (application, formattedAddress, tenantInfo,
   },
   remarks && remarks.trim() !== "" && {
     text: [
-      { text: `• Remarks:  ${remarks}\n`, bold: true, fontSize: 8 }
+      { text: `• Remarks:  `, bold: true, fontSize: 8 },
+      // Default font (Hind) has no Gurmukhi glyphs; switch to the Punjabi font (BalooPaaji2, which also covers Latin) when remarks contain Gurmukhi
+      /[਀-੿]/.test(remarks)
+        ? { font: "Punjabi", text: `${remarks}\n`, bold: true, fontSize: 8 }
+        : { text: `${remarks}\n`, bold: true, fontSize: 8 },
     ]
   },
 ];

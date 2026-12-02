@@ -137,7 +137,7 @@ const useInboxTableConfig = ({ enableColumnSearch = false,
       },
       {
         Header: t("PT_COMMON_TABLE_COL_STATUS_LABEL"),
-        accessor: (row) => t(row?.status),
+        accessor: (row) => t(`WF_${row?.businessService}_${row?.status}`),
         disableSortBy: true,
       },
       getStatusChangeDateColumn(t),

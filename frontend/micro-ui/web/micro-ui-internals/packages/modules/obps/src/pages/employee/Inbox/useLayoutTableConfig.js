@@ -145,8 +145,7 @@ const useLayoutTableConfig = ({ enableColumnSearch = false,  parentRoute, onPage
       {
         Header: t("PT_COMMON_TABLE_COL_STATUS_LABEL"),
         accessor: (row) => {
-          const prefix = `WF_EMPLOYEE_LAYOUT_STATUS_${row?.businessService.toUpperCase()}`;
-          return t(`${prefix}_${row?.status}`) || t(`${prefix}_${row?.applicationStatus}`) || "-";
+          return t(`WF_${row?.businessService}_${row?.status || row?.applicationStatus}`);
         },
         id: "status",
         Cell: ({ value, cell }) => {

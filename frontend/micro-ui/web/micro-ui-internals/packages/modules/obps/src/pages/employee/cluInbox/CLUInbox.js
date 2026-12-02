@@ -192,11 +192,11 @@ const CLUInbox = ({ parentRoute }) => {
     totalCountData,
   ]);
 
-  // const effectiveTenantId = tenantId === "pb.punjab" ? formState?.selectedTenantId?.tenantId || cities?.[0]?.code || tenantId : tenantId;
-  const effectiveTenantId = tenantId === "pb.punjab" ? tenantId : tenantId;
+  const effectiveTenantId =
+    isEmployee && tenantId === "pb.punjab" ? formState?.selectedTenantId?.tenantId || cities?.[0]?.code || tenantId : tenantId;
 
   useEffect(() => {
-    if (tenantId !== "pb.punjab") return;
+    if (!(isEmployee && tenantId === "pb.punjab")) return;
     if (!cities?.length) return;
     if (formState?.selectedTenantId?.tenantId) return;
 
@@ -204,7 +204,7 @@ const CLUInbox = ({ parentRoute }) => {
       action: "mutateSelectedTenantId",
       data: { ...(formState?.selectedTenantId || {}), tenantId: cities[0].code },
     });
-  }, [cities, formState?.selectedTenantId, tenantId]);
+  }, [cities, formState?.selectedTenantId, isEmployee, tenantId]);
 
   const { isLoading: isInboxLoading, data: inboxData, isError } = Digit.Hooks.obps.useCLUInbox({
     tenantId: effectiveTenantId,
@@ -570,6 +570,7 @@ const CLUInbox = ({ parentRoute }) => {
           }
           topBar={
             <InboxTopBar
+              useWorkflowStatusKeys
               statuses={[]}
               activeTab={activeStatusTab}
               onTabClick={onStatusTabClick}

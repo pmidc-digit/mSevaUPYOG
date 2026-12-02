@@ -423,7 +423,7 @@ const NOCEmployeeApplicationOverview = () => {
 
       // Trigger eSign
       eSignCertificate(
-        { fileStoreId, tenantId, callbackUrl },
+        { fileStoreId, tenantId, callbackUrl , businessService: businessServiceCode },
         {
           onSuccess: () => { },
           onError: (error) => {

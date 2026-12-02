@@ -759,6 +759,7 @@ const CitizenInbox = ({ parentRoute }) => {
           }
           topBar={
             <InboxTopBar
+              useWorkflowStatusKeys
               statuses={filteredTopBarStatuses}
               activeTab={activeStatusTab}
               onTabClick={onStatusTabClick}

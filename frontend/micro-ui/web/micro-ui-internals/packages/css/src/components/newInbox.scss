@@ -480,3 +480,257 @@
     font-size: 14px !important;
   }
 }
+
+/* Global Unified Inbox & Filter Bar Classes */
+.digit-inbox-breadcrumb-wrap {
+  position: relative;
+  z-index: 1;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 20px;
+  margin-bottom: 14px;
+  box-sizing: border-box;
+}
+.digit-inbox-breadcrumb-wrap .inbox-sticky-breadcrumbs:not(.is-pinned) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+.digit-inbox-breadcrumb-wrap .inbox-sticky-breadcrumbs.is-pinned {
+  width: 100% !important;
+  padding: 10px 24px !important;
+  z-index: 20 !important;
+  background: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+}
+.digit-inbox-breadcrumb-wrap .bread-crumb,
+.digit-inbox-breadcrumb-wrap .bread-crumb li {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.digit-inbox-breadcrumb-wrap .bread-crumb {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  white-space: nowrap !important;
+}
+.digit-inbox-breadcrumb-wrap .bread-crumb li {
+  display: inline-flex !important;
+  align-items: center !important;
+  width: auto !important;
+}
+
+.digit-inbox-unified-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+.digit-inbox-unified-row {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+}
+.digit-inbox-unified-row--filters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eef2f7;
+}
+.digit-inbox-tags-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  background: #f0f6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.digit-inbox-tags-strip .tag {
+  margin: 0 !important;
+}
+.digit-inbox-unified-row--search {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+}
+@media (max-width: 1100px) {
+  .digit-inbox-unified-row--filters,
+  .digit-inbox-unified-row--search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .digit-inbox-unified-actions {
+    padding-top: 0 !important;
+    grid-column: 1 / -1;
+  }
+}
+.digit-inbox-unified-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.digit-inbox-unified-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  line-height: 18px;
+  margin: 0 0 6px 0;
+}
+.digit-inbox-unified-input {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  padding: 0 12px !important;
+  border: 1px solid #c6d4e5 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #0b0c0c !important;
+  font: inherit;
+  font-size: 0.88rem !important;
+  outline: none !important;
+}
+.digit-inbox-unified-input:focus {
+  border-color: #1d4ed8 !important;
+}
+.digit-inbox-phone-wrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 42px;
+}
+.digit-inbox-phone-prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  padding: 0 10px;
+  background: #f8fafc;
+  border: 1px solid #c6d4e5;
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  color: #475569;
+  font-weight: 600;
+  font-size: 0.84rem;
+  box-sizing: border-box;
+}
+.digit-inbox-phone-input {
+  border-radius: 0 8px 8px 0 !important;
+}
+.digit-inbox-unified-card .select-wrap {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+}
+.digit-inbox-unified-card .select,
+.digit-inbox-unified-card .select-active {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  margin: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border: 1px solid #c6d4e5 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  align-items: center !important;
+}
+.digit-inbox-unified-card .select-active {
+  border-color: #1d4ed8 !important;
+}
+.digit-inbox-unified-card .select input,
+.digit-inbox-unified-card .select-active input {
+  height: 100% !important;
+  min-height: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  margin: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+.digit-inbox-unified-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 24px;
+  flex: 0 0 auto;
+}
+.digit-inbox-unified-actions .pt-new-inbox-search-button,
+.digit-inbox-unified-actions .pt-new-inbox-clear-button {
+  height: 42px !important;
+  min-height: 42px !important;
+  white-space: nowrap;
+}
+.digit-inbox-primary-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #1d4ed8;
+  color: #ffffff !important;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none !important;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
+}
+.digit-inbox-primary-action-btn:hover {
+  background: #1e40af;
+  color: #ffffff !important;
+}
+.digit-inbox-quick-search {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 260px !important;
+  height: 36px !important;
+  padding: 0 12px !important;
+  border: 1px solid #c6d4e5 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  box-sizing: border-box !important;
+}
+.digit-inbox-quick-search svg {
+  flex-shrink: 0 !important;
+  position: static !important;
+  margin: 0 !important;
+}
+.digit-inbox-quick-search .new-inbox-search-input,
+.digit-inbox-quick-search input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 32px !important;
+  min-height: 0 !important;
+  padding: 0 4px !important;
+  margin: 0 !important;
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  font-size: 0.85rem !important;
+  color: #0b0c0c !important;
+  box-shadow: none !important;
+}

@@ -254,30 +254,50 @@ const OwnerDetails = ({ t, config, onSelect, userType, formData, currentStepData
   const [fields, setFeilds] = useState(() => {
 
     let owners = [];
+    const cptOwners = currentStepData?.cpt?.details?.owners || [];
     const landOwners = currentStepData?.createdResponse?.landInfo?.owners || [];
     const additionalOwners = currentStepData?.createdResponse?.additionalDetails?.owners || [];
 
     const plotLandOwners = currentStepData?.PlotDetails?.landInfo?.owners || [];
     const plotAdditionalOwners = currentStepData?.PlotDetails?.additionalDetails?.owners || [];
 
-    if (landOwners?.length > 0) {
-      owners = landOwners?.map((item, idx) => {
-        const matchingAdditional = additionalOwners[idx] || additionalOwners.find((o) => o?.mobileNumber === item?.mobileNumber) || {};
+    if (cptOwners?.length > 0) {
+      owners = cptOwners?.map((item, idx) => {
+        const matchingAdditional = additionalOwners[idx] || additionalOwners.find((owner) => owner?.mobileNumber === item?.mobileNumber) || {};
+        const matchingLandOwner = landOwners[idx] || landOwners.find((owner) => owner?.mobileNumber === item?.mobileNumber) || {};
         return {
           ...matchingAdditional,
+          ...matchingLandOwner,
           ...item,
-          ownerId: item?.ownerId || matchingAdditional?.ownerId,
-          dob: Digit.Utils.date.getDate(item?.dob || matchingAdditional?.dob),
-          isPrimaryOwner: item?.isPrimaryOwner === "true" || item?.isPrimaryOwner === true || matchingAdditional?.isPrimaryOwner === true || matchingAdditional?.isPrimaryOwner === "true",
+          ownerId: item?.ownerId || matchingAdditional?.ownerId || matchingLandOwner?.ownerId,
+          dob: Digit.Utils.date.getDate(item?.dob || matchingAdditional?.dob || matchingLandOwner?.dob),
+          isPrimaryOwner: item?.isPrimaryOwner === "true" || item?.isPrimaryOwner === true || matchingAdditional?.isPrimaryOwner === true || matchingAdditional?.isPrimaryOwner === "true" || matchingLandOwner?.isPrimaryOwner === true || matchingLandOwner?.isPrimaryOwner === "true",
           additionalDetails: {
             ...(matchingAdditional?.additionalDetails || {}),
+            ...(matchingLandOwner?.additionalDetails || {}),
             ...(item?.additionalDetails || {}),
             isMobileVerified: true
           }
         };
       });
     } else if (additionalOwners?.length > 0) {
-      owners = additionalOwners?.map((item) => {
+      owners = additionalOwners?.map((item, idx) => {
+        const matchingLandOwner = landOwners[idx] || landOwners.find((owner) => owner?.mobileNumber === item?.mobileNumber) || {};
+        return {
+          ...matchingLandOwner,
+          ...item,
+          ownerId: item?.ownerId || matchingLandOwner?.ownerId,
+          dob: Digit.Utils.date.getDate(item?.dob || matchingLandOwner?.dob),
+          isPrimaryOwner: item?.isPrimaryOwner === "true" || item?.isPrimaryOwner === true || matchingLandOwner?.isPrimaryOwner === true || matchingLandOwner?.isPrimaryOwner === "true",
+          additionalDetails: {
+            ...(matchingLandOwner?.additionalDetails || {}),
+            ...(item?.additionalDetails || {}),
+            isMobileVerified: true
+          }
+        };
+      });
+    } else if (landOwners?.length > 0) {
+      owners = landOwners?.map((item) => {
         return {
           ...item,
           dob: Digit.Utils.date.getDate(item?.dob),
@@ -954,6 +974,12 @@ const OwnerDetails = ({ t, config, onSelect, userType, formData, currentStepData
         conversionOwners.push({
           ...matchingLandOwner,
           ...owner,
+          status:
+            owner?.status === "ACTIVE" || owner?.status === true || owner?.status === "true"
+              ? true
+              : owner?.status === "INACTIVE" || owner?.status === false || owner?.status === "false"
+              ? false
+              : owner?.status,
           active: true,
           name: owner?.name,
           emailId: owner?.emailId,

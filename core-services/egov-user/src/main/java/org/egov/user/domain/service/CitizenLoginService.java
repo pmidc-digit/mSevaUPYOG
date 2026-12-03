@@ -4,7 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.response.ResponseInfo;
-import org.egov.tracer.model.CustomException;
 import org.egov.tracer.model.ServiceCallException;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.model.UserSearchCriteria;
@@ -66,7 +65,7 @@ public class CitizenLoginService {
 
     public CitizenLoginResponse login(CitizenLoginRequest request) {
         if (request == null) {
-            throw new CustomException("INVALID_REQUEST", "Request body cannot be null");
+            throw new OAuth2Exception("Request body cannot be null");
         }
 
         if (StringUtils.isNotBlank(request.getVerificationToken())) {
@@ -86,36 +85,36 @@ public class CitizenLoginService {
 
         String token = request.getVerificationToken() != null ? request.getVerificationToken().trim() : null;
         if (StringUtils.isBlank(token)) {
-            throw new CustomException("INVALID_REQUEST", "verificationToken is mandatory for profile selection");
+            throw new OAuth2Exception("verificationToken is mandatory for profile selection");
         }
         if (!SAFE_ID_PATTERN.matcher(token).matches()) {
             log.warn("Invalid verification token format received");
-            throw new CustomException("INVALID_REQUEST", "Invalid verification token format");
+            throw new OAuth2Exception("Invalid verification token format");
         }
 
         String userUuid = request.getUserUuid() != null ? request.getUserUuid().trim() : null;
         if (StringUtils.isBlank(userUuid)) {
-            throw new CustomException("INVALID_REQUEST", "userUuid is mandatory when verificationToken is provided");
+            throw new OAuth2Exception("userUuid is mandatory when verificationToken is provided");
         }
         if (!SAFE_ID_PATTERN.matcher(userUuid).matches()) {
             log.warn("Invalid userUuid format received");
-            throw new CustomException("INVALID_REQUEST", "Invalid userUuid format");
+            throw new OAuth2Exception("Invalid userUuid format");
         }
 
         String tenantId = request.getTenantId() != null ? request.getTenantId().trim() : null;
         if (StringUtils.isBlank(tenantId)) {
-            throw new CustomException("INVALID_REQUEST", "tenantId is mandatory");
+            throw new OAuth2Exception("tenantId is mandatory");
         }
         if (!TENANT_PATTERN.matcher(tenantId).matches()) {
             log.warn("Invalid tenantId format received");
-            throw new CustomException("INVALID_REQUEST", "Invalid tenantId format");
+            throw new OAuth2Exception("Invalid tenantId format");
         }
 
         // 1. Fetch verification session from Redis / in-memory store
         CitizenLoginSession session = verificationTokenRepository.getSession(token);
         if (session == null || StringUtils.isBlank(session.getMobileNumber())) {
             log.warn("Verification session expired or invalid for token: {}", sanitizeForLog(token));
-            throw new CustomException("SESSION_EXPIRED", "Verification session has expired or is invalid. Please request a new OTP.");
+            throw new OAuth2Exception("Verification session has expired or is invalid. Please request a new OTP.");
         }
 
         // 2. IDOR Prevention: Verify that userUuid belongs to the verified session
@@ -124,7 +123,7 @@ public class CitizenLoginService {
 
         if (!isUuidAllowed) {
             log.warn("Access denied: userUuid {} is not in allowed profiles for session", sanitizeForLog(userUuid));
-            throw new CustomException("ACCESS_DENIED", "The selected profile does not belong to the verified mobile number.");
+            throw new OAuth2Exception("The selected profile does not belong to the verified mobile number.");
         }
 
         // 3. Single-Use Replay Protection: Invalidate token immediately upon valid verification
@@ -139,7 +138,7 @@ public class CitizenLoginService {
         String sessionTenant = session.getTenantId();
         if (StringUtils.isNotBlank(sessionTenant) && !sessionTenant.equalsIgnoreCase(stateTenant)) {
             log.warn("Tenant mismatch in profile selection: session tenant={}, request tenant={}", sessionTenant, stateTenant);
-            throw new CustomException("ACCESS_DENIED", "Tenant mismatch: the selected profile does not belong to this tenant session.");
+            throw new OAuth2Exception("Tenant mismatch: the selected profile does not belong to this tenant session.");
         }
 
         // 5. Cross-Mobile Protection: If client also supplied mobileNumber, confirm it matches session mobile
@@ -148,7 +147,7 @@ public class CitizenLoginService {
             if (!session.getMobileNumber().equals(clientMobile)) {
                 log.warn("Mobile mismatch in profile selection: session mobile={}, request mobile={}",
                         maskMobileNumber(session.getMobileNumber()), maskMobileNumber(clientMobile));
-                throw new CustomException("ACCESS_DENIED", "Mobile number mismatch: does not match verified session.");
+                throw new OAuth2Exception("Mobile number mismatch: does not match verified session.");
             }
         }
 
@@ -167,24 +166,24 @@ public class CitizenLoginService {
 
         if (CollectionUtils.isEmpty(users)) {
             log.warn("User profile not found in database for UUID: {}", sanitizeForLog(userUuid));
-            throw new CustomException("USER_NOT_FOUND", "User profile not found for UUID: " + userUuid);
+            throw new OAuth2Exception("User profile not found for UUID: " + userUuid);
         }
 
         User selectedUser = users.get(0);
         if (selectedUser == null || StringUtils.isBlank(selectedUser.getUserName())) {
-            throw new CustomException("USER_NOT_FOUND", "Corrupted user record found for UUID: " + userUuid);
+            throw new OAuth2Exception("Corrupted user record found for UUID: " + userUuid);
         }
 
         // 7. Privilege Escalation Guard: Confirm user is strictly a CITIZEN
         if (selectedUser.getType() != null && !UserType.CITIZEN.equals(selectedUser.getType())) {
             log.warn("Privilege escalation blocked: user {} has non-citizen type {}", sanitizeForLog(userUuid), selectedUser.getType());
-            throw new CustomException("ACCESS_DENIED", "Access denied: profile is not a citizen account");
+            throw new OAuth2Exception("Access denied: profile is not a citizen account");
         }
 
         // 8. Account Status Guard: Block deactivated or locked accounts
         if (Boolean.FALSE.equals(selectedUser.getActive())) {
             log.warn("Access denied: user {} is deactivated", sanitizeForLog(userUuid));
-            throw new CustomException("ACCOUNT_INACTIVE", "Your account is deactivated. Please contact support.");
+            throw new OAuth2Exception("Your account is deactivated. Please contact support.");
         }
         if (Boolean.TRUE.equals(selectedUser.getAccountLocked())) {
             if (userService.isAccountUnlockAble(selectedUser)) {
@@ -200,7 +199,7 @@ public class CitizenLoginService {
             String dbUserMobile = cleanMobileNumber(selectedUser.getMobileNumber());
             if (!session.getMobileNumber().equals(dbUserMobile)) {
                 log.warn("Access denied: user profile mobile does not match session verified mobile");
-                throw new CustomException("ACCESS_DENIED", "Access denied: profile does not match the verified mobile number");
+                throw new OAuth2Exception("Access denied: profile does not match the verified mobile number");
             }
         }
 
@@ -209,7 +208,7 @@ public class CitizenLoginService {
         Map<String, Object> tokenResponse = userService.getAccess(selectedUser, "");
         if (tokenResponse == null || tokenResponse.get("access_token") == null) {
             log.error("Failed to generate access token for user: {}", selectedUser.getUserName());
-            throw new CustomException("LOGIN_ERROR", "Failed to generate access token. Please try again.");
+            throw new OAuth2Exception("Failed to generate access token. Please try again.");
         }
 
         return buildSuccessResponse(tokenResponse, request.getRequestInfo());
@@ -235,32 +234,32 @@ public class CitizenLoginService {
      */
     private CitizenLoginResponse handleOtpVerificationAndProfileLookup(CitizenLoginRequest request) {
         if (StringUtils.isBlank(request.getMobileNumber())) {
-            throw new CustomException("INVALID_REQUEST", "mobileNumber is mandatory");
+            throw new OAuth2Exception("mobileNumber is mandatory");
         }
         if (StringUtils.isBlank(request.getOtp())) {
-            throw new CustomException("INVALID_REQUEST", "otp is mandatory");
+            throw new OAuth2Exception("otp is mandatory");
         }
         if (StringUtils.isBlank(request.getTenantId())) {
-            throw new CustomException("INVALID_REQUEST", "tenantId is mandatory");
+            throw new OAuth2Exception("tenantId is mandatory");
         }
 
         String rawMobile = request.getMobileNumber().trim();
         String mobileNumber = cleanMobileNumber(rawMobile);
         if (StringUtils.isBlank(mobileNumber) || !MOBILE_PATTERN.matcher(mobileNumber).matches()) {
             log.warn("Invalid mobile number format provided: {}", maskMobileNumber(rawMobile));
-            throw new CustomException("INVALID_MOBILE_NUMBER", "Mobile number must be a valid 10-digit number");
+            throw new OAuth2Exception("Mobile number must be a valid 10-digit number");
         }
 
         String otp = request.getOtp().trim();
         if (!OTP_PATTERN.matcher(otp).matches()) {
             log.warn("Invalid OTP format provided for mobile: {}", maskMobileNumber(mobileNumber));
-            throw new CustomException("INVALID_OTP", "Invalid OTP. Please enter the valid OTP.");
+            throw new OAuth2Exception("Invalid OTP. Please enter the valid OTP.");
         }
 
         String tenantId = request.getTenantId().trim();
         if (!TENANT_PATTERN.matcher(tenantId).matches()) {
             log.warn("Invalid tenantId format provided");
-            throw new CustomException("INVALID_REQUEST", "Invalid tenantId format");
+            throw new OAuth2Exception("Invalid tenantId format");
         }
 
         String stateTenant = userService.getStateLevelTenantForCitizen(tenantId, UserType.CITIZEN);
@@ -350,7 +349,9 @@ public class CitizenLoginService {
 
             if (!CollectionUtils.isEmpty(users)) {
                 for (User u : users) {
-                    attemptsLeft = userService.handleFailedLogin(u, IpAddressUtil.getClientIp(), requestInfo);
+                    if (u != null && !Boolean.TRUE.equals(u.getAccountLocked())) {
+                        attemptsLeft = userService.handleFailedLogin(u, IpAddressUtil.getClientIp(), requestInfo);
+                    }
                 }
             }
 
@@ -377,7 +378,7 @@ public class CitizenLoginService {
 
         if (CollectionUtils.isEmpty(users)) {
             log.warn("No active citizen found for mobileNumber: {}", maskMobileNumber(mobileNumber));
-            throw new CustomException("USER_NOT_FOUND", "No registered citizen account found for mobile number: " + mobileNumber + ". Please register.");
+            throw new OAuth2Exception("No registered citizen account found for mobile number: " + mobileNumber + ". Please register.");
         }
 
         // 6. Filter valid, active, non-locked CITIZEN profiles
@@ -389,8 +390,13 @@ public class CitizenLoginService {
                 .collect(Collectors.toList());
 
         if (CollectionUtils.isEmpty(validUsers)) {
+            boolean anyInactive = users.stream().anyMatch(u -> u != null && Boolean.FALSE.equals(u.getActive()));
+            if (anyInactive) {
+                log.warn("All citizen profiles are deactivated for mobile: {}", maskMobileNumber(mobileNumber));
+                throw new OAuth2Exception("Your account is deactivated. Please contact support.");
+            }
             log.warn("No valid, active citizen profiles found for mobile: {}", maskMobileNumber(mobileNumber));
-            throw new CustomException("USER_NOT_FOUND", "No valid citizen profiles found for mobile number: " + mobileNumber);
+            throw new OAuth2Exception("No valid citizen profiles found for mobile number: " + mobileNumber);
         }
 
         // Case A: Exactly 1 profile -> Generate access token directly
@@ -400,7 +406,7 @@ public class CitizenLoginService {
             Map<String, Object> tokenResponse = userService.getAccess(singleUser, "");
             if (tokenResponse == null || tokenResponse.get("access_token") == null) {
                 log.error("Failed to generate access token for single citizen: {}", singleUser.getUserName());
-                throw new CustomException("LOGIN_ERROR", "Failed to generate access token. Please try again.");
+                throw new OAuth2Exception("Failed to generate access token. Please try again.");
             }
             return buildSuccessResponse(tokenResponse, request.getRequestInfo());
         }
@@ -443,7 +449,7 @@ public class CitizenLoginService {
 
     private CitizenLoginResponse buildSuccessResponse(Map<String, Object> tokenResponse, RequestInfo requestInfo) {
         if (tokenResponse == null) {
-            throw new CustomException("LOGIN_ERROR", "Authentication failed: token response is empty");
+            throw new OAuth2Exception("Authentication failed: token response is empty");
         }
 
         Long expiresIn = null;

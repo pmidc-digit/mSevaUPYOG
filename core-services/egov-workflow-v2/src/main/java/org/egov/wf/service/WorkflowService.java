@@ -349,14 +349,6 @@ public class WorkflowService {
         RequestInfo requestInfo = request.getRequestInfo();
         RequestInfo systemRequestInfo = RequestInfo.builder().userInfo(userService.searchSystemUser()).build();
         
-        AutoSkipStateSearchCriteria criteria = AutoSkipStateSearchCriteria.builder()
-        		.businessServices(Collections.singletonList(request.getProcessInstances().get(0).getBusinessService()))
-        		.isActive(true)
-        		.tenantId(request.getProcessInstances().get(0).getTenantId())
-        		.modules(Collections.singletonList(request.getProcessInstances().get(0).getModuleName()))
-        		.build();
-        List<AutoSkipState> autoSkipStates = autoSkipStateService.search(criteria);
-        
         Map<String, Object> hrmsSearchPathConfig = (Map<String, Object>) autoSkipStepsMdmsData.get("hrmsSearchPath");
         String hrmsSearchPath = getHrmsSearchPath(hrmsSearchPathConfig, requestInfo, request.getProcessInstances().get(0).getTenantId()
         		, request.getProcessInstances().get(0).getBusinessId());
@@ -372,7 +364,15 @@ public class WorkflowService {
         
         List<BusinessService> businessServiceList = businessServiceRepository
         		.getBusinessServices(new BusinessServiceSearchCriteria(request.getProcessInstances().get(0).getTenantId(), 
-        				Collections.singletonList(request.getProcessInstances().get(0).getBusinessService()) , null, null));
+        				Collections.singletonList(request.getProcessInstances().get(0).getBusinessService()) , null, null, null));
+        
+        AutoSkipStateSearchCriteria criteria = AutoSkipStateSearchCriteria.builder()
+        		.businessServices(Collections.singletonList(businessServiceList.get(0).getUuid()))
+        		.isActive(true)
+        		.tenantId(request.getProcessInstances().get(0).getTenantId())
+        		.modules(Collections.singletonList(request.getProcessInstances().get(0).getModuleName()))
+        		.build();
+        List<AutoSkipState> autoSkipStates = autoSkipStateService.search(criteria);
         
         List<User> nextActionUsers = getNextActionUsers(request);
         boolean isterminateActionRolesContains = checkNextActonRoles(request, terminateActionRoles);
@@ -415,8 +415,8 @@ public class WorkflowService {
     }
     
     private AutoSkipState checkAutoSkipState(ProcessInstanceRequest request, List<AutoSkipState> autoSkipStates) {
-    	String currentState = request.getProcessInstances().get(0).getState().getState();
-    	return autoSkipStates.stream().filter(autoSkipState -> currentState.equalsIgnoreCase(autoSkipState.getState())).findFirst().orElse(null);
+    	String currentStateUUID = request.getProcessInstances().get(0).getState().getUuid();
+    	return autoSkipStates.stream().filter(autoSkipState -> currentStateUUID.equalsIgnoreCase(autoSkipState.getState())).findFirst().orElse(null);
 	}
 
 

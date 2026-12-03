@@ -25,6 +25,9 @@ public class BusinessServiceSearchCriteria {
 
     @JsonProperty("businessServices")
     private List<String> businessServices;
+    
+    @JsonProperty("uuids")
+    private List<String> uuids;
 
     @JsonIgnore
     private List<String> stateUuids;

@@ -51,7 +51,9 @@ public class BusinessServiceRepository {
         String query;
 
         List<String> stateLevelBusinessServices = new LinkedList<>();
+        List<String> stateLevelUuid = new LinkedList<>();
         List<String> tenantBusinessServices = new LinkedList<>();
+        List<String> tenantUuid = new LinkedList<>();
 
         Map<String, Boolean> stateLevelMapping = mdmsService.getStateLevelMapping();
 
@@ -64,21 +66,33 @@ public class BusinessServiceRepository {
                     tenantBusinessServices.add(businessService);
             });
         }
+        
+        if(!CollectionUtils.isEmpty(criteria.getUuids())){
+
+            criteria.getUuids().forEach(uuid -> {
+                if(stateLevelMapping.get(uuid)==null || stateLevelMapping.get(uuid))
+                	stateLevelUuid.add(uuid);
+                else
+                	tenantUuid.add(uuid);
+            });
+        }
 
         List<BusinessService> searchResults = new LinkedList<>();
 
-        if(!CollectionUtils.isEmpty(stateLevelBusinessServices)){
+        if(!CollectionUtils.isEmpty(stateLevelBusinessServices) || !CollectionUtils.isEmpty(stateLevelUuid)){
             BusinessServiceSearchCriteria stateLevelCriteria = new BusinessServiceSearchCriteria();
             stateLevelCriteria.setTenantId(criteria.getTenantId().split("\\.")[0]);
             stateLevelCriteria.setBusinessServices(stateLevelBusinessServices);
+            stateLevelCriteria.setUuids(stateLevelUuid);
             List<Object> stateLevelPreparedStmtList = new ArrayList<>();
             query = queryBuilder.getBusinessServices(stateLevelCriteria, stateLevelPreparedStmtList);
             searchResults.addAll(jdbcTemplate.query(query, stateLevelPreparedStmtList.toArray(), rowMapper));
         }
-        if(!CollectionUtils.isEmpty(tenantBusinessServices)){
+        if(!CollectionUtils.isEmpty(tenantBusinessServices) || !CollectionUtils.isEmpty(tenantUuid)){
             BusinessServiceSearchCriteria tenantLevelCriteria = new BusinessServiceSearchCriteria();
             tenantLevelCriteria.setTenantId(criteria.getTenantId());
             tenantLevelCriteria.setBusinessServices(tenantBusinessServices);
+            tenantLevelCriteria.setUuids(tenantUuid);
             List<Object> tenantLevelPreparedStmtList = new ArrayList<>();
             query = queryBuilder.getBusinessServices(tenantLevelCriteria, tenantLevelPreparedStmtList);
             searchResults.addAll(jdbcTemplate.query(query, tenantLevelPreparedStmtList.toArray(), rowMapper));

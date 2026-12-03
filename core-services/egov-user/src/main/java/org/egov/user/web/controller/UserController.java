@@ -30,6 +30,7 @@ import org.egov.user.web.contract.UserSearchResponseContent;
 import org.egov.user.web.contract.EmployeeLoginRequest;
 import org.egov.user.web.contract.UserUnlockRequest;
 import org.egov.user.web.contract.auth.CustomUserDetails;
+import org.egov.user.web.errorhandlers.ErrorHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -43,7 +44,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
@@ -108,29 +108,29 @@ public class UserController {
      * @return CitizenLoginResponse
      */
     @PostMapping({"/citizen/_login", "/users/citizen/_login"})
-    public ResponseEntity<CitizenLoginResponse> citizenLogin(@RequestBody @Valid CitizenLoginRequest loginRequest) {
+    public ResponseEntity<CitizenLoginResponse> citizenLogin(@RequestBody CitizenLoginRequest loginRequest) {
         log.info("Received citizen login request");
         if (loginRequest == null) {
-            throw new CustomException("INVALID_REQUEST", "Request body cannot be null");
+            throw new OAuth2Exception("Request body cannot be null");
         }
         if (citizenLoginService == null) {
             log.error("CitizenLoginService is not initialized");
-            throw new CustomException("SERVICE_UNAVAILABLE", "Citizen login service is currently unavailable");
+            throw new OAuth2Exception("Citizen login service is currently unavailable");
         }
-        CitizenLoginResponse response = citizenLoginService.login(loginRequest);
-        return new ResponseEntity<>(response, HttpStatus.OK);
+        try {
+            CitizenLoginResponse response = citizenLoginService.login(loginRequest);
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } catch (OAuth2Exception ex) {
+            throw ex;
+        } catch (CustomException ex) {
+            throw new OAuth2Exception(ex.getMessage(), ex);
+        }
     }
 
     @ExceptionHandler(OAuth2Exception.class)
     public ResponseEntity<Map<String, Object>> handleOAuth2Exception(OAuth2Exception ex) {
         log.warn("OAuth2Exception in UserController: {}", ex.getMessage());
-        Map<String, Object> errorMap = new LinkedHashMap<>();
-        errorMap.put("error", ex.getOAuth2ErrorCode());
-        errorMap.put("error_description", ex.getMessage());
-        if (ex.getAdditionalInformation() != null) {
-            errorMap.putAll(ex.getAdditionalInformation());
-        }
-        return new ResponseEntity<>(errorMap, HttpStatus.BAD_REQUEST);
+        return ErrorHandler.toOAuth2ErrorResponse(ex);
     }
 
     /**
@@ -242,14 +242,23 @@ public class UserController {
      * @return
      */
     @PostMapping("/employee/_login")
-    public UserDetailResponse employeeLogin(@RequestBody @Valid EmployeeLoginRequest loginRequest) {
-        log.info("Received Employee Login Request for: " + loginRequest.getUserName());
-        User authenticatedUser = userService.authenticateEmployee(
-                loginRequest.getUserName(),
-                loginRequest.getPassword(),
-                loginRequest.getTenantId(),
-                loginRequest.getRequestInfo());
-        return createResponse(authenticatedUser);
+    public UserDetailResponse employeeLogin(@RequestBody EmployeeLoginRequest loginRequest) {
+        if (loginRequest == null) {
+            throw new OAuth2Exception("Request body cannot be null");
+        }
+        log.info("Received Employee Login Request for: {}", loginRequest.getUserName());
+        try {
+            User authenticatedUser = userService.authenticateEmployee(
+                    loginRequest.getUserName(),
+                    loginRequest.getPassword(),
+                    loginRequest.getTenantId(),
+                    loginRequest.getRequestInfo());
+            return createResponse(authenticatedUser);
+        } catch (OAuth2Exception ex) {
+            throw ex;
+        } catch (CustomException ex) {
+            throw new OAuth2Exception(ex.getMessage(), ex);
+        }
     }
 
     /**

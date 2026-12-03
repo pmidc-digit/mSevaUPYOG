@@ -69,6 +69,9 @@ public class Util {
     
     private static final double DEFAULT_EPS = 0.02;
 
+    private static final double GEOM_TOL = 0.01;
+    // walls within 30 degrees of opposite direction are treated as facing each other
+    private static final double FACING_COS = Math.cos(Math.toRadians(30));
     
     
     @Autowired
@@ -1810,6 +1813,114 @@ public class Util {
 //        } else
 //            measurement.setInvalidReason("It is not rectangle, found " + polyLine.getVertexCount() + " points");
 //    }
+    
+    public static void setDimension_V2(Measurement measurement, DXFLWPolyline polyLine) {
+        List<Point> pts = cleanVertices(polyLine);
+
+        if (pts.size() < 2) {
+            // keeps the old behaviour for a simple 2-point polyline
+            if (pts.size() == 2) {
+                BigDecimal len = BigDecimal.valueOf(MathUtils.distance(pts.get(0), pts.get(1)));
+                measurement.setWidth(len);
+                measurement.setHeight(len);
+                measurement.setMinimumSide(len);
+            } else {
+                measurement.setInvalidReason("It is not rectangle, found " + polyLine.getVertexCount() + " points");
+            }
+            return;
+        }
+
+        // [0] = short side, [1] = long side of the tightest bounding rectangle
+        double[] box = minAreaBox(pts);
+        double width = pts.size() == 2 ? box[1] : box[0];
+        measurement.setWidth(BigDecimal.valueOf(width));
+        measurement.setMinimumSide(BigDecimal.valueOf(width));
+        measurement.setHeight(BigDecimal.valueOf(box[1]));
+    }
+
+    /** Removes repeated points, including a closing point equal to the first. */
+    private static List<Point> cleanVertices(DXFLWPolyline polyLine) {
+        List<Point> pts = new ArrayList<>();
+        Iterator<?> it = polyLine.getVertexIterator();
+        while (it.hasNext()) {
+            Point p = ((DXFVertex) it.next()).getPoint();
+            if (pts.isEmpty() || MathUtils.distance(pts.get(pts.size() - 1), p) > 1e-6) {
+                pts.add(p);
+            }
+        }
+        if (pts.size() > 1 && MathUtils.distance(pts.get(0), pts.get(pts.size() - 1)) <= 1e-6) {
+            pts.remove(pts.size() - 1);
+        }
+        return pts;
+    }
+
+    /** Narrowest inside distance between walls that face each other. */
+    private static double clearWidth(List<Point> pts) {
+        int n = pts.size();
+
+        double signedArea = 0;
+        for (int i = 0; i < n; i++) {
+            Point a = pts.get(i), b = pts.get((i + 1) % n);
+            signedArea += a.getX() * b.getY() - b.getX() * a.getY();
+        }
+        double orient = signedArea >= 0 ? 1 : -1; // handles CW and CCW drawings
+
+        double min = Double.MAX_VALUE;
+        for (int i = 0; i < n; i++) {
+            Point a = pts.get(i), b = pts.get((i + 1) % n);
+            double len = MathUtils.distance(a, b);
+            double ux = (b.getX() - a.getX()) / len, uy = (b.getY() - a.getY()) / len;
+
+            for (int j = 0; j < n; j++) {
+                if (i == j) continue;
+                Point c = pts.get(j), d = pts.get((j + 1) % n);
+                double len2 = MathUtils.distance(c, d);
+                double dot = (ux * (d.getX() - c.getX()) + uy * (d.getY() - c.getY())) / len2;
+                if (dot > -FACING_COS) continue;
+
+                for (Point p : new Point[] { c, d }) {
+                    double px = p.getX() - a.getX(), py = p.getY() - a.getY();
+                    double along = px * ux + py * uy;
+                    double inward = orient * (ux * py - uy * px);
+                    if (along >= -GEOM_TOL && along <= len + GEOM_TOL && inward > GEOM_TOL) {
+                        min = Math.min(min, inward);
+                    }
+                }
+            }
+        }
+        return min;
+    }
+
+    /** Returns {shortSide, longSide} of the smallest-area box aligned to any edge. */
+    private static double[] minAreaBox(List<Point> pts) {
+        double bestArea = Double.MAX_VALUE;
+        double[] best = { 0, 0 };
+
+        for (int i = 0; i < pts.size(); i++) {
+            Point a = pts.get(i), b = pts.get((i + 1) % pts.size());
+            double len = MathUtils.distance(a, b);
+            double ux = (b.getX() - a.getX()) / len, uy = (b.getY() - a.getY()) / len;
+
+            double minU = Double.MAX_VALUE, maxU = -Double.MAX_VALUE;
+            double minV = Double.MAX_VALUE, maxV = -Double.MAX_VALUE;
+            for (Point p : pts) {
+                double u = p.getX() * ux + p.getY() * uy;
+                double v = p.getY() * ux - p.getX() * uy;
+                minU = Math.min(minU, u);
+                maxU = Math.max(maxU, u);
+                minV = Math.min(minV, v);
+                maxV = Math.max(maxV, v);
+            }
+
+            double w = maxU - minU, h = maxV - minV;
+            if (w * h < bestArea) {
+                bestArea = w * h;
+                best = new double[] { Math.min(w, h), Math.max(w, h) };
+            }
+        }
+        return best;
+    }
+    
     
     public static void setDimension(Measurement measurement, DXFLWPolyline polyLine) {
 

@@ -30,6 +30,7 @@ import org.egov.user.web.contract.UserSearchResponseContent;
 import org.egov.user.web.contract.EmployeeLoginRequest;
 import org.egov.user.web.contract.UserUnlockRequest;
 import org.egov.user.web.contract.auth.CustomUserDetails;
+import org.egov.user.web.errorhandlers.ErrorHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -43,7 +44,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
@@ -130,13 +130,7 @@ public class UserController {
     @ExceptionHandler(OAuth2Exception.class)
     public ResponseEntity<Map<String, Object>> handleOAuth2Exception(OAuth2Exception ex) {
         log.warn("OAuth2Exception in UserController: {}", ex.getMessage());
-        Map<String, Object> errorMap = new LinkedHashMap<>();
-        errorMap.put("error", ex.getOAuth2ErrorCode());
-        errorMap.put("error_description", ex.getMessage());
-        if (ex.getAdditionalInformation() != null) {
-            errorMap.putAll(ex.getAdditionalInformation());
-        }
-        return new ResponseEntity<>(errorMap, HttpStatus.BAD_REQUEST);
+        return ErrorHandler.toOAuth2ErrorResponse(ex);
     }
 
     /**

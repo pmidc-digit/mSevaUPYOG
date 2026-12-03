@@ -8,9 +8,13 @@ import org.egov.common.contract.response.ResponseInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.common.exceptions.OAuth2Exception;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Component
 public class ErrorHandler {
@@ -81,5 +85,18 @@ public class ErrorHandler {
         errorResponse.setError(error);
 
         return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    /**
+     * Converts an OAuth2Exception into the unified flat OAuth2 error JSON response.
+     */
+    public static ResponseEntity<Map<String, Object>> toOAuth2ErrorResponse(OAuth2Exception ex) {
+        Map<String, Object> errorMap = new LinkedHashMap<>();
+        errorMap.put("error", ex.getOAuth2ErrorCode());
+        errorMap.put("error_description", ex.getMessage());
+        if (ex.getAdditionalInformation() != null) {
+            errorMap.putAll(ex.getAdditionalInformation());
+        }
+        return new ResponseEntity<>(errorMap, HttpStatus.BAD_REQUEST);
     }
 }

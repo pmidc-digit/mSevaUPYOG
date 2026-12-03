@@ -1,7 +1,6 @@
 package org.egov.user.domain.service;
 
 import org.egov.common.contract.request.RequestInfo;
-import org.egov.tracer.model.CustomException;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.model.UserSearchCriteria;
 import org.egov.user.domain.model.enums.Gender;
@@ -212,12 +211,12 @@ public class CitizenLoginServiceTest {
         verify(verificationTokenRepository, times(1)).deleteSession("verify-token-xyz");
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_request_is_null() {
         citizenLoginService.login(null);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_mobile_is_null() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber(null)
@@ -227,7 +226,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_mobile_is_blank() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("   ")
@@ -237,7 +236,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_mobile_is_not_10_digits() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("12345")
@@ -247,7 +246,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_otp_is_null() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("9876543210")
@@ -257,7 +256,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_otp_is_blank() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("9876543210")
@@ -267,7 +266,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_tenant_is_null() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("9876543210")
@@ -277,7 +276,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_tenant_is_blank() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("9876543210")
@@ -287,7 +286,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_verification_token_is_expired_or_invalid() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("expired-token")
@@ -300,7 +299,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_user_uuid_is_blank_in_profile_selection() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("valid-token")
@@ -311,7 +310,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_tenant_is_blank_in_profile_selection() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("valid-token")
@@ -322,7 +321,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_selected_uuid_is_not_in_session() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("valid-token")
@@ -364,7 +363,7 @@ public class CitizenLoginServiceTest {
         }
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_no_user_found_for_mobile() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("9876543210")
@@ -381,7 +380,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_token_response_is_null() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("9876543210")
@@ -480,7 +479,7 @@ public class CitizenLoginServiceTest {
         }
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_user_type_is_employee_in_profile_selection() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("valid-token")
@@ -513,7 +512,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_tenant_mismatches_session() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("valid-token")
@@ -534,7 +533,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_mobile_in_request_mismatches_session() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("valid-token")
@@ -555,7 +554,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_malicious_characters_in_user_uuid() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .verificationToken("valid-token")
@@ -566,7 +565,7 @@ public class CitizenLoginServiceTest {
         citizenLoginService.login(request);
     }
 
-    @Test(expected = CustomException.class)
+    @Test(expected = OAuth2Exception.class)
     public void test_should_throw_exception_when_malicious_characters_in_otp() {
         CitizenLoginRequest request = CitizenLoginRequest.builder()
                 .mobileNumber("9876543210")
@@ -613,5 +612,87 @@ public class CitizenLoginServiceTest {
         assertNotNull(response);
         assertNotNull(response.getResponseInfo());
         assertNotNull(response.getResponseInfo().getTs());
+    }
+
+    @Test
+    public void test_should_throw_deactivated_error_in_step_1_when_all_profiles_inactive() {
+        CitizenLoginRequest request = CitizenLoginRequest.builder()
+                .mobileNumber("9876543210")
+                .otp("123456")
+                .tenantId("pb.testing")
+                .build();
+
+        User inactiveUser = User.builder()
+                .uuid("uuid-1")
+                .userName("9876543210")
+                .name("Inactive Citizen")
+                .mobileNumber("9876543210")
+                .type(UserType.CITIZEN)
+                .tenantId("pb")
+                .active(false)
+                .accountLocked(false)
+                .build();
+
+        when(otpRepository.validateOtp(any(OtpValidateRequest.class))).thenReturn(true);
+        when(encryptionDecryptionUtil.encryptObject(any(UserSearchCriteria.class), eq("UserSearchCriteria"), eq(UserSearchCriteria.class)))
+                .thenAnswer(inv -> inv.getArguments()[0]);
+        when(userRepository.findAll(any(UserSearchCriteria.class))).thenReturn(Collections.singletonList(inactiveUser));
+        when(encryptionDecryptionUtil.decryptObject(any(), any(), eq(User.class), any())).thenReturn(Collections.singletonList(inactiveUser));
+
+        try {
+            citizenLoginService.login(request);
+            fail("Expected OAuth2Exception");
+        } catch (OAuth2Exception e) {
+            assertEquals("invalid_request", e.getOAuth2ErrorCode());
+            assertEquals("Your account is deactivated. Please contact support.", e.getMessage());
+        }
+    }
+
+    @Test
+    public void test_should_track_attempts_only_on_unlocked_profile_when_mixed_profiles_exist() {
+        CitizenLoginRequest request = CitizenLoginRequest.builder()
+                .mobileNumber("9876543210")
+                .otp("000000")
+                .tenantId("pb.testing")
+                .build();
+
+        User lockedUser = User.builder()
+                .uuid("uuid-locked")
+                .userName("9876543210")
+                .mobileNumber("9876543210")
+                .type(UserType.CITIZEN)
+                .tenantId("pb")
+                .active(true)
+                .accountLocked(true)
+                .build();
+
+        User activeUser = User.builder()
+                .uuid("uuid-active")
+                .userName("uuid-active")
+                .mobileNumber("9876543210")
+                .type(UserType.CITIZEN)
+                .tenantId("pb")
+                .active(true)
+                .accountLocked(false)
+                .build();
+
+        List<User> users = Arrays.asList(lockedUser, activeUser);
+        when(encryptionDecryptionUtil.encryptObject(any(UserSearchCriteria.class), eq("UserSearchCriteria"), eq(UserSearchCriteria.class)))
+                .thenAnswer(inv -> inv.getArguments()[0]);
+        when(userRepository.findAll(any(UserSearchCriteria.class))).thenReturn(users);
+        when(encryptionDecryptionUtil.decryptObject(any(), any(), eq(User.class), any())).thenReturn(users);
+        when(userService.isAccountUnlockAble(eq(lockedUser))).thenReturn(false);
+        when(otpRepository.validateOtp(any(OtpValidateRequest.class))).thenReturn(false);
+
+        try {
+            citizenLoginService.login(request);
+            fail("Expected OAuth2Exception");
+        } catch (OAuth2Exception e) {
+            assertEquals("invalid_request", e.getOAuth2ErrorCode());
+            assertEquals("6", e.getAdditionalInformation().get("attempts_left"));
+        }
+
+        verify(userService, never()).handleFailedLogin(eq(lockedUser), any(), any());
+        verify(userService, times(1)).handleFailedLogin(eq(activeUser), any(), any());
     }
 }

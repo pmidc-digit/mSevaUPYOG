@@ -362,7 +362,8 @@ public class SwachhataIntegration {
             headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
             HttpEntity<Void> entity = new HttpEntity<>(headers);
 
-            log.info("[SWACHHATA-POST] Calling post-complaint for serviceRequestId [{}]", serviceRequestId);
+            log.info("[SWACHHATA-POST] Hitting Swachhata POST request for serviceRequestId [{}]: {}",
+                    serviceRequestId, requestUri);
             ResponseEntity<String> response = restTemplate.exchange(requestUri, HttpMethod.POST, entity, String.class);
             String responseBody = response.getBody();
             outcome.put("swachhataResponse", responseBody);
@@ -411,7 +412,8 @@ public class SwachhataIntegration {
             headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
             HttpEntity<Void> entity = new HttpEntity<>(headers);
 
-            log.info("[SWACHHATA-UPDATE] Calling complaint-status-update for serviceRequestId [{}]", serviceRequestId);
+            log.info("[SWACHHATA-UPDATE] Hitting Swachhata PUT request for serviceRequestId [{}]: {}",
+                    serviceRequestId, requestUri);
             ResponseEntity<String> response = restTemplate.exchange(requestUri, HttpMethod.PUT, entity, String.class);
             String responseBody = response.getBody();
             outcome.put("swachhataResponse", responseBody);

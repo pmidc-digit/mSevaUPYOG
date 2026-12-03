@@ -8,7 +8,8 @@ const envVariables = {
     contextPath : process.env.CONTEXT_PATH || '/xstate-chatbot',
 
 //    whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'ValueFirst',
-   whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'console',
+//      whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'console',
+     whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'karix',
 
     serviceProvider: process.env.SERVICE_PROVIDER || 'eGov',
 
@@ -81,7 +82,7 @@ const envVariables = {
 
     karixWhatsAppProvider: {
         sendMessageUrl: process.env.KARIX_SEND_MESSAGE_URL || 'https://rcmapi.instaalerts.zone/services/rcm/sendMessage',
-        authToken: process.env.KARIX_AUTH_TOKEN || '',
+        authToken: process.env.KARIX_AUTH_TOKEN || 'QvXcpHXEybNmnzsSxD3sPw==',
         webHookDNId: process.env.KARIX_WEBHOOK_DN_ID || '1001',
         metaDataVersion: process.env.KARIX_METADATA_VERSION || 'v1.0.9',
     },

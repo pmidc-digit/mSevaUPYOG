@@ -47,6 +47,12 @@ public class BusinessServiceQueryBuilder {
             builder.append("  bs.businessService IN (").append(createQuery(businessServices)).append(")");
             addToPreparedStatement(preparedStmtList, businessServices);
         }
+        
+        if (!CollectionUtils.isEmpty(criteria.getUuids())) {
+            addClauseIfRequired(preparedStmtList, builder);
+            builder.append("  bs.uuid IN (").append(createQuery(criteria.getUuids())).append(")");
+            addToPreparedStatement(preparedStmtList, criteria.getUuids());
+        }
 
         List<String> stateUuids = criteria.getStateUuids();
         if (!CollectionUtils.isEmpty(stateUuids)) {

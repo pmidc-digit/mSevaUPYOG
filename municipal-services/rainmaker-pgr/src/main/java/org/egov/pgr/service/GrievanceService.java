@@ -71,6 +71,15 @@ public class GrievanceService {
 	@Value("${kafka.topic.dgr.with.media}")
 	private String saveForDgrWithMediaTopic;
 
+	@Value("${swachhata.integration.enabled:true}")
+	private boolean swachhataEnabled;
+
+	@Value("${kafka.topics.save.swachhata.service:save-pgr-swachhata-service}")
+	private String saveForSwachhataTopic;
+
+	@Value("${kafka.topics.update.swachhata.service:update-pgr-swachhata-service}")
+	private String updateForSwachhataTopic;
+
 	@Value("${kafka.topics.update.service}")
 	private String updateTopic;
 	
@@ -157,6 +166,7 @@ public class GrievanceService {
 		}
 
 		pGRProducer.push(saveIndexTopic, producerKey(request), dataTranformationForIndexer(request, true));
+		pushToSwachhataCreateIfEligible(request, isTestTenant);
 		return getServiceResponse(request);
 	}
 
@@ -172,7 +182,60 @@ public class GrievanceService {
 			request.setActionInfo(new ArrayList<ActionInfo>());
 		pGRProducer.push(updateTopic, producerKey(request), request);
 		pGRProducer.push(updateIndexTopic, producerKey(request), dataTranformationForIndexer(request, false));
+		pushToSwachhataUpdateIfEligible(request);
 		return getServiceResponse(request);
+	}
+
+	private void pushToSwachhataCreateIfEligible(ServiceRequest request, boolean isTestTenant) {
+		try {
+			if (!swachhataEnabled || isTestTenant || request == null || CollectionUtils.isEmpty(request.getServices())) {
+				return;
+			}
+			boolean hasSwachhataId = request.getServices().stream()
+					.anyMatch(s -> s != null && StringUtils.isNotBlank(s.getSwachhataComplaintId()));
+			if (hasSwachhataId) {
+				return;
+			}
+			boolean hasMedia = request.getActionInfo() != null && request.getActionInfo().stream()
+					.anyMatch(a -> a != null && !CollectionUtils.isEmpty(a.getMedia()));
+			if (!hasMedia) {
+				log.info("Complaint has no image attached. Skipping push to Swachhata topic.");
+				return;
+			}
+			pGRProducer.push(saveForSwachhataTopic, producerKey(request), request);
+			log.info("Pushed complaint to Swachhata create topic [{}].", saveForSwachhataTopic);
+		} catch (Exception e) {
+			log.error("Failed to push complaint to Swachhata create topic: {}", e.getMessage(), e);
+		}
+	}
+
+	private void pushToSwachhataUpdateIfEligible(ServiceRequest request) {
+		try {
+			if (!swachhataEnabled || request == null || CollectionUtils.isEmpty(request.getServices())
+					|| CollectionUtils.isEmpty(request.getActionInfo())) {
+				return;
+			}
+			boolean isTestTenant = request.getServices().stream()
+					.anyMatch(s -> s != null && s.getTenantId() != null
+							&& PGRConstants.TEST_TENANT.equalsIgnoreCase(s.getTenantId().trim()));
+			if (isTestTenant) {
+				return;
+			}
+			ActionInfo actionInfo = request.getActionInfo().get(0);
+			Integer statusId = org.egov.pgr.consumer.SwachhataIntegration.mapActionToSwachhataStatusId(
+					actionInfo != null ? actionInfo.getAction() : null);
+			if (statusId == null) {
+				return;
+			}
+			if (statusId == 4 && CollectionUtils.isEmpty(actionInfo.getMedia())) {
+				log.info("Resolve action has no image attached. Skipping push to Swachhata update topic.");
+				return;
+			}
+			pGRProducer.push(updateForSwachhataTopic, producerKey(request), request);
+			log.info("Pushed complaint status update to Swachhata update topic [{}].", updateForSwachhataTopic);
+		} catch (Exception e) {
+			log.error("Failed to push complaint update to Swachhata update topic: {}", e.getMessage(), e);
+		}
 	}
 	
 	/**

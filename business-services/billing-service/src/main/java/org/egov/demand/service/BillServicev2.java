@@ -1012,18 +1012,6 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 				tenantId, consumerCode, businessService, txnBillId);
 
 		try {
-			RequestInfoWrapper infoWrapper = new RequestInfoWrapper(requestInfo);
-			BillResponseV2 latestBill = fetchBill(GenerateBillCriteria.builder()
-					.tenantId(tenantId)
-					.businessService(businessService)
-					.consumerCode(Collections.singleton(consumerCode))
-					.build(), infoWrapper);
-			
-			boolean isLatestisTxnBill = latestBill.getBill().stream()
-					.anyMatch(bill -> bill.getId().equals(txnBillId));
-			if(isLatestisTxnBill)
-				return latestBill;
-			
 			Long extendedExpiryDate = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1);
 			Long expiryTime = System.currentTimeMillis();
 
@@ -1070,6 +1058,22 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 			}
 			log.info("[BILL_RECONCILE] Extracted from target bill - service: {}, fromPeriod: {}, toPeriod: {}",
 					businessService, fromPeriod, toPeriod);
+
+			RequestInfoWrapper infoWrapper = new RequestInfoWrapper(requestInfo);
+			if (!StringUtils.isEmpty(businessService)) {
+				BillResponseV2 latestBill = fetchBill(GenerateBillCriteria.builder()
+						.tenantId(tenantId)
+						.businessService(businessService)
+						.consumerCode(Collections.singleton(consumerCode))
+						.build(), infoWrapper);
+
+				boolean isLatestisTxnBill = latestBill != null && !CollectionUtils.isEmpty(latestBill.getBill())
+						&& latestBill.getBill().stream().anyMatch(bill -> bill.getId().equals(txnBillId));
+				if (isLatestisTxnBill) {
+					log.info("[BILL_RECONCILE] Latest bill already matches target billId: {}. Returning latest bill.", txnBillId);
+					return latestBill;
+				}
+			}
 
 			// 2. Search for currently active bill matching consumerCode, service, and period
 			BillSearchCriteria.BillSearchCriteriaBuilder searchCriteriaBuilder = BillSearchCriteria.builder()

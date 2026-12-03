@@ -34,6 +34,7 @@ public class PGRConstants {
 	public static final String MDMS_DISTRICT_CATEGORY_MASTER_NAME = "dgrIntegration";
 	public static final String MDMS_TENANTS_MASTERS_MASTER_NAME = "tenants";
 	public static final String MDMS_THIRD_PART_MASTERS_MASTER_NAME = "thirdpartydistrictmapping";
+	public static final String MDMS_SWACHHATA_CATEGORY_MASTER_NAME = "swachhataCategoryMapping";
 
 
 

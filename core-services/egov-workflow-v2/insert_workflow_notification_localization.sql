@@ -19,7 +19,7 @@ VALUES (
     'a1b2c3d4-wf01-4434-a928-cb5222a25001',
     'en_IN',
     'EG_WF_ASSIGNEE_MSG',
-    'Dear {1}, Application No. {2} ({3}) has been assigned to you by {4}. Status: {5}. Please login to mSeva employee portal to process - mSeva Punjab',
+    'Dear {1}, Application No. {2} ({3}) has been assigned to you by {4}. Status: {5}. Please login to mSeva employee portal to process - mSeva Punjab|1301157492438182299|1477179602034490078',
     'pb',
     'rainmaker-workflow',
     1,

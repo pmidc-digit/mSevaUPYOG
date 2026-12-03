@@ -31,7 +31,7 @@ VALUES (
     'b2c3d4e5-wf03-4434-a928-cb5222a25003',
     'en_IN',
     'EG_WF_DIGEST_MSG',
-    'Dear {1}, you have {2} pending application(s) across {3} municipal service(s) awaiting your action on mSeva Punjab. Please login to review and process: mseva.lgpunjab.gov.in - PMIDC',
+    'Dear {1}, you have {2} pending application(s) across {3} municipal service(s) awaiting your action on mSeva Punjab. Please login to review and process: mseva.lgpunjab.gov.in - PMIDC|1301157492438182299|1477179602047111827',
     'pb',
     'rainmaker-workflow',
     1,

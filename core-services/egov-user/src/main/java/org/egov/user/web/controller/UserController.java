@@ -108,17 +108,23 @@ public class UserController {
      * @return CitizenLoginResponse
      */
     @PostMapping({"/citizen/_login", "/users/citizen/_login"})
-    public ResponseEntity<CitizenLoginResponse> citizenLogin(@RequestBody @Valid CitizenLoginRequest loginRequest) {
+    public ResponseEntity<CitizenLoginResponse> citizenLogin(@RequestBody CitizenLoginRequest loginRequest) {
         log.info("Received citizen login request");
         if (loginRequest == null) {
-            throw new CustomException("INVALID_REQUEST", "Request body cannot be null");
+            throw new OAuth2Exception("Request body cannot be null");
         }
         if (citizenLoginService == null) {
             log.error("CitizenLoginService is not initialized");
-            throw new CustomException("SERVICE_UNAVAILABLE", "Citizen login service is currently unavailable");
+            throw new OAuth2Exception("Citizen login service is currently unavailable");
         }
-        CitizenLoginResponse response = citizenLoginService.login(loginRequest);
-        return new ResponseEntity<>(response, HttpStatus.OK);
+        try {
+            CitizenLoginResponse response = citizenLoginService.login(loginRequest);
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } catch (OAuth2Exception ex) {
+            throw ex;
+        } catch (CustomException ex) {
+            throw new OAuth2Exception(ex.getMessage(), ex);
+        }
     }
 
     @ExceptionHandler(OAuth2Exception.class)
@@ -242,14 +248,23 @@ public class UserController {
      * @return
      */
     @PostMapping("/employee/_login")
-    public UserDetailResponse employeeLogin(@RequestBody @Valid EmployeeLoginRequest loginRequest) {
-        log.info("Received Employee Login Request for: " + loginRequest.getUserName());
-        User authenticatedUser = userService.authenticateEmployee(
-                loginRequest.getUserName(),
-                loginRequest.getPassword(),
-                loginRequest.getTenantId(),
-                loginRequest.getRequestInfo());
-        return createResponse(authenticatedUser);
+    public UserDetailResponse employeeLogin(@RequestBody EmployeeLoginRequest loginRequest) {
+        if (loginRequest == null) {
+            throw new OAuth2Exception("Request body cannot be null");
+        }
+        log.info("Received Employee Login Request for: {}", loginRequest.getUserName());
+        try {
+            User authenticatedUser = userService.authenticateEmployee(
+                    loginRequest.getUserName(),
+                    loginRequest.getPassword(),
+                    loginRequest.getTenantId(),
+                    loginRequest.getRequestInfo());
+            return createResponse(authenticatedUser);
+        } catch (OAuth2Exception ex) {
+            throw ex;
+        } catch (CustomException ex) {
+            throw new OAuth2Exception(ex.getMessage(), ex);
+        }
     }
 
     /**

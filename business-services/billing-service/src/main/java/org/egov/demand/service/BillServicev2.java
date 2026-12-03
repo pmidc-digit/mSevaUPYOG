@@ -1064,7 +1064,7 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 				BillResponseV2 latestBill = fetchBill(GenerateBillCriteria.builder()
 						.tenantId(tenantId)
 						.businessService(businessService)
-						.consumerCode(Collections.singleton(consumerCode))
+						.consumerCode(new HashSet<>(Collections.singletonList(consumerCode)))
 						.build(), infoWrapper);
 
 				boolean isLatestisTxnBill = latestBill != null && !CollectionUtils.isEmpty(latestBill.getBill())
@@ -1110,7 +1110,7 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 			BillResponseV2 billResponse = fetchBill(GenerateBillCriteria.builder()
 					.tenantId(tenantId)
 					.businessService(businessService)
-					.consumerCode(Collections.singleton(consumerCode))
+					.consumerCode(new HashSet<>(Collections.singletonList(consumerCode)))
 					.build(), infoWrapper);
 			log.info("[BILL_RECONCILE] SUCCESS - Reconciled billId: {}, resultCount: {}", txnBillId,
 					billResponse.getBill() != null ? billResponse.getBill().size() : 0);

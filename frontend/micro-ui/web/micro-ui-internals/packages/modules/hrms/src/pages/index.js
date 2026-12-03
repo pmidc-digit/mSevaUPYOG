@@ -138,7 +138,7 @@ const EmployeeApp = ({ path, url, userType }) => {
     <Switch>
       <React.Fragment>
         <div className="ground-container">
-          <div className="hrms-breadcrumb-wrapper">
+          <div className="hrms-breadcrumb-wrapper digit-inbox-breadcrumb-wrap">
             <BreadCrumb 
               crumbs={crumbs}
               className="hrms-breadcrumb"

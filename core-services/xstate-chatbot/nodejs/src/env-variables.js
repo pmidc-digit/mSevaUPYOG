@@ -9,7 +9,7 @@ const envVariables = {
 
 //    whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'ValueFirst',
 //      whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'console',
-     whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'karix',
+     whatsAppProvider: process.env.WHATSAPP_PROVIDER || 'Karix',
 
     serviceProvider: process.env.SERVICE_PROVIDER || 'eGov',
 

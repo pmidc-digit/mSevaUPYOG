@@ -99,9 +99,6 @@ public class SearchPropertyService {
 		List<RLProperty> propertyList = boundaryService.loadPropertyData(propertyReportSearchRequest);
         String searchType = propertyReportSearchRequest.getSearchProperty().getSearchType();
         Object propertyLists;
-//        if(!appNo.isEmpty() && appNo != null){
-//
-//        }
          if ("2".equals(searchType)) {
              if (appNo != null) {
                  propertyLists = propertyList.stream()

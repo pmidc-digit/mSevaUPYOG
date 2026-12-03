@@ -990,10 +990,32 @@ public class UserService {
      * @return
      */
     public User authenticateEmployee(String userName, String password, String tenantId, RequestInfo requestInfo) {
-        User user = getUniqueUser(userName, tenantId, UserType.EMPLOYEE);
+        if (StringUtils.isBlank(userName)) {
+            throw new OAuth2Exception("UserName is mandatory");
+        }
+        if (StringUtils.isBlank(password)) {
+            throw new OAuth2Exception("Password is mandatory");
+        }
+        if (StringUtils.isBlank(tenantId)) {
+            throw new OAuth2Exception("TenantId is mandatory");
+        }
+
+        RequestInfo effectiveRequestInfo = requestInfo != null ? requestInfo : RequestInfo.builder().build();
+        User user;
+        try {
+            user = getUniqueUser(userName.trim(), tenantId.trim(), UserType.EMPLOYEE);
+        } catch (UserNotFoundException | DuplicateUserNameException e) {
+            log.error("Employee login failed for user '{}', tenant '{}': {}", userName, tenantId, e.getMessage());
+            throw new OAuth2Exception("Invalid username or password");
+        }
 
         if (user == null) {
-            throw new UserNotFoundException(null);
+            throw new OAuth2Exception("Invalid username or password");
+        }
+
+        if (user.getActive() == null || !user.getActive()) {
+            log.warn("Employee login denied: user '{}' in tenant '{}' is inactive", userName, tenantId);
+            throw new OAuth2Exception("Your account is deactivated. Please contact support.");
         }
 
         if (user.getRoles() == null || user.getRoles().isEmpty()) {
@@ -1002,10 +1024,11 @@ public class UserService {
                     "No roles assigned for user: " + userName + ". Your account does not have access permissions configured. Please contact your system administrator.");
             exception.addAdditionalInformation("roles_missing", "true");
             exception.addAdditionalInformation("user_name", userName);
+            exception.addAdditionalInformation("user_type", UserType.EMPLOYEE.toString());
             throw exception;
         }
 
-        if (user.getAccountLocked() != null && user.getAccountLocked()) {
+        if (Boolean.TRUE.equals(user.getAccountLocked())) {
             if (isAccountUnlockAble(user)) {
                 resetFailedLoginAttempts(user);
                 user = user.toBuilder().accountLocked(false).build();
@@ -1017,14 +1040,24 @@ public class UserService {
         try {
             validateExistingPassword(user, password);
         } catch (PasswordMismatchException e) {
-            handleFailedLogin(user, null, requestInfo);
-            throw e;
+            long attemptsLeft = handleFailedLogin(user, IpAddressUtil.getClientIp(), effectiveRequestInfo);
+            String errMsg;
+            if (attemptsLeft == 1) {
+                errMsg = "Invalid username or password. Warning: You have only 1 attempt remaining before your account is locked.";
+            } else {
+                errMsg = "Invalid username or password. You have " + attemptsLeft + " attempt(s) remaining.";
+            }
+            OAuth2Exception exception = new OAuth2Exception(errMsg);
+            exception.addAdditionalInformation("auth_type", "PASSWORD");
+            exception.addAdditionalInformation("attempts_left", String.valueOf(attemptsLeft));
+            exception.addAdditionalInformation("max_attempts", String.valueOf(getMaxInvalidLoginAttempts()));
+            throw exception;
         }
 
         resetFailedLoginAttempts(user);
 
         // Decrypt user details before returning
-        return encryptionDecryptionUtil.decryptObject(user, "User", User.class, requestInfo);
+        return encryptionDecryptionUtil.decryptObject(user, "User", User.class, effectiveRequestInfo);
     }
 
     /**

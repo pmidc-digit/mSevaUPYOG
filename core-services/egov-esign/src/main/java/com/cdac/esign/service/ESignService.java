@@ -196,7 +196,7 @@ public class ESignService {
 //                    designation; // <--- DYNAMIC LOCATION
 			
 			if(isProfessional) {
-				logger.info("isProfessional : ", isProfessional);
+				logger.info("isProfessional : {}", isProfessional);
 				layer2Text = "Digitally Signed by " + requestInfo.getUserInfo().getName() +"\n" + 
 						"Empanelled "+designation + "\n" + 
 						"Under Self-Certification Scheme"+"\n"+
@@ -204,7 +204,7 @@ public class ESignService {
 						city + "\n" + 
 						dateFormat.format(new Date());
 			}else {
-				logger.info("isProfessional : ", isProfessional);
+				logger.info("isProfessional : {}", isProfessional);
 				layer2Text = "Digitally Signed by " + requestInfo.getUserInfo().getName() +"\n" + 
 						designation + "\n" + 
 						ulbType + "\n" + 

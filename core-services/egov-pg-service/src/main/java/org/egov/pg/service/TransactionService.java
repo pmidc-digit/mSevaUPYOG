@@ -286,7 +286,9 @@ public class TransactionService {
 
 		String tenantId = currentTxnStatus.getTenantId();
 		String consumerCode = currentTxnStatus.getConsumerCode();
-		String businessService = currentTxnStatus.getBusinessService();
+		String businessService = currentTxnStatus.getBusinessService() != null
+				? currentTxnStatus.getBusinessService()
+				: currentTxnStatus.getModule();
 		String txnBillId = currentTxnStatus.getBillId();
 
 		log.info("Invoking billing-service reconciliation for txnId: {}, previousStatus: {}, billId: {}, consumerCode: {}, businessService: {}",

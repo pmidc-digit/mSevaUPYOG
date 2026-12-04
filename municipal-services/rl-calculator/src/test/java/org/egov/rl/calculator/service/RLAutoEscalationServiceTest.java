@@ -1,0 +1,317 @@
+package org.egov.rl.calculator.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.egov.common.contract.request.RequestInfo;
+import org.egov.rl.calculator.producer.Producer;
+import org.egov.rl.calculator.repository.DemandRepository;
+import org.egov.rl.calculator.repository.ServiceRequestRepository;
+import org.egov.rl.calculator.util.Configurations;
+import org.egov.rl.calculator.util.PropertyUtil;
+import org.egov.rl.calculator.util.RLConstants;
+import org.egov.rl.calculator.web.models.AllotmentDetails;
+import org.egov.rl.calculator.web.models.AllotmentRequest;
+import org.egov.rl.calculator.web.models.RLProperty;
+import org.egov.rl.calculator.web.models.RentRevision;
+import org.egov.rl.calculator.web.models.property.AuditDetails;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Collections;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class RLAutoEscalationServiceTest {
+
+    private static final ZoneId IST = ZoneId.of(RLConstants.TIME_ZONE);
+
+    private ObjectMapper mapper;
+    private Configurations config;
+    private Producer producer;
+    private PropertyUtil propertyUtil;
+    private RLAutoEscalationService service;
+
+    @BeforeEach
+    void setUp() {
+        mapper = new ObjectMapper();
+        UserService userService = mock(UserService.class);
+        config = new Configurations();
+        config.setUpdateAllotmentTopic("update-rl-allotment");
+        ServiceRequestRepository serviceRequestRepository = mock(ServiceRequestRepository.class);
+        DemandRepository demandRepository = mock(DemandRepository.class);
+        producer = mock(Producer.class);
+        propertyUtil = mock(PropertyUtil.class);
+
+        service = new RLAutoEscalationService(
+                mapper, userService, config, serviceRequestRepository, demandRepository, producer, propertyUtil);
+    }
+
+    private static long istStartOfDay(int year, int month, int day) {
+        return LocalDate.of(year, month, day).atStartOfDay(IST).toInstant().toEpochMilli();
+    }
+
+    private ObjectNode buildAdditionalDetailsWithPropArray(Integer rootMonths, Integer propMonths, String propBaseRent) {
+        ObjectNode root = mapper.createObjectNode();
+        if (rootMonths != null) {
+            root.put("incrementPeriodMonths", rootMonths);
+        }
+        ArrayNode propArray = mapper.createArrayNode();
+        ObjectNode propNode = mapper.createObjectNode();
+        propNode.put("feesPeriodCycle", "ANNUAL");
+        if (propBaseRent != null) {
+            propNode.put("baseRent", propBaseRent);
+        }
+        if (propMonths != null) {
+            propNode.put("incrementPeriodMonths", propMonths);
+        }
+        propArray.add(propNode);
+        root.set("propertyDetails", propArray);
+        return root;
+    }
+
+    @Test
+    void testEscalationUsesRootIncrementPeriodMonthsWhenPropertyDetailsArrayPresent() {
+        long rev2023 = istStartOfDay(2023, 6, 30);
+        long rev2026 = istStartOfDay(2026, 6, 30);
+        long expected2029 = istStartOfDay(2029, 6, 30);
+        long runAt2026Oct = istStartOfDay(2026, 10, 29);
+
+        RentRevision initial = RentRevision.builder()
+                .id("rev-1")
+                .allotmentId("allot-1")
+                .revisedRent(new BigDecimal("582.00"))
+                .revisionDate(rev2023)
+                .nextRevisionDate(rev2026)
+                .incrementPercentage(new BigDecimal("15.00"))
+                .tenantId("pb.jaitu")
+                .active(true)
+                .auditDetails(AuditDetails.builder().createdBy("user-1").createdTime(1000L).build())
+                .build();
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-1")
+                .applicationNumber("PB-RL-2026-27-002147")
+                .propertyId("PROP-1")
+                .tenantId("pb.jaitu")
+                .additionalDetails(buildAdditionalDetailsWithPropArray(36, null, "582.00"))
+                .build();
+        allotment.addRentRevisionsItem(initial);
+
+        service.processAllotmentEscalation(allotment, new RequestInfo(), runAt2026Oct);
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer).push(eq("update-rl-allotment"), captor.capture());
+        verifyNoInteractions(propertyUtil);
+
+        AllotmentDetails updated = captor.getValue().getAllotment().get(0);
+        assertEquals(2, updated.getRentRevisions().size());
+        assertFalse(Boolean.TRUE.equals(updated.getRentRevisions().get(0).getActive()));
+
+        RentRevision escalated = updated.getRentRevisions().get(1);
+        assertTrue(Boolean.TRUE.equals(escalated.getActive()));
+        assertEquals(new BigDecimal("669.30"), escalated.getRevisedRent());
+        assertEquals(rev2026, escalated.getRevisionDate());
+        assertEquals(expected2029, escalated.getNextRevisionDate());
+    }
+
+    @Test
+    void testEscalationFallsBackToPropertyDetailsIncrementPeriodMonths() {
+        long rev2024 = istStartOfDay(2024, 6, 30);
+        long rev2026 = istStartOfDay(2026, 6, 30);
+        long expected2028 = istStartOfDay(2028, 6, 30);
+        long runAt2026Oct = istStartOfDay(2026, 10, 29);
+
+        RentRevision initial = RentRevision.builder()
+                .id("rev-1")
+                .allotmentId("allot-2")
+                .revisedRent(new BigDecimal("1000.00"))
+                .revisionDate(rev2024)
+                .nextRevisionDate(rev2026)
+                .incrementPercentage(new BigDecimal("10.00"))
+                .tenantId("pb.jaitu")
+                .active(true)
+                .build();
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-2")
+                .applicationNumber("PB-RL-2026-27-000002")
+                .propertyId("PROP-2")
+                .tenantId("pb.jaitu")
+                .additionalDetails(buildAdditionalDetailsWithPropArray(null, 24, null))
+                .build();
+        allotment.addRentRevisionsItem(initial);
+
+        service.processAllotmentEscalation(allotment, new RequestInfo(), runAt2026Oct);
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer).push(eq("update-rl-allotment"), captor.capture());
+
+        RentRevision escalated = captor.getValue().getAllotment().get(0).getRentRevisions().get(1);
+        assertEquals(new BigDecimal("1100.00"), escalated.getRevisedRent());
+        assertEquals(expected2028, escalated.getNextRevisionDate());
+    }
+
+    @Test
+    void testEscalationWithoutExistingRevisionsReadsRootAdditionalDetailsAndMdmsFallback() {
+        long rev2026 = istStartOfDay(2026, 6, 30);
+        long expected2029 = istStartOfDay(2029, 6, 30);
+        long runAt2026Oct = istStartOfDay(2026, 10, 29);
+
+        ObjectNode additionalDetails = buildAdditionalDetailsWithPropArray(36, null, "500.00");
+        additionalDetails.put("incrementPercentage", "10");
+        additionalDetails.put("nextRevisionDate", rev2026);
+
+        when(propertyUtil.getCalculateAmount(eq("PROP-3"), any(), eq("pb.jaitu"), anyString()))
+                .thenReturn(Collections.singletonList(RLProperty.builder().propertyId("PROP-3").baseRent("500").build()));
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-3")
+                .applicationNumber("PB-RL-2026-27-000003")
+                .propertyId("PROP-3")
+                .tenantId("pb.jaitu")
+                .additionalDetails(additionalDetails)
+                .build();
+
+        service.processAllotmentEscalation(allotment, new RequestInfo(), runAt2026Oct);
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer).push(eq("update-rl-allotment"), captor.capture());
+
+        RentRevision escalated = captor.getValue().getAllotment().get(0).getRentRevisions().get(0);
+        assertEquals(new BigDecimal("550.00"), escalated.getRevisedRent());
+        assertEquals(rev2026, escalated.getRevisionDate());
+        assertEquals(expected2029, escalated.getNextRevisionDate());
+        assertTrue(Boolean.TRUE.equals(escalated.getActive()));
+    }
+
+    @Test
+    void testMultiCycleCatchUpCompoundsMissedRevisionsAndMarksOnlyLatestActive() {
+        long rev2023 = istStartOfDay(2023, 6, 30);
+        long rev2024 = istStartOfDay(2024, 6, 30);
+        long rev2025 = istStartOfDay(2025, 6, 30);
+        long rev2026 = istStartOfDay(2026, 6, 30);
+        long runAt2025Jul = istStartOfDay(2025, 7, 15);
+
+        RentRevision initial = RentRevision.builder()
+                .id("rev-0")
+                .allotmentId("allot-4")
+                .revisedRent(new BigDecimal("1000.00"))
+                .revisionDate(rev2023)
+                .nextRevisionDate(rev2024)
+                .incrementPercentage(new BigDecimal("10.00"))
+                .tenantId("pb.jaitu")
+                .active(true)
+                .build();
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-4")
+                .applicationNumber("PB-RL-2026-27-000004")
+                .propertyId("PROP-4")
+                .tenantId("pb.jaitu")
+                .additionalDetails(buildAdditionalDetailsWithPropArray(12, null, "1000.00"))
+                .build();
+        allotment.addRentRevisionsItem(initial);
+
+        service.processAllotmentEscalation(allotment, new RequestInfo(), runAt2025Jul);
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer).push(eq("update-rl-allotment"), captor.capture());
+
+        AllotmentDetails updated = captor.getValue().getAllotment().get(0);
+        assertEquals(3, updated.getRentRevisions().size());
+        assertFalse(Boolean.TRUE.equals(updated.getRentRevisions().get(0).getActive()));
+        assertFalse(Boolean.TRUE.equals(updated.getRentRevisions().get(1).getActive()));
+        assertEquals(new BigDecimal("1100.00"), updated.getRentRevisions().get(1).getRevisedRent());
+        assertEquals(rev2025, updated.getRentRevisions().get(1).getNextRevisionDate());
+
+        RentRevision latest = updated.getRentRevisions().get(2);
+        assertTrue(Boolean.TRUE.equals(latest.getActive()));
+        assertEquals(new BigDecimal("1210.00"), latest.getRevisedRent());
+        assertEquals(rev2025, latest.getRevisionDate());
+        assertEquals(rev2026, latest.getNextRevisionDate());
+    }
+
+    @Test
+    void testNoEscalationBeforeNextRevisionDate() {
+        long rev2023 = istStartOfDay(2023, 6, 30);
+        long rev2026 = istStartOfDay(2026, 6, 30);
+        long beforeRev2026 = istStartOfDay(2026, 6, 29);
+
+        RentRevision initial = RentRevision.builder()
+                .id("rev-1")
+                .allotmentId("allot-5")
+                .revisedRent(new BigDecimal("582.00"))
+                .revisionDate(rev2023)
+                .nextRevisionDate(rev2026)
+                .incrementPercentage(new BigDecimal("15.00"))
+                .tenantId("pb.jaitu")
+                .active(true)
+                .build();
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-5")
+                .applicationNumber("PB-RL-2026-27-000005")
+                .propertyId("PROP-5")
+                .tenantId("pb.jaitu")
+                .additionalDetails(buildAdditionalDetailsWithPropArray(36, null, "582.00"))
+                .build();
+        allotment.addRentRevisionsItem(initial);
+
+        service.processAllotmentEscalation(allotment, new RequestInfo(), beforeRev2026);
+
+        verifyNoInteractions(producer);
+        assertEquals(1, allotment.getRentRevisions().size());
+    }
+
+    @Test
+    void testBaseRentPrefersPropertyDetailsOverRootAndFallsBackToRootWhenMissing() {
+        long rev2026 = istStartOfDay(2026, 10, 7);
+        long runAt2026Dec = istStartOfDay(2026, 12, 4);
+
+        ObjectNode preferProp = buildAdditionalDetailsWithPropArray(36, null, "1297");
+        preferProp.put("baseRent", "1465");
+        preferProp.put("incrementPercentage", "15");
+        preferProp.put("nextRevisionDate", rev2026);
+
+        AllotmentDetails allotWithPropRent = AllotmentDetails.builder()
+                .id("allot-6")
+                .applicationNumber("PB-RL-2026-27-000006")
+                .propertyId("PROP-6")
+                .tenantId("pb.jaitu")
+                .additionalDetails(preferProp)
+                .build();
+
+        service.processAllotmentEscalation(allotWithPropRent, new RequestInfo(), runAt2026Dec);
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer, times(1)).push(eq("update-rl-allotment"), captor.capture());
+        assertEquals(new BigDecimal("1491.55"),
+                captor.getValue().getAllotment().get(0).getRentRevisions().get(0).getRevisedRent());
+
+        ObjectNode fallbackRoot = buildAdditionalDetailsWithPropArray(36, null, null);
+        fallbackRoot.put("baseRent", "1465");
+        fallbackRoot.put("incrementPercentage", "15");
+        fallbackRoot.put("nextRevisionDate", rev2026);
+
+        AllotmentDetails allotWithRootOnly = AllotmentDetails.builder()
+                .id("allot-7")
+                .applicationNumber("PB-RL-2026-27-000007")
+                .propertyId("PROP-7")
+                .tenantId("pb.jaitu")
+                .additionalDetails(fallbackRoot)
+                .build();
+
+        service.processAllotmentEscalation(allotWithRootOnly, new RequestInfo(), runAt2026Dec);
+
+        verify(producer, times(2)).push(eq("update-rl-allotment"), captor.capture());
+        assertEquals(new BigDecimal("1684.75"),
+                captor.getValue().getAllotment().get(0).getRentRevisions().get(0).getRevisedRent());
+    }
+}

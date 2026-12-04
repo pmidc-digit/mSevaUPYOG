@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 
 const SEARCH_THRESHOLD = 5;
+const PROFESSIONAL_ROLES = ["BPA_ARCHITECT", "BPA_TOWNPLANNER", "BPA_SUPERVISOR", "BPA_ENGINEER"];
+
+// Roles may come as objects ({ code }) or plain role codes
+export const isProfessionalProfile = (profile) =>
+  Boolean(profile?.roles?.some((role) => PROFESSIONAL_ROLES.includes(role?.code || role)));
 
 const styles = `
 .psp-overlay {
@@ -196,6 +201,10 @@ const styles = `
   color: var(--mseva-purple-700, #6530b8);
   background: var(--mseva-purple-100, #f2eaff);
 }
+.psp-chip-professional {
+  color: #ffffff;
+  background: var(--mseva-blue-900, #074b98);
+}
 .psp-guardian {
   max-width: 100%;
   overflow: hidden;
@@ -383,6 +392,7 @@ const ProfileSelectPopup = ({ profiles = [], mobileNumber, selectedProfile, onSe
                     {profile.name?.toLowerCase()}
                   </span>
                   <span className="psp-meta">
+                    {isProfessionalProfile(profile) && <span className="psp-chip psp-chip-professional">Professional</span>}
                     {profile.fatherOrHusbandName && (
                       <span className="psp-guardian" title={profile.fatherOrHusbandName}>
                         {profile.relationship || "Guardian"}: {profile.fatherOrHusbandName}

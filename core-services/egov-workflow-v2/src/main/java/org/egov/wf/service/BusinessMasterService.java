@@ -8,6 +8,7 @@ import org.egov.wf.web.models.BusinessService;
 import org.egov.wf.web.models.BusinessServiceRequest;
 import org.egov.wf.web.models.BusinessServiceSearchCriteria;
 import org.egov.wf.web.models.ProcessInstanceSearchCriteria;
+import org.egov.wf.web.models.State;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
@@ -108,6 +109,21 @@ public class BusinessMasterService {
         return maxSla;
     }
 
-
+    /**
+     * Fetches business service object from db
+     * @param criteria The search criteria
+     * @return Data fetched from db
+     */
+    public List<BusinessService> searchNames(BusinessServiceSearchCriteria criteria){
+        String tenantId = criteria.getTenantId();
+        List<BusinessService> businessServices = repository.getBusinessServicesNames(criteria);
+        return businessServices;
+    }
+    
+    public List<State> searchStates(BusinessServiceSearchCriteria criteria){
+        String tenantId = criteria.getTenantId();
+        List<State> states = repository.getStates(criteria);
+        return states;
+    }
 
 }

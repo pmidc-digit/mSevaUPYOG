@@ -7,7 +7,7 @@ import LocationSelect from "./NewLocationSelect";
 import MobileInput from "./NewSelectMobileNumber";
 import OtpInput from "./NewSelectOtp";
 import NewRegistration from "../NewRegistration";
-import ProfileSelectPopup from "./ProfileSelectPopup";
+import ProfileSelectPopup, { isProfessionalProfile } from "./ProfileSelectPopup";
 
 const DEFAULT_REDIRECT_URL = "/digit-ui/citizen";
 const DEFAULT_BPA_REDIRECT_URL = "/digit-ui/citizen/obps/home";
@@ -189,13 +189,16 @@ const NewLogin = ({ stateCode }) => {
       // Mobile number linked to more than one user: show the profile picker popup
       if (multipleProfiles) {
         const profileList = profiles || [];
-        // Auto-select the primary profile: the one whose userName is the same as its mobile number
+        // Auto-select the primary profile: the one whose userName is the same as its mobile number.
+        // If there is none, fall back to the professional (BPA) profile
         const defaultProfile =
           profileList.find((profile) => {
             const userName = String(profile?.userName ?? profile?.username ?? "").trim();
             const profileMobile = String(profile?.mobileNumber ?? mobileNumber ?? "").trim();
             return userName && userName === profileMobile;
-          }) || null;
+          }) ||
+          profileList.find(isProfessionalProfile) ||
+          null;
         // Show the default profile first in the list
         const orderedProfiles = defaultProfile
           ? [defaultProfile, ...profileList.filter((profile) => profile !== defaultProfile)]

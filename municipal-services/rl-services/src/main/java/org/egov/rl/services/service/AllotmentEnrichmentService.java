@@ -358,37 +358,21 @@ public class AllotmentEnrichmentService {
 		}).collect(Collectors.toList());
 	}
 
-	private void enrichRentRevision(AllotmentRequest allotmentRequest, AuditDetails auditDetails) {
+	void enrichRentRevision(AllotmentRequest allotmentRequest, AuditDetails auditDetails) {
 		AllotmentDetails allotmentDetails = allotmentRequest.getAllotment().get(0);
 		com.fasterxml.jackson.databind.JsonNode additionalDetails = allotmentDetails.getAdditionalDetails();
 		
-		String baseRentStr = null;
-		if (additionalDetails != null) {
-			JsonNode propDetails = additionalDetails.path("propertyDetails");
-			if (propDetails.isArray() && propDetails.size() > 0) {
-				JsonNode propertyNode = propDetails.get(0);
-				if (propertyNode.has("baseRent")) {
-					baseRentStr = propertyNode.get("baseRent").asText();
-				}
-			}
-		}
-
+		String baseRentStr = resolveBaseRentForRevision(allotmentRequest, additionalDetails);
 		if (baseRentStr == null) {
-			try {
-				List<RLProperty> properties = boundaryService.allPropertyList(allotmentRequest);
-				if (!CollectionUtils.isEmpty(properties)) {
-					baseRentStr = properties.get(0).getBaseRent();
-				}
-			} catch (Exception e) {
-				System.err.println("Error fetching property for rent revision enrichment: " + e.getMessage());
-			}
-		}
-
-		if (org.apache.commons.lang3.StringUtils.isBlank(baseRentStr) || "null".equalsIgnoreCase(baseRentStr)) {
 			return;
 		}
 
-		BigDecimal baseRent = new BigDecimal(baseRentStr);
+		BigDecimal baseRent;
+		try {
+			baseRent = new BigDecimal(baseRentStr);
+		} catch (NumberFormatException e) {
+			return;
+		}
 
 		Long revisionDate = null;
 		int incrementPeriodMonths = 12;
@@ -463,5 +447,45 @@ public class AllotmentEnrichmentService {
 				.build();
 
 		allotmentDetails.addRentRevisionsItem(initialRevision);
+	}
+
+	private String resolveBaseRentForRevision(AllotmentRequest allotmentRequest, JsonNode additionalDetails) {
+		if (additionalDetails != null) {
+			JsonNode propDetails = additionalDetails.path("propertyDetails");
+			if (propDetails.isArray() && propDetails.size() > 0) {
+				String propBaseRent = extractUsableText(propDetails.get(0), "baseRent");
+				if (propBaseRent != null) {
+					return propBaseRent;
+				}
+			}
+		}
+
+		try {
+			List<RLProperty> properties = boundaryService.allPropertyList(allotmentRequest);
+			if (!CollectionUtils.isEmpty(properties)) {
+				String mdmsBaseRent = trimUsableValue(properties.get(0).getBaseRent());
+				if (mdmsBaseRent != null) {
+					return mdmsBaseRent;
+				}
+			}
+		} catch (Exception e) {
+			System.err.println("Error fetching property for rent revision enrichment: " + e.getMessage());
+		}
+
+		return extractUsableText(additionalDetails, "baseRent");
+	}
+
+	private static String extractUsableText(JsonNode node, String fieldName) {
+		if (node == null || !node.hasNonNull(fieldName)) {
+			return null;
+		}
+		return trimUsableValue(node.get(fieldName).asText());
+	}
+
+	private static String trimUsableValue(String raw) {
+		if (org.apache.commons.lang3.StringUtils.isBlank(raw) || "null".equalsIgnoreCase(raw.trim())) {
+			return null;
+		}
+		return raw.trim();
 	}
 }

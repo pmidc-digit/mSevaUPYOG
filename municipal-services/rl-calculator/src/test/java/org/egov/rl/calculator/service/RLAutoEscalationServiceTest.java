@@ -269,4 +269,49 @@ class RLAutoEscalationServiceTest {
         verifyNoInteractions(producer);
         assertEquals(1, allotment.getRentRevisions().size());
     }
+
+    @Test
+    void testBaseRentPrefersPropertyDetailsOverRootAndFallsBackToRootWhenMissing() {
+        long rev2026 = istStartOfDay(2026, 10, 7);
+        long runAt2026Dec = istStartOfDay(2026, 12, 4);
+
+        ObjectNode preferProp = buildAdditionalDetailsWithPropArray(36, null, "1297");
+        preferProp.put("baseRent", "1465");
+        preferProp.put("incrementPercentage", "15");
+        preferProp.put("nextRevisionDate", rev2026);
+
+        AllotmentDetails allotWithPropRent = AllotmentDetails.builder()
+                .id("allot-6")
+                .applicationNumber("PB-RL-2026-27-000006")
+                .propertyId("PROP-6")
+                .tenantId("pb.jaitu")
+                .additionalDetails(preferProp)
+                .build();
+
+        service.processAllotmentEscalation(allotWithPropRent, new RequestInfo(), runAt2026Dec);
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer, times(1)).push(eq("update-rl-allotment"), captor.capture());
+        assertEquals(new BigDecimal("1491.55"),
+                captor.getValue().getAllotment().get(0).getRentRevisions().get(0).getRevisedRent());
+
+        ObjectNode fallbackRoot = buildAdditionalDetailsWithPropArray(36, null, null);
+        fallbackRoot.put("baseRent", "1465");
+        fallbackRoot.put("incrementPercentage", "15");
+        fallbackRoot.put("nextRevisionDate", rev2026);
+
+        AllotmentDetails allotWithRootOnly = AllotmentDetails.builder()
+                .id("allot-7")
+                .applicationNumber("PB-RL-2026-27-000007")
+                .propertyId("PROP-7")
+                .tenantId("pb.jaitu")
+                .additionalDetails(fallbackRoot)
+                .build();
+
+        service.processAllotmentEscalation(allotWithRootOnly, new RequestInfo(), runAt2026Dec);
+
+        verify(producer, times(2)).push(eq("update-rl-allotment"), captor.capture());
+        assertEquals(new BigDecimal("1684.75"),
+                captor.getValue().getAllotment().get(0).getRentRevisions().get(0).getRevisedRent());
+    }
 }

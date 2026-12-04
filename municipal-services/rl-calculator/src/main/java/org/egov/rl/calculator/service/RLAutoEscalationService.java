@@ -1,10 +1,23 @@
 package org.egov.rl.calculator.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.StringJoiner;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.request.Role;
 import org.egov.common.contract.request.User;
@@ -13,14 +26,20 @@ import org.egov.rl.calculator.repository.DemandRepository;
 import org.egov.rl.calculator.repository.ServiceRequestRepository;
 import org.egov.rl.calculator.util.Configurations;
 import org.egov.rl.calculator.util.PropertyUtil;
+import org.egov.rl.calculator.util.RLConstants;
 import org.egov.rl.calculator.web.models.AllotmentDetails;
 import org.egov.rl.calculator.web.models.AllotmentRequest;
+import org.egov.rl.calculator.web.models.AllotmentSearchResponse;
+import org.egov.rl.calculator.web.models.RLProperty;
 import org.egov.rl.calculator.web.models.RentRevision;
 import org.egov.rl.calculator.web.models.UserDetailResponse;
+import org.egov.rl.calculator.web.models.demand.Status;
+import org.egov.rl.calculator.web.models.property.AuditDetails;
 import org.egov.rl.calculator.web.models.property.RequestInfoWrapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Service to perform the Auto Escalation process
@@ -138,112 +157,256 @@ public class RLAutoEscalationService {
 		}
 	}
 
-	private void processAllotmentEscalation(AllotmentDetails allotment, RequestInfo requestInfo) {
-		String tenantId = allotment.getTenantId();
-		List<org.egov.rl.calculator.web.models.RLProperty> properties = propertyUtil.getCalculateAmount(allotment.getPropertyId(),
-				requestInfo, tenantId, org.egov.rl.calculator.util.RLConstants.RL_MASTER_MODULE_NAME);
-		if (CollectionUtils.isEmpty(properties)) {
-			log.warn("Property " + allotment.getPropertyId() + " not found in MDMS, skipping escalation.");
+	private static final int DEFAULT_INCREMENT_PERIOD_MONTHS = 12;
+
+	private static final Comparator<RentRevision> REVISION_ORDER = Comparator
+			.comparing(RentRevision::getRevisionDate, Comparator.nullsFirst(Long::compareTo))
+			.thenComparing(r -> Boolean.TRUE.equals(r.getActive()))
+			.thenComparing(r -> (r.getAuditDetails() != null && r.getAuditDetails().getCreatedTime() != null)
+					? r.getAuditDetails().getCreatedTime() : 0L);
+
+	void processAllotmentEscalation(AllotmentDetails allotment, RequestInfo requestInfo) {
+		processAllotmentEscalation(allotment, requestInfo, System.currentTimeMillis());
+	}
+
+	void processAllotmentEscalation(AllotmentDetails allotment, RequestInfo requestInfo, long currentTime) {
+		if (allotment == null) {
 			return;
 		}
-		org.egov.rl.calculator.web.models.RLProperty property = properties.get(0);
-		java.math.BigDecimal baseRent = new java.math.BigDecimal(property.getBaseRent());
-
-		java.math.BigDecimal incrementPercentage = null;
-		Long nextRevisionDate = null;
+		String tenantId = allotment.getTenantId();
+		JsonNode additionalDetails = allotment.getAdditionalDetails();
 
 		List<RentRevision> revisions = allotment.getRentRevisions();
 		RentRevision latestRevision = null;
 		if (!CollectionUtils.isEmpty(revisions)) {
 			latestRevision = revisions.stream()
 					.filter(r -> r.getRevisionDate() != null)
-					.max(java.util.Comparator.comparing(RentRevision::getRevisionDate))
+					.max(REVISION_ORDER)
 					.orElse(null);
 		}
+
+		BigDecimal incrementPercentage = null;
+		Long nextRevisionDate = null;
 
 		if (latestRevision != null) {
 			incrementPercentage = latestRevision.getIncrementPercentage();
 			nextRevisionDate = latestRevision.getNextRevisionDate();
-		} else {
-			JsonNode additionalDetails = allotment.getAdditionalDetails();
-			if (additionalDetails != null) {
-				JsonNode propDetails = additionalDetails.path("propertyDetails");
-				JsonNode targetNode = propDetails.isArray() && propDetails.size() > 0 ? propDetails.get(0) : additionalDetails;
-				
-				if (targetNode.has("incrementPercentage")) {
-					incrementPercentage = new java.math.BigDecimal(targetNode.path("incrementPercentage").asText());
-				}
-				if (targetNode.has("nextRevisionDate")) {
-					nextRevisionDate = targetNode.path("nextRevisionDate").asLong();
-				}
-			}
+		}
+		if (incrementPercentage == null) {
+			incrementPercentage = readIncrementPercentage(additionalDetails);
+		}
+		if (nextRevisionDate == null) {
+			nextRevisionDate = readNextRevisionDate(additionalDetails);
 		}
 
-		if (incrementPercentage == null || incrementPercentage.compareTo(java.math.BigDecimal.ZERO) <= 0 || nextRevisionDate == null) {
+		if (incrementPercentage == null || incrementPercentage.compareTo(BigDecimal.ZERO) <= 0 || nextRevisionDate == null) {
 			return;
 		}
 
-		long currentTime = System.currentTimeMillis();
 		if (currentTime < nextRevisionDate) {
 			return;
 		}
 
-		java.math.BigDecimal currentRent = latestRevision != null ? latestRevision.getRevisedRent() : baseRent;
-		java.math.BigDecimal escalationAmount = currentRent.multiply(incrementPercentage).divide(java.math.BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
-		java.math.BigDecimal revisedRent = currentRent.add(escalationAmount);
-
-		int incrementPeriodMonths = 12;
-		JsonNode additionalDetails = allotment.getAdditionalDetails();
-		if (additionalDetails != null) {
-			JsonNode propDetails = additionalDetails.path("propertyDetails");
-			JsonNode targetNode = propDetails.isArray() && propDetails.size() > 0 ? propDetails.get(0) : additionalDetails;
-			if (targetNode.has("incrementPeriodMonths")) {
-				incrementPeriodMonths = targetNode.path("incrementPeriodMonths").asInt();
-			}
-		}
-		if (incrementPeriodMonths <= 0) {
-			incrementPeriodMonths = 12;
+		BigDecimal currentRent = (latestRevision != null && latestRevision.getRevisedRent() != null)
+				? latestRevision.getRevisedRent()
+				: resolveBaseRent(allotment, requestInfo, tenantId, additionalDetails);
+		if (currentRent == null || currentRent.compareTo(BigDecimal.ZERO) <= 0) {
+			log.warn("Base/current rent missing or non-positive for allotment {}, skipping escalation.",
+					allotment.getApplicationNumber());
+			return;
 		}
 
-		long nextNextRevisionDate = java.time.Instant.ofEpochMilli(nextRevisionDate)
-				.atZone(java.time.ZoneId.of(org.egov.rl.calculator.util.RLConstants.TIME_ZONE))
-				.toLocalDate()
-				.plusMonths(incrementPeriodMonths)
-				.atStartOfDay(java.time.ZoneId.of(org.egov.rl.calculator.util.RLConstants.TIME_ZONE))
-				.toInstant()
-				.toEpochMilli();
+		int incrementPeriodMonths = readIncrementPeriodMonths(additionalDetails);
 
 		if (!CollectionUtils.isEmpty(revisions)) {
 			for (RentRevision rev : revisions) {
 				rev.setActive(false);
+				if (rev.getAuditDetails() != null) {
+					rev.getAuditDetails().setLastModifiedBy("SYSTEM");
+					rev.getAuditDetails().setLastModifiedTime(currentTime);
+				}
 			}
 		}
 
-		RentRevision newRevision = RentRevision.builder()
-				.id(java.util.UUID.randomUUID().toString())
-				.allotmentId(allotment.getId())
-				.revisedRent(revisedRent)
-				.revisionDate(nextRevisionDate)
-				.nextRevisionDate(nextNextRevisionDate)
-				.incrementPercentage(incrementPercentage)
-				.tenantId(tenantId)
-				.active(true)
-				.auditDetails(org.egov.rl.calculator.web.models.property.AuditDetails.builder()
-						.createdBy("SYSTEM")
-						.createdTime(currentTime)
-						.lastModifiedBy("SYSTEM")
-						.lastModifiedTime(currentTime)
-						.build())
-				.build();
+		BigDecimal startingRent = currentRent;
+		Long effectiveRevisionDate = nextRevisionDate;
+		RentRevision lastAppliedRevision = null;
 
-		allotment.addRentRevisionsItem(newRevision);
+		while (effectiveRevisionDate != null && currentTime >= effectiveRevisionDate) {
+			BigDecimal escalationAmount = currentRent.multiply(incrementPercentage)
+					.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+			BigDecimal revisedRent = currentRent.add(escalationAmount);
+
+			long nextNextRevisionDate = Instant.ofEpochMilli(effectiveRevisionDate)
+					.atZone(ZoneId.of(RLConstants.TIME_ZONE))
+					.toLocalDate()
+					.plusMonths(incrementPeriodMonths)
+					.atStartOfDay(ZoneId.of(RLConstants.TIME_ZONE))
+					.toInstant()
+					.toEpochMilli();
+
+			if (nextNextRevisionDate <= effectiveRevisionDate) {
+				log.warn("Computed nextRevisionDate {} did not advance past {} for allotment {}, stopping escalation.",
+						nextNextRevisionDate, effectiveRevisionDate, allotment.getApplicationNumber());
+				break;
+			}
+
+			if (lastAppliedRevision != null) {
+				lastAppliedRevision.setActive(false);
+			}
+
+			lastAppliedRevision = RentRevision.builder()
+					.id(UUID.randomUUID().toString())
+					.allotmentId(allotment.getId())
+					.revisedRent(revisedRent)
+					.revisionDate(effectiveRevisionDate)
+					.nextRevisionDate(nextNextRevisionDate)
+					.incrementPercentage(incrementPercentage)
+					.tenantId(tenantId)
+					.active(true)
+					.auditDetails(AuditDetails.builder()
+							.createdBy("SYSTEM")
+							.createdTime(currentTime)
+							.lastModifiedBy("SYSTEM")
+							.lastModifiedTime(currentTime)
+							.build())
+					.build();
+
+			allotment.addRentRevisionsItem(lastAppliedRevision);
+			currentRent = revisedRent;
+			effectiveRevisionDate = nextNextRevisionDate;
+		}
+
+		if (lastAppliedRevision == null) {
+			return;
+		}
 
 		AllotmentRequest updateRequest = AllotmentRequest.builder()
 				.requestInfo(requestInfo)
-				.allotment(java.util.Arrays.asList(allotment))
+				.allotment(Collections.singletonList(allotment))
 				.build();
 
-		log.info("Applying auto escalation for allotment " + allotment.getApplicationNumber() + ": " + currentRent + " -> " + revisedRent);
+		log.info("Applying auto escalation for allotment {}: {} -> {} (nextRevisionDate={})",
+				allotment.getApplicationNumber(), startingRent, currentRent, lastAppliedRevision.getNextRevisionDate());
 		producer.push(config.getUpdateAllotmentTopic(), updateRequest);
+	}
+
+	private BigDecimal resolveBaseRent(AllotmentDetails allotment, RequestInfo requestInfo, String tenantId,
+			JsonNode additionalDetails) {
+		try {
+			List<RLProperty> properties = propertyUtil.getCalculateAmount(allotment.getPropertyId(),
+					requestInfo, tenantId, RLConstants.RL_MASTER_MODULE_NAME);
+			if (!CollectionUtils.isEmpty(properties)) {
+				BigDecimal mdmsBaseRent = parsePositiveOrZeroDecimal(properties.get(0).getBaseRent());
+				if (mdmsBaseRent != null) {
+					return mdmsBaseRent;
+				}
+			}
+		} catch (Exception e) {
+			log.warn("Error fetching property {} from MDMS for allotment {}: {}",
+					allotment.getPropertyId(), allotment.getApplicationNumber(), e.getMessage());
+		}
+
+		JsonNode propDetails = additionalDetails != null ? additionalDetails.path("propertyDetails") : null;
+		JsonNode propNode = (propDetails != null && propDetails.isArray() && propDetails.size() > 0)
+				? propDetails.get(0) : null;
+		if (propNode != null && propNode.hasNonNull("baseRent")) {
+			BigDecimal fromProp = parsePositiveOrZeroDecimal(propNode.get("baseRent").asText());
+			if (fromProp != null) {
+				return fromProp;
+			}
+		}
+		if (additionalDetails != null && additionalDetails.hasNonNull("baseRent")) {
+			return parsePositiveOrZeroDecimal(additionalDetails.get("baseRent").asText());
+		}
+		return null;
+	}
+
+	private int readIncrementPeriodMonths(JsonNode additionalDetails) {
+		JsonNode node = findAdditionalField(additionalDetails, "incrementPeriodMonths");
+		if (node != null) {
+			int months = node.isNumber() ? node.asInt() : parseIntOrDefault(node.asText(), 0);
+			if (months > 0) {
+				return months;
+			}
+		}
+		return DEFAULT_INCREMENT_PERIOD_MONTHS;
+	}
+
+	private BigDecimal readIncrementPercentage(JsonNode additionalDetails) {
+		JsonNode node = findAdditionalField(additionalDetails, "incrementPercentage");
+		return node != null ? parsePositiveOrZeroDecimal(node.asText()) : null;
+	}
+
+	private Long readNextRevisionDate(JsonNode additionalDetails) {
+		JsonNode node = findAdditionalField(additionalDetails, "nextRevisionDate");
+		if (node == null) {
+			return null;
+		}
+		long value = node.isNumber() ? node.asLong(0L) : parseLongOrDefault(node.asText(), 0L);
+		return value > 0 ? value : null;
+	}
+
+	/**
+	 * Resolves a field from root {@code additionalDetails} first, then falls back to {@code propertyDetails[0]},
+	 * matching {@code AllotmentEnrichmentService.enrichRentRevision}.
+	 */
+	private JsonNode findAdditionalField(JsonNode additionalDetails, String fieldName) {
+		if (additionalDetails == null || StringUtils.isBlank(fieldName)) {
+			return null;
+		}
+		if (hasUsableValue(additionalDetails, fieldName)) {
+			return additionalDetails.get(fieldName);
+		}
+		JsonNode propDetails = additionalDetails.path("propertyDetails");
+		if (propDetails.isArray() && propDetails.size() > 0) {
+			JsonNode propNode = propDetails.get(0);
+			if (hasUsableValue(propNode, fieldName)) {
+				return propNode.get(fieldName);
+			}
+		}
+		return null;
+	}
+
+	private static boolean hasUsableValue(JsonNode node, String fieldName) {
+		if (node == null || !node.hasNonNull(fieldName)) {
+			return false;
+		}
+		String text = node.get(fieldName).asText();
+		return StringUtils.isNotBlank(text) && !"null".equalsIgnoreCase(text.trim());
+	}
+
+	private BigDecimal parsePositiveOrZeroDecimal(String raw) {
+		if (StringUtils.isBlank(raw) || "null".equalsIgnoreCase(raw.trim())) {
+			return null;
+		}
+		try {
+			return new BigDecimal(raw.trim());
+		} catch (NumberFormatException e) {
+			log.warn("Invalid decimal value '{}' in auto escalation", raw);
+			return null;
+		}
+	}
+
+	private int parseIntOrDefault(String raw, int defaultVal) {
+		if (StringUtils.isBlank(raw)) {
+			return defaultVal;
+		}
+		try {
+			return Integer.parseInt(raw.trim());
+		} catch (NumberFormatException e) {
+			return defaultVal;
+		}
+	}
+
+	private long parseLongOrDefault(String raw, long defaultVal) {
+		if (StringUtils.isBlank(raw)) {
+			return defaultVal;
+		}
+		try {
+			return Long.parseLong(raw.trim());
+		} catch (NumberFormatException e) {
+			return defaultVal;
+		}
 	}
 }

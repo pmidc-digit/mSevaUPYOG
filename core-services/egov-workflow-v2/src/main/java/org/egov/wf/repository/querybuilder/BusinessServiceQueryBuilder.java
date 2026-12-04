@@ -28,6 +28,8 @@ public class BusinessServiceQueryBuilder {
             INNER_JOIN + " eg_wf_state_v2 st ON st.businessServiceId = bs.uuid " +
             LEFT_OUTER_JOIN  + " eg_wf_action_v2 ac ON ac.currentState = st.uuid AND ac.active=TRUE ";
 
+     private static final String BASE_BUSINESS_SERVICE_QUERY = "SELECT * FROM eg_wf_businessservice_v2 ";
+     private static final String BASE_STATE_QUERY = "SELECT * FROM eg_wf_state_v2 ";
 
 
 
@@ -46,6 +48,12 @@ public class BusinessServiceQueryBuilder {
             addClauseIfRequired(preparedStmtList, builder);
             builder.append("  bs.businessService IN (").append(createQuery(businessServices)).append(")");
             addToPreparedStatement(preparedStmtList, businessServices);
+        }
+        
+        if (!CollectionUtils.isEmpty(criteria.getUuids())) {
+            addClauseIfRequired(preparedStmtList, builder);
+            builder.append("  bs.uuid IN (").append(createQuery(criteria.getUuids())).append(")");
+            addToPreparedStatement(preparedStmtList, criteria.getUuids());
         }
 
         List<String> stateUuids = criteria.getStateUuids();
@@ -103,5 +111,49 @@ public class BusinessServiceQueryBuilder {
         }
     }
 
+    public String getBaseBusinessServices(BusinessServiceSearchCriteria criteria, List<Object> preparedStmtList){
+        StringBuilder builder = new StringBuilder(BASE_BUSINESS_SERVICE_QUERY);
+
+        String tenantId = criteria.getTenantId();
+        if (tenantId != null) {
+            addClauseIfRequired(preparedStmtList, builder);
+            builder.append(" tenantId = ? ");
+            preparedStmtList.add(tenantId);
+        }
+
+        List<String> businessServices = criteria.getBusinessServices();
+        if (!CollectionUtils.isEmpty(businessServices)) {
+            addClauseIfRequired(preparedStmtList, builder);
+            builder.append("  businessServiceid IN (").append(createQuery(businessServices)).append(")");
+            addToPreparedStatement(preparedStmtList, businessServices);
+        }
+        
+        if (!CollectionUtils.isEmpty(criteria.getUuids())) {
+            addClauseIfRequired(preparedStmtList, builder);
+            builder.append("  uuid IN (").append(createQuery(criteria.getUuids())).append(")");
+            addToPreparedStatement(preparedStmtList, criteria.getUuids());
+        }
+
+        return builder.toString();
+    }
+    
+    public String getStates(BusinessServiceSearchCriteria criteria, List<Object> preparedStmtList){
+        StringBuilder builder = new StringBuilder(BASE_STATE_QUERY);
+
+        List<String> businessServices = criteria.getBusinessServices();
+        if (!CollectionUtils.isEmpty(businessServices)) {
+            addClauseIfRequired(preparedStmtList, builder);
+            builder.append("  businessserviceid IN (").append(createQuery(businessServices)).append(")");
+            addToPreparedStatement(preparedStmtList, businessServices);
+        }
+        
+        if (!CollectionUtils.isEmpty(criteria.getUuids())) {
+            addClauseIfRequired(preparedStmtList, builder);
+            builder.append("  uuid IN (").append(createQuery(criteria.getUuids())).append(")");
+            addToPreparedStatement(preparedStmtList, criteria.getUuids());
+        }
+
+        return builder.toString();
+    }
 
 }

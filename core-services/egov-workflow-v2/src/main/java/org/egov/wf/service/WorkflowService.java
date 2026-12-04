@@ -64,6 +64,9 @@ public class WorkflowService {
 
     @Autowired
     private WorkflowNotificationService workflowNotificationService;
+    
+    @Autowired
+    private AutoSkipStateService autoSkipStateService;
 
 
     @Autowired
@@ -356,16 +359,25 @@ public class WorkflowService {
         
     	request.setRequestInfo(systemRequestInfo);
     	
-        String comment = autoSkipStepsMdmsData.get("comment").toString();
+        String commonComment = autoSkipStepsMdmsData.get("comment").toString();
         List<String> terminateActionRoles = (List<String>)autoSkipStepsMdmsData.get("terminateActionRoles");
         
         List<BusinessService> businessServiceList = businessServiceRepository
         		.getBusinessServices(new BusinessServiceSearchCriteria(request.getProcessInstances().get(0).getTenantId(), 
-        				Collections.singletonList(request.getProcessInstances().get(0).getBusinessService()) , null, null));
+        				Collections.singletonList(request.getProcessInstances().get(0).getBusinessService()) , null, null, null));
+        
+        AutoSkipStateSearchCriteria criteria = AutoSkipStateSearchCriteria.builder()
+        		.businessServices(Collections.singletonList(businessServiceList.get(0).getUuid()))
+        		.isActive(true)
+        		.tenantId(request.getProcessInstances().get(0).getTenantId())
+        		.modules(Collections.singletonList(request.getProcessInstances().get(0).getModuleName()))
+        		.build();
+        List<AutoSkipState> autoSkipStates = autoSkipStateService.search(criteria);
         
         List<User> nextActionUsers = getNextActionUsers(request);
         boolean isterminateActionRolesContains = checkNextActonRoles(request, terminateActionRoles);
-        while(nextActionUsers.isEmpty() && !isterminateActionRolesContains) {
+        AutoSkipState autoSkipState = checkAutoSkipState(request, autoSkipStates);
+        while(nextActionUsers.isEmpty() && !isterminateActionRolesContains && autoSkipState != null) {
         	Role systemRole = util.getSystemRole();
         	String nextAction = request.getProcessInstances().get(0).getState()
         			.getActions()
@@ -377,7 +389,7 @@ public class WorkflowService {
         	
         	requestInfo.getUserInfo().getRoles().add(systemRole);
         	request.getProcessInstances().get(0).setAction(nextAction);
-        	request.getProcessInstances().get(0).setComment(comment);
+        	request.getProcessInstances().get(0).setComment(StringUtils.isEmpty(autoSkipState.getComment()) ? commonComment : autoSkipState.getComment());
         	
         	String nextStateId = request.getProcessInstances().get(0).getState()
         			.getActions().stream().filter(action -> action.getAction().equals(nextAction))
@@ -396,12 +408,19 @@ public class WorkflowService {
             
             nextActionUsers = getNextActionUsers(request);
             isterminateActionRolesContains = checkNextActonRoles(request, terminateActionRoles);
+            autoSkipState = checkAutoSkipState(request, autoSkipStates);
         }
         
         return request.getProcessInstances();
     }
     
-    private List<User> getNextActionUsers(ProcessInstanceRequest request){
+    private AutoSkipState checkAutoSkipState(ProcessInstanceRequest request, List<AutoSkipState> autoSkipStates) {
+    	String currentStateUUID = request.getProcessInstances().get(0).getState().getUuid();
+    	return autoSkipStates.stream().filter(autoSkipState -> currentStateUUID.equalsIgnoreCase(autoSkipState.getState())).findFirst().orElse(null);
+	}
+
+
+	private List<User> getNextActionUsers(ProcessInstanceRequest request){
     	RequestInfo requestInfo = request.getRequestInfo();
         String tenantId = request.getProcessInstances().get(0).getTenantId();
         Role systemRole = util.getSystemRole();

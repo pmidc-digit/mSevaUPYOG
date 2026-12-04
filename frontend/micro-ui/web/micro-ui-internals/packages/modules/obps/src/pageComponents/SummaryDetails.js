@@ -635,6 +635,7 @@ const SummaryDetails = ({ onSelect, formData, currentStepData, onGoBack }) => {
                     applicationType,
                     additionalDetails: {
                         ...currentStepData?.createdResponse?.additionalDetails,
+                        ...(roadType ? { roadType } : {}),
                         isArchitectDeclared,
                         otherFeesDiscription: otherChargesDisc || "",
                         lessAdjustmentFeeFiles: uploadedFileLess || [],
@@ -889,7 +890,7 @@ const SummaryDetails = ({ onSelect, formData, currentStepData, onGoBack }) => {
   const approvedCS = edcrReq?.approvedCS ?? addDetails?.approvedCS;
   const cluApprove = edcrReq?.cluApprove ?? addDetails?.cluApprove;
   const coreArea = edcrReq?.coreArea ?? addDetails?.coreArea;
-  const roadType = addDetails?.roadType?.name || addDetails?.roadType || edcrReq?.roadType;
+  const roadType = edcrReq?.additionalDetails?.roadType || edcrReq?.roadType || addDetails?.roadType?.name || addDetails?.roadType;
 
   const isSchemeArea = areaType === "SCHEME_AREA" || areaType === "Scheme Area";
   const isNonSchemeArea = areaType === "NON_SCHEME_AREA" || areaType === "Non-Scheme Area";

@@ -41,8 +41,8 @@ export const onSubmit = (data, tenantId, setShowToast, history) => {
   const currentUserTenantId = tenantId;
   let employeeTenantId;
   if (currentUserTenantId === TENANT_IDS.PUNJAB) {
-    // Punjab state user can create employees for any ULB
-    employeeTenantId = data.Jurisdictions[0].tenantId;
+    // Punjab state user creates employee for the ULB selected in Step 1 (fallback to first jurisdiction)
+    employeeTenantId = data?.SelectEmployeeUlb?.code || data.Jurisdictions[0].tenantId;
   } else {
     // ULB user creates employees for their own tenant only
     employeeTenantId = currentUserTenantId;

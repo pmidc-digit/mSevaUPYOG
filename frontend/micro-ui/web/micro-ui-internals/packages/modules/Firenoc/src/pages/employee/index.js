@@ -5,48 +5,79 @@ import SearchApplication from "./SearchApplication";
 import { Switch, useLocation, useHistory, Link } from "react-router-dom";
 import Response from "./Response";
 
-const NOCBreadCrumbs = ({ location }) => {
+const NOCBreadCrumbs = ({ location, path }) => {
   const { t } = useTranslation();
-  const crumbs = [
-    {
-      path: "/digit-ui/employee",
-      content: t("ES_COMMON_HOME"),
-      show: true,
-    },
-    {
-      path: "/digit-ui/employee/firenoc/search",
-      content: t("ES_COMMON_INBOX"),
-      show: (location.pathname.includes("firenoc/inbox") && !location.pathname.includes("application-overview")) ? true : false,
-    },
-    {
-      path: "/digit-ui/employee/firenoc/search/",
-      content: `NOC Home`,
-      show: location.pathname.includes("firenoc/new-application") ? true : false,
-    },
 
-    {
-      path: "/digit-ui/employee/firenoc/search/application",
-      content: t("ES_COMMON_SEARCH_APPLICATION"),
-      show: (location.pathname.includes("noc/search/application") || location.pathname.includes("firenoc/search/application")) ? true : false,
+  // Dynamic breadcrumbs based on current route
+  const getBreadcrumbs = () => {
+    const baseCrumbs = [
+      {
+        path: "/digit-ui/employee",
+        content: t("ES_COMMON_HOME"),
+        show: true,
+      },
+      {
+        path: `${path}/search/application`,
+        content: t("ES_COMMON_INBOX"),
+        show: true,
+      },
+    ];
 
-    },
-    {
-      path: "/digit-ui/employee/firenoc/inbox/application-overview/:id",
-      content: t("NOC_APPLICATION_OVERVIEW_HEADER"),
-      show: (location.pathname.includes("noc/inbox/application-overview") || location.pathname.includes("firenoc/inbox/application-overview") || location.pathname.includes("firenoc/application-overview")) ? true : false,
-    },
-    {
-      path: "/digit-ui/employee/firenoc/search",
+    const pathname = location.pathname;
+    const searchCrumb = {
+      path: `${path}/search`,
       content: t("ES_COMMON_APPLICATION_SEARCH"),
-      show: (location.pathname.includes("/digit-ui/employee/firenoc/search") && !location.pathname.endsWith("/search/application")) ? true : false,
-    },
-    {
-      path: "/digit-ui/employee/firenoc/search/application-overview/:id",
-      content: t("NOC_APP_OVER_VIEW_HEADER"),
-      show: (location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview") || location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview")) ? true : false,
-    },
-  ];
-  return <BreadCrumb crumbs={crumbs} />;
+      show: true,
+    };
+
+    // Application Overview - checked first as it is nested under both inbox and search
+    if (pathname.includes("/application-overview")) {
+      if (pathname.includes("/search/")) {
+        baseCrumbs.push(searchCrumb);
+      }
+      baseCrumbs.push({
+        path: pathname,
+        content: t("NOC_APPLICATION_OVERVIEW_HEADER"),
+        show: true,
+        isclickable: false,
+      });
+    }
+    // Search
+    else if (pathname.includes("/search")) {
+      baseCrumbs.push({ ...searchCrumb, isclickable: false });
+    }
+    // New Application
+    else if (pathname.includes("/new-application")) {
+      baseCrumbs.push({
+        path: pathname,
+        content: t("NOC_NEW_APPLICATION"),
+        show: true,
+        isclickable: false,
+      });
+    }
+    // Edit Application
+    else if (pathname.includes("/edit-application")) {
+      baseCrumbs.push({
+        path: pathname,
+        content: t("NOC_EDIT_APPLICATION", "Edit Application"),
+        show: true,
+        isclickable: false,
+      });
+    }
+    // eSign
+    else if (pathname.includes("/esign/")) {
+      baseCrumbs.push({
+        path: pathname,
+        content: t("NOC_ESIGN", "eSign"),
+        show: true,
+        isclickable: false,
+      });
+    }
+
+    return baseCrumbs;
+  };
+
+  return <BreadCrumb crumbs={getBreadcrumbs()} sticky={true} />;
 };
 
 const EmployeeApp = ({ path }) => {
@@ -87,17 +118,8 @@ const EmployeeApp = ({ path }) => {
   return (
     <div className="ground-container">
       {!isResponse ? (
-        <div
-          className="fnoc-breadcrumb-wrapper"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-          }}
-        >
-          <NOCBreadCrumbs location={location} />
+        <div className="hrms-breadcrumb-wrapper digit-inbox-breadcrumb-wrap">
+          <NOCBreadCrumbs location={location} path={path} />
           {/* {showNewApplicationButton && (
             <Link style={{ marginRight: "10px" }} to="/digit-ui/employee/firenoc/new-application">
               <SubmitBar label={t("NOC_NEW_APPLICATION")} />

@@ -1087,8 +1087,12 @@ public class CalculationService {
 	private BigDecimal getActiveRent(AllotmentDetails allotmentDetails, long taxPeriodFrom, BigDecimal fallbackRent) {
 		if (allotmentDetails != null && !CollectionUtils.isEmpty(allotmentDetails.getRentRevisions())) {
 			return allotmentDetails.getRentRevisions().stream()
-					.filter(r -> r.getRevisionDate() != null && r.getRevisionDate() <= taxPeriodFrom)
-					.max(Comparator.comparing(RentRevision::getRevisionDate))
+					.filter(r -> r.getRevisionDate() != null && r.getRevisionDate() <= taxPeriodFrom
+							&& r.getRevisedRent() != null)
+					.max(Comparator.comparing(RentRevision::getRevisionDate)
+							.thenComparing(r -> Boolean.TRUE.equals(r.getActive()))
+							.thenComparing(r -> (r.getAuditDetails() != null && r.getAuditDetails().getCreatedTime() != null)
+									? r.getAuditDetails().getCreatedTime() : 0L))
 					.map(RentRevision::getRevisedRent)
 					.orElse(fallbackRent);
 		}

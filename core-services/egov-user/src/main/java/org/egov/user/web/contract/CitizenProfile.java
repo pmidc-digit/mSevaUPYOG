@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Set;
+
 @Getter
 @Setter
 @AllArgsConstructor
@@ -42,4 +44,7 @@ public class CitizenProfile {
 
     @JsonProperty("relationship")
     private String relationship;
+
+    @JsonProperty("roles")
+    private Set<RoleRequest> roles;
 }

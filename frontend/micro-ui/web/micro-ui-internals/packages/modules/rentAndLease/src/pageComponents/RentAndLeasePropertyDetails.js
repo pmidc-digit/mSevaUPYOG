@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Controller, useForm } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
+import { useParams } from "react-router-dom";
 import { UPDATE_RENTANDLEASE_NEW_APPLICATION_FORM } from "../redux/action/RentAndLeaseNewApplicationActions";
 import RentANDLeaseDocuments from "../components/RentANDLeaseDocuments";
 
@@ -24,6 +25,7 @@ const RentAndLeasePropertyDetails = ({
   config,
 }) => {
   const dispatch = useDispatch();
+  const { id: applicationNumber } = useParams();
   const tenantId = window.localStorage.getItem("Employee.tenant-id");
   const [documentsData, setDocumentsData] = useState([]);
   const [getPropertyFiltered, setPropertyFiltered] = useState([]);
@@ -77,7 +79,8 @@ const RentAndLeasePropertyDetails = ({
 
   const filters = {
     tenantId,
-    searchType: "1",
+    searchType: "2",
+    ...(applicationNumber && { applicationNumber }),
   };
 
   const { data, isLoading, isError } = Digit.Hooks.rentandlease.useRentAndLeaseProperties(filters);
@@ -482,6 +485,8 @@ const RentAndLeasePropertyDetails = ({
       setValue("gstAmount", totalGST);
     }
   }, [rentANDLeaseTaxRates?.rentAndLease?.TaxRates]);
+
+  console.log("getPropertyFiltered",getPropertyFiltered)
 
   return (
     <form onSubmit={handleSubmit(onSubmit)}>

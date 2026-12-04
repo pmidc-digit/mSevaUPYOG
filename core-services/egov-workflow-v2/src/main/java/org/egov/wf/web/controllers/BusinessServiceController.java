@@ -74,7 +74,38 @@ public class BusinessServiceController {
         return new ResponseEntity<>(response,HttpStatus.OK);
     }
 
+    /**
+     * Controller for searching Base BusinessService api
+     * @param searchCriteria Object containing the search params
+     * @param requestInfoWrapper The requestInfoWrapper object containing requestInfo
+     * @return List of businessServices from db based on search params
+     */
+    @RequestMapping(value="/businessservice/_searchNames", method = RequestMethod.POST)
+    public ResponseEntity<BusinessServiceResponse> searchNames(@Valid @ModelAttribute BusinessServiceSearchCriteria searchCriteria,
+                                                          @Valid @RequestBody RequestInfoWrapper requestInfoWrapper) {
 
+        List<BusinessService> businessServices = businessMasterService.searchNames(searchCriteria);
+        BusinessServiceResponse response = BusinessServiceResponse.builder().businessServices(businessServices)
+                .responseInfo(responseInfoFactory.createResponseInfoFromRequestInfo(requestInfoWrapper.getRequestInfo(),true))
+                .build();
+        return new ResponseEntity<>(response,HttpStatus.OK);
+    }
 
+    /**
+     * Controller for searching Base BusinessService api
+     * @param searchCriteria Object containing the search params
+     * @param requestInfoWrapper The requestInfoWrapper object containing requestInfo
+     * @return List of businessServices from db based on search params
+     */
+    @RequestMapping(value="/businessservice/_searchStates", method = RequestMethod.POST)
+    public ResponseEntity<StateResponse> searchStates(@Valid @ModelAttribute BusinessServiceSearchCriteria searchCriteria,
+                                                          @Valid @RequestBody RequestInfoWrapper requestInfoWrapper) {
 
+        List<State> states = businessMasterService.searchStates(searchCriteria);
+        StateResponse response = StateResponse.builder().states(states)
+                .responseInfo(responseInfoFactory.createResponseInfoFromRequestInfo(requestInfoWrapper.getRequestInfo(),true))
+                .build();
+        return new ResponseEntity<>(response,HttpStatus.OK);
+    }
+    
 }

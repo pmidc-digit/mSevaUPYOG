@@ -315,13 +315,16 @@ public Integer cancelBill(UpdateBillRequest updateBillRequest) {
 		if (!(StringUtils.isEmpty(billCriteria.getMobileNumber()) && StringUtils.isEmpty(billCriteria.getEmail()))) {
 
 			List<Demand> demands = demandService.getDemands(billCriteria.toDemandCriteria(), requestInfo);
-			billCriteria.getConsumerCode().addAll(
-					demands.stream().map(Demand::getConsumerCode).collect(Collectors.toSet()));
+			Set<String> consumerCodes = new HashSet<String>(billCriteria.getConsumerCode());
+			consumerCodes.addAll(demands.stream().map(Demand::getConsumerCode).collect(Collectors.toSet()));
+			billCriteria.setConsumerCode(consumerCodes);
 		}
 
 		log.debug("fetchBill--------going to generate new bill-------------------");
 		Map<String, BillV2> consumerCodeAndBillMap = bills.stream().collect(Collectors.toMap(BillV2::getConsumerCode, Function.identity()));
-		billCriteria.getConsumerCode().addAll(consumerCodeAndBillMap.keySet());
+		Set<String> consumerCodes = new HashSet<String>(billCriteria.getConsumerCode());
+		consumerCodes.addAll(consumerCodeAndBillMap.keySet());
+		billCriteria.setConsumerCode(consumerCodes);
 		/*
 		 * Collecting the businessService code and the list of consumer codes for those service codes 
 		 * whose demands needs to be updated.

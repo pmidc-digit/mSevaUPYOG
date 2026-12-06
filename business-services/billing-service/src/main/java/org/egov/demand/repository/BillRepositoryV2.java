@@ -311,4 +311,65 @@ public String  getLatestActiveBillId(CancelBillCriteria cancelBillCriteria){
 		int[] types = {Types.VARCHAR, Types.VARCHAR};
 		jdbcTemplate.update(queryStr, prepareStatementValues.toArray(),types);
 	}
+
+	@Transactional
+	public void expireBillsForConsumerCodeExcept(String tenantId, String consumerCode, String excludeBillId,
+			String modifiedBy, Long expiryTime) {
+		long currentTime = System.currentTimeMillis();
+
+		if (excludeBillId != null) {
+			int billsUpdated = jdbcTemplate.update(BillQueryBuilder.EXPIRE_BILLS_QUERY, modifiedBy, currentTime,
+					tenantId, tenantId, consumerCode, excludeBillId);
+
+			int detailsUpdated = jdbcTemplate.update(BillQueryBuilder.EXPIRE_BILL_DETAILS_QUERY, expiryTime,
+					modifiedBy, currentTime, tenantId, consumerCode, excludeBillId);
+
+			log.info("Expired other bills for consumerCode: {}, except billId: {} (bills updated: {}, details updated: {})",
+					consumerCode, excludeBillId, billsUpdated, detailsUpdated);
+		} else {
+			int billsUpdated = jdbcTemplate.update(BillQueryBuilder.EXPIRE_ALL_BILLS_QUERY, modifiedBy, currentTime,
+					tenantId, tenantId, consumerCode);
+
+			int detailsUpdated = jdbcTemplate.update(BillQueryBuilder.EXPIRE_ALL_BILL_DETAILS_QUERY, expiryTime,
+					modifiedBy, currentTime, tenantId, consumerCode);
+
+			log.info("Expired all bills for consumerCode: {} (bills updated: {}, details updated: {})", consumerCode,
+					billsUpdated, detailsUpdated);
+		}
+	}
+
+	@Transactional
+	public void expireBillsForConsumerCodeAndPeriodExcept(String tenantId, String consumerCode, String businessService,
+			Long fromPeriod, Long toPeriod, String excludeBillId, String modifiedBy, Long expiryTime) {
+		long currentTime = System.currentTimeMillis();
+
+		if (businessService != null && fromPeriod != null && toPeriod != null && excludeBillId != null) {
+			int billsUpdated = jdbcTemplate.update(BillQueryBuilder.EXPIRE_BILLS_FOR_PERIOD_EXCEPT_QUERY,
+					modifiedBy, currentTime, tenantId, tenantId, consumerCode, businessService, fromPeriod, toPeriod,
+					excludeBillId);
+
+			int detailsUpdated = jdbcTemplate.update(BillQueryBuilder.EXPIRE_BILL_DETAILS_FOR_PERIOD_EXCEPT_QUERY,
+					expiryTime, modifiedBy, currentTime, tenantId, consumerCode, businessService, fromPeriod, toPeriod,
+					excludeBillId);
+
+			log.info("Expired other bills for consumerCode: {}, service: {}, period: [{} - {}], except billId: {} (bills updated: {}, details updated: {})",
+					consumerCode, businessService, fromPeriod, toPeriod, excludeBillId, billsUpdated, detailsUpdated);
+		} else {
+			expireBillsForConsumerCodeExcept(tenantId, consumerCode, excludeBillId, modifiedBy, expiryTime);
+		}
+	}
+
+	@Transactional
+	public void activateAndExtendBill(String tenantId, String billId, Long extendedExpiryDate, String modifiedBy) {
+		long currentTime = System.currentTimeMillis();
+
+		int billsUpdated = jdbcTemplate.update(BillQueryBuilder.ACTIVATE_BILL_QUERY, modifiedBy, currentTime,
+				tenantId, billId);
+
+		int detailsUpdated = jdbcTemplate.update(BillQueryBuilder.EXTEND_BILL_DETAIL_QUERY, extendedExpiryDate,
+				modifiedBy, currentTime, tenantId, billId);
+
+		log.info("Activated and extended billId: {} with expiryDate: {} (bills updated: {}, details updated: {})",
+				billId, extendedExpiryDate, billsUpdated, detailsUpdated);
+	}
 }

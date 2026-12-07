@@ -92,7 +92,9 @@ const Filter = ({ searchParams, onFilterChange, onSearch, removeParam, ...props 
     return { roles: null };
   });
   const [isActive, setIsactive] = useState(() => {
-    return { isActive: true };
+    if (searchParams?.isActive === true) return { code: true, name: t("HR_ACTIVATE_HEAD") };
+    if (searchParams?.isActive === false) return { code: false, name: t("HR_DEACTIVATE_HEAD") };
+    return null;
   });
 
   useEffect(() => {
@@ -136,8 +138,15 @@ const Filter = ({ searchParams, onFilterChange, onSearch, removeParam, ...props 
   };
 
   useEffect(() => {
-    if (isActive) {
-      setSearchParams({ ..._searchParams, isActive: isActive.code });
+    if (isActive && typeof isActive.code === "boolean") {
+      setSearchParams((prev) => ({ ...prev, isActive: isActive.code }));
+    } else {
+      setSearchParams((prev) => {
+        if (!prev || prev.isActive === undefined) return prev;
+        const next = { ...prev };
+        delete next.isActive;
+        return next;
+      });
     }
   }, [isActive]);
   const clearAll = () => {

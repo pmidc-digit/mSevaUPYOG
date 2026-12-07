@@ -62,7 +62,7 @@ const InboxExportMenu = ({
 
   const getHeaders = useCallback(() => {
     return getExportableColumns().map((col) => {
-      const title = typeof col.Header === "string" ? col.Header : col.id || col.accessor || "Column";
+      const title = col.searchLabel || (typeof col.Header === "string" ? col.Header : col.id || col.accessor || "Column");
       return t ? t(title) : title;
     });
   }, [getExportableColumns, t]);
@@ -81,7 +81,13 @@ const InboxExportMenu = ({
           }
 
           let cellText = "";
-          if (col.Cell && typeof col.Cell === "function") {
+          if (typeof col.exportValue === "function") {
+            try {
+              cellText = extractText(col.exportValue(row, rowIndex));
+            } catch (e) {}
+          }
+
+          if (!cellText && col.Cell && typeof col.Cell === "function") {
             try {
               cellText = extractText(col.Cell({ row: { original: row, index: rowIndex } }));
             } catch (e) {}

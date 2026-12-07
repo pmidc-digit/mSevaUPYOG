@@ -67,7 +67,7 @@ const ChangePasswordComponent = ({ config: propsConfig, t }) => {
       const response = await Digit.UserService.changePassword(requestData, tenantId);
       navigateToLogin();
     } catch (err) {
-      setShowToast(err?.response?.data?.error?.fields?.[0]?.message || t("ES_SOMETHING_WRONG"));
+      setShowToast(err?.response?.data?.error_description || err?.response?.data?.error?.fields?.[0]?.message || t("ES_SOMETHING_WRONG"));
       setTimeout(closeToast, 5000);
     }
   };

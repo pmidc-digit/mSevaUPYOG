@@ -111,6 +111,9 @@ export default defineConfig(({ mode }) => {
         { find: /^@mseva\/digit-ui-module-hrms$/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/hrms/src/Module.js") },
         { find: /^@mseva\/digit-ui-module-hrms\/(.*)/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/hrms/$1") },
 
+        { find: /^@mseva\/digit-ui-module-reports$/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/reports/src/Module.js") },
+        { find: /^@mseva\/digit-ui-module-reports\/(.*)/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/reports/$1") },
+
         { find: /^@mseva\/digit-ui-module-engagement$/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/engagement/src/Module.js") },
         { find: /^@mseva\/digit-ui-module-engagement\/(.*)/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/engagement/$1") },
 
@@ -137,6 +140,9 @@ export default defineConfig(({ mode }) => {
 
         { find: /^@mseva\/upyog-ui-module-pgrai$/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/pgrai/src/Module.js") },
         { find: /^@mseva\/upyog-ui-module-pgrai\/(.*)/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/pgrai/$1") },
+
+        { find: /^@mseva\/digit-ui-module-transferappointment$/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/transferAppointment/src/Module.js") },
+        { find: /^@mseva\/digit-ui-module-transferappointment\/(.*)/, replacement: path.resolve(__dirname, "./micro-ui-internals/packages/modules/transferAppointment/$1") },
 
         { find: "src", replacement: path.resolve(__dirname, 'src') },
       ],

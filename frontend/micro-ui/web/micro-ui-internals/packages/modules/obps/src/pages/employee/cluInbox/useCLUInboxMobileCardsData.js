@@ -16,7 +16,7 @@ const useCLUInboxMobileCardsData = ({parentRoute, table, getRedirectionLink}) =>
             // [t("ES_INBOX_LOCALITY")]: t(locality),
             [t("BPA_PRIMARY_OWNER_NAME_LABEL")]: owner,
             [t("BPA_PROFESSIONAL_NAME_LABEL")]: professionalName,
-            [t("PT_COMMON_TABLE_COL_STATUS_LABEL")]: t(`BPA_STATUS_${status}`),
+            [t("PT_COMMON_TABLE_COL_STATUS_LABEL")]: t(`WF_${businessService}_${status}`),
             "Vehicle Log": {id: encryptId(applicationId), hidden: true}
             // [t("WF_INBOX_HEADER_CURRENT_OWNER")]: owner,
             // [t("ES_INBOX_SLA_DAYS_REMAINING")]: sla

@@ -50,13 +50,38 @@ const Download = {
     });
   },
 
-  Excel: (data, filename) => {
-    const file = filename.substring(0,30);
+  // options.headerRows: optional array of rows (arrays) written above the table, e.g. title / download timestamp
+  // options.cellFormat: optional (columnKey, numericValue) => Excel number format (e.g. "#,##0.00") for numeric data cells
+  // options.sheetName: optional; when given it is used (max 31 chars) as the sheet name and the file keeps the full filename
+  Excel: (data, filename, options = {}) => {
+    const sheetName = options?.sheetName
+      ? String(options.sheetName).replace(/[\\/?*[\]:]/g, " ").substring(0, 31)
+      : filename.substring(0, 30);
+    const file = options?.sheetName ? filename : filename.substring(0, 30);
     const wb = XLSX.utils.book_new();
     let ws = null;
-    ws = XLSX.utils.json_to_sheet(data)
-    wb.SheetNames.push(file);
-    wb.Sheets[file] = ws;
+    const headerRows = Array.isArray(options?.headerRows) ? options.headerRows : [];
+    if (headerRows.length) {
+      ws = XLSX.utils.aoa_to_sheet([...headerRows, []]);
+      XLSX.utils.sheet_add_json(ws, data, { origin: -1 });
+    } else {
+      ws = XLSX.utils.json_to_sheet(data);
+    }
+    if (typeof options?.cellFormat === "function" && data.length && ws["!ref"]) {
+      const keys = Object.keys(data[0]);
+      const firstDataRow = XLSX.utils.decode_range(ws["!ref"]).e.r - data.length + 1;
+      data.forEach((_, r) =>
+        keys.forEach((key, c) => {
+          const cell = ws[XLSX.utils.encode_cell({ r: firstDataRow + r, c })];
+          if (cell && cell.t === "n") {
+            const z = options.cellFormat(key, cell.v);
+            if (z) cell.z = z;
+          }
+        })
+      );
+    }
+    wb.SheetNames.push(sheetName);
+    wb.Sheets[sheetName] = ws;
     XLSX.writeFile(wb, `${file}.xlsx`);
   },
 
@@ -137,8 +162,8 @@ const Download = {
     XLSX.writeFile(wb, `${file}.xlsx`);
   },
 
-  TablePDF: (title, headers, rows, filename) => {
-    return downloadTablePDF(title, headers, rows, filename);
+  TablePDF: (title, headers, rows, filename, options) => {
+    return downloadTablePDF(title, headers, rows, filename, options);
   },
 
   PDF: (node, fileName, share, resolve = null) => {

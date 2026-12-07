@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   TextInput,
   CardLabel,
@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Controller, useForm } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
+import { useParams } from "react-router-dom";
 import { UPDATE_RENTANDLEASE_NEW_APPLICATION_FORM } from "../redux/action/RentAndLeaseNewApplicationActions";
 import RentANDLeaseDocuments from "../components/RentANDLeaseDocuments";
 
@@ -24,6 +25,7 @@ const RentAndLeasePropertyDetails = ({
   config,
 }) => {
   const dispatch = useDispatch();
+  const { id: applicationNumber } = useParams();
   const tenantId = window.localStorage.getItem("Employee.tenant-id");
   const [documentsData, setDocumentsData] = useState([]);
   const [getPropertyFiltered, setPropertyFiltered] = useState([]);
@@ -77,7 +79,8 @@ const RentAndLeasePropertyDetails = ({
 
   const filters = {
     tenantId,
-    searchType: "1",
+    searchType: "2",
+    ...(applicationNumber && { applicationNumber }),
   };
 
   const { data, isLoading, isError } = Digit.Hooks.rentandlease.useRentAndLeaseProperties(filters);
@@ -300,9 +303,7 @@ const RentAndLeasePropertyDetails = ({
         setValue(key, propertyDetails[key], { shouldValidate: true });
       });
 
-      const findBuildingValue = rentANDLeaseArea?.rentAndLease?.Area?.find(
-        (item) => item?.code == (propertyDetails?.areaCode || propertyDetails?.area?.code)
-      );
+      // "area" (locality) is prefilled in a separate effect once the MDMS Area list has loaded.
       // const lastBillingPeriod = currentStepData?.CreatedResponse?.AllotmentDetails?.[0]?.additionalDetails?.lastBillingPeriod;
 
       setValue(
@@ -321,7 +322,6 @@ const RentAndLeasePropertyDetails = ({
           ? propertyDetails.futurePenalty ?? ""
           : additionalDetailsRes?.futurePenalty ?? ""
       );
-      setValue("area", findBuildingValue);
       setValue("arrear", savedArrear ?? "");
       setValue("isArrear", selectedIsArrear, { shouldValidate: true });
       setValue("lastBillingPeriod", formatDateForInput(checkBillingPeriod));
@@ -413,6 +413,40 @@ const RentAndLeasePropertyDetails = ({
     setPropertyFiltered(filterSet);
   };
 
+  // Prefill locality ("area") once the MDMS Area list is available, and build the
+  // Building/Plot/Shop Name options for it once the properties list is available.
+  // Refs ensure each runs only once so a user's later change isn't overwritten.
+  const areaPrefilledRef = useRef(false);
+  const propertyOptionsPrefilledRef = useRef(false);
+  const [prefilledArea, setPrefilledArea] = useState(null);
+
+  useEffect(() => {
+    if (areaPrefilledRef.current) return;
+    const areas = rentANDLeaseArea?.rentAndLease?.Area;
+    const pd = currentStepData?.propertyDetails;
+    if (!areas?.length || !pd) return;
+
+    const savedArea = pd.area;
+    const code =
+      pd.areaCode ||
+      pd.selectedProperty?.areaCode ||
+      (savedArea && typeof savedArea === "object" ? savedArea.code : savedArea);
+    if (!code) return;
+
+    const match = areas.find((item) => String(item?.code).toLowerCase() === String(code).toLowerCase());
+    if (match) {
+      setValue("area", match, { shouldValidate: true });
+      setPrefilledArea(match);
+    }
+    areaPrefilledRef.current = true;
+  }, [rentANDLeaseArea, currentStepData, setValue]);
+
+  useEffect(() => {
+    if (propertyOptionsPrefilledRef.current || !prefilledArea || !filteredProperties?.length) return;
+    filterProperties(prefilledArea);
+    propertyOptionsPrefilledRef.current = true;
+  }, [prefilledArea, filteredProperties]);
+
   const handleBillingPeriod = (val) => {
     const dueDateRLData = dueDateRL?.["rl-services-masters"]?.DueDate;
 
@@ -451,6 +485,8 @@ const RentAndLeasePropertyDetails = ({
       setValue("gstAmount", totalGST);
     }
   }, [rentANDLeaseTaxRates?.rentAndLease?.TaxRates]);
+
+  console.log("getPropertyFiltered",getPropertyFiltered)
 
   return (
     <form onSubmit={handleSubmit(onSubmit)}>

@@ -1,10 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { LabelFieldPair, CardLabel, TextInput, CardLabelError } from "@mseva/digit-ui-react-components";
 import { useLocation } from "react-router-dom";
 
 const SelectEmployeePhoneNumber = ({ t, config, onSelect, formData = {}, userType, register, errors }) => {
   const { pathname: url } = useLocation();
   const [iserror, setError] = useState(false);
+  const tenantId = Digit.ULBService.getCurrentTenantId();
+  const isEdit = url.includes("/edit/");
+  const isStateLevelTenant = tenantId === "pb.punjab";
+  const isPhoneDisabled = !isEdit && isStateLevelTenant && !formData?.SelectEmployeeUlb?.code;
+  const mobileVal = formData?.[config.key]?.mobileNumber || "";
+
+  useEffect(() => {
+    if (!mobileVal) {
+      setError(false);
+    }
+  }, [mobileVal]);
   let isMobile = window.Digit.Utils.browser.isMobile();
   const inputs = [
     {
@@ -47,10 +58,13 @@ const SelectEmployeePhoneNumber = ({ t, config, onSelect, formData = {}, userTyp
                 key={input.name}
                 value={formData?.[config.key]?.[input.name] || ""}
                 onChange={(e) => setValue(e.target.value, input.name, validate(e.target.value, input))}
-                disable={false}
+                disabled={isPhoneDisabled}
+                disable={isPhoneDisabled}
                 placeholder={t(input.placeHolder)}
                 defaultValue={undefined}
-                onBlur={(e) => validate(e.target.value, input)}
+                onBlur={(e) => {
+                  if (!isPhoneDisabled) validate(e.target.value, input);
+                }}
                 {...input.validation}
               />
             </div>

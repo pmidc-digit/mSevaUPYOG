@@ -151,7 +151,11 @@ const useBPAInbox = ({ tenantId, filters, config = {} }) => {
                 ?.split(".")
                 ?.join("_")}_REVENUE_${application.businessObject?.landInfo?.address?.locality?.code?.toUpperCase()}`
             : "NA",
-          status: application?.ProcessInstance?.state?.state,
+          status:
+            application?.businessObject?.applicationStatus ||
+            application?.businessObject?.status ||
+            application?.ProcessInstance?.state?.applicationStatus ||
+            application?.ProcessInstance?.state?.state,
           state: application?.ProcessInstance?.state?.state,
           professionalOwner:
             application?.businessObject?.tradeLicenseDetail?.additionalDetail?.owners?.[0]?.name ||

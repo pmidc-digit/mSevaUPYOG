@@ -1,5 +1,5 @@
 import { PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
-import React from "react";
+import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
 
@@ -8,6 +8,15 @@ const EmployeeApp = ({ path, url, userType }) => {
   const location = useLocation();
   const mobileView = innerWidth <= 640;
   const tenantId = Digit.ULBService.getCurrentTenantId();
+  useEffect(() => {
+    return () => {
+      try {
+        window.sessionStorage.removeItem(`HRMS_INBOX_SEARCH_PARAMS_${tenantId}`);
+      } catch (e) {
+        // Ignore storage errors
+      }
+    };
+  }, [tenantId]);
   const inboxInitialState = {
     searchParams: {
       tenantId: tenantId,
@@ -55,9 +64,9 @@ const EmployeeApp = ({ path, url, userType }) => {
       });
     }
     // Employee Mapping
-    else if (pathname.includes("/empMaping")) {
+    else if (pathname.includes("/empMaping") || pathname.includes("/empJurisSearch")) {
       baseCrumbs.push({
-        path: `${path}/empMaping`,
+        path: pathname.includes("/empJurisSearch") ? `${path}/empJurisSearch` : `${path}/empMaping`,
         content: t("HR_EMPLOYEE_MAPPING") || "Employee Mapping",
         show: true,
         isclickable: false,
@@ -129,7 +138,7 @@ const EmployeeApp = ({ path, url, userType }) => {
     <Switch>
       <React.Fragment>
         <div className="ground-container">
-          <div className="hrms-breadcrumb-wrapper">
+          <div className="hrms-breadcrumb-wrapper digit-inbox-breadcrumb-wrap">
             <BreadCrumb 
               crumbs={crumbs}
               className="hrms-breadcrumb"
@@ -149,6 +158,7 @@ const EmployeeApp = ({ path, url, userType }) => {
           <PrivateRoute path={`${path}/edit/:tenantId/:id`} component={() => <EditEmpolyee />} />
           <PrivateRoute path={`${path}/report/rainmaker-hrms/HRMSEmployeewiseReport`} component={() => <HRMSEmployeewiseReport />} />
           <PrivateRoute path={`${path}/empMaping`} component={() => <EmpMaping />} />
+          <PrivateRoute path={`${path}/empJurisSearch`} component={() => <EmpMaping hideMappingControls showRoles showExport isJurisdictionSearch />} />
         </div>
       </React.Fragment>
     </Switch>

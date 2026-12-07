@@ -8,7 +8,8 @@ const styles = {
 
   heroTitle: { margin: "1rem", fontSize: "24px", fontWeight: 700, color: "#0b0c0c", lineHeight: 1.3 },
   formCard: {
-    padding: "20px",
+    // PropertySearchForm pads its own body and footer bar
+    padding: 0,
     borderRadius: "12px",
     backgroundColor: "#ffffff",
     border: "1px solid #e0e3eb",
@@ -18,6 +19,21 @@ const styles = {
     minWidth: 0,
   },
   resultsWrap: { marginTop: "20px", width: "100%", minWidth: 0, boxSizing: "border-box" },
+  // Mirrors .employee .pt-new-inbox-application-button for citizen pages, where that rule doesn't apply
+  citizenPrimaryButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: "42px",
+    padding: "9px 13px",
+    borderRadius: "8px",
+    fontSize: "0.84rem",
+    fontWeight: 700,
+    textDecoration: "none",
+    border: "1px solid var(--mseva-green-800, #216f17)",
+    background: "var(--mseva-green-800, #216f17)",
+    color: "#ffffff",
+  },
 };
 
 const PTSearchFields = {
@@ -307,9 +323,17 @@ const Search = () => {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "16px" }}>
         <h1 style={styles.heroTitle}>{t("SEARCH_PROPERTY")}</h1>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: "12px", marginLeft: "auto" }}>
-          <Link to="/digit-ui/employee/pt/new-application" className="pt-new-inbox-application-button">{t("ES_TITLE_NEW_REGISTRATION")}</Link>
-          <Link to="/digit-ui/employee/pt/search" className="pt-new-inbox-secondary-link">{t("PT_SEARCH_PROPERTY")}</Link>
-          <Link to="/digit-ui/employee/pt/application-search" className="pt-new-inbox-secondary-link">{t("ES_COMMON_APPLICATION_SEARCH")}</Link>
+          {isCitizen ? (
+            // Citizens only get the registration button; the button classes are styled under .employee only, hence inline style
+            <Link to="/digit-ui/citizen/pt/property/create-application" className="pt-new-inbox-application-button" style={styles.citizenPrimaryButton}>
+              {t("ES_TITLE_NEW_REGISTRATION")}
+            </Link>
+          ) : (
+            <React.Fragment>
+              <Link to="/digit-ui/employee/pt/new-application" className="pt-new-inbox-application-button">{t("ES_TITLE_NEW_REGISTRATION")}</Link>
+              <Link to="/digit-ui/employee/pt/application-search" className="pt-new-inbox-secondary-link">{t("ES_COMMON_APPLICATION_SEARCH")}</Link>
+            </React.Fragment>
+          )}
         </div>
       </div>
       <div style={styles.formCard}>

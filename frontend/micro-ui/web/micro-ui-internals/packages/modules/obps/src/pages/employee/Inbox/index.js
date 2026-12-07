@@ -183,10 +183,8 @@ const Inbox = ({ parentRoute }) => {
     ];
   }, []);
 
-  // const effectiveTenantId =
-  //   isEmployee && tenantId === "pb.punjab" ? formState?.selectedTenantId?.tenantId || cities?.[0]?.code || tenantId : tenantId;
-
-  const effectiveTenantId = tenantId === "pb.punjab" ? tenantId : tenantId;
+  const effectiveTenantId =
+    isEmployee && tenantId === "pb.punjab" ? formState?.selectedTenantId?.tenantId || cities?.[0]?.code || tenantId : tenantId;
 
   useEffect(() => {
     if (!(isEmployee && tenantId === "pb.punjab")) return;
@@ -633,6 +631,7 @@ const Inbox = ({ parentRoute }) => {
           topBar={
             <InboxTopBar
               statuses={filteredTopBarStatuses}
+              useWorkflowStatusKeys
               activeTab={activeStatusTab}
               onTabClick={onStatusTabClick}
               searchValue={topBarSearch}

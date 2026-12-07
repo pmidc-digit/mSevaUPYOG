@@ -2,6 +2,7 @@ package org.egov.user.web.controller;
 
 import org.egov.tracer.model.CustomException;
 import org.egov.tracer.model.ServiceCallException;
+import org.egov.user.domain.exception.DuplicateUserNameException;
 import org.egov.user.domain.exception.InvalidNonLoggedInUserUpdatePasswordRequestException;
 import org.egov.user.domain.exception.InvalidUpdatePasswordRequestException;
 import org.egov.user.domain.exception.UserNotFoundException;
@@ -82,7 +83,20 @@ public class PasswordNoLoginControllerTest {
                         .content("{\"userName\":\"emp01\",\"otpReference\":\"123456\",\"newPassword\":\"Pass@123\",\"tenantId\":\"pb\",\"type\":\"EMPLOYEE\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("invalid_request"))
-                .andExpect(jsonPath("$.error_description").value("User not found"));
+                .andExpect(jsonPath("$.error_description").value("User 'emp01' not found in tenant 'pb'"));
+    }
+
+    @Test
+    public void test_nologin_update_duplicate_user_returns_oauth2_error_format() throws Exception {
+        doThrow(new DuplicateUserNameException(UserSearchCriteria.builder().userName("emp01").build()))
+                .when(userService).updatePasswordForNonLoggedInUser(any(), any());
+
+        mockMvc.perform(post("/password/nologin/_update")
+                        .contentType(MediaType.APPLICATION_JSON_UTF8)
+                        .content("{\"userName\":\"emp01\",\"otpReference\":\"123456\",\"newPassword\":\"Pass@123\",\"tenantId\":\"pb.testing\",\"type\":\"EMPLOYEE\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invalid_request"))
+                .andExpect(jsonPath("$.error_description").value("Multiple users found for 'emp01' in tenant 'pb.testing'"));
     }
 
     @Test

@@ -69,12 +69,11 @@ function PropertyOwners({ owners }) {
                 ></div>
                 {owner?.values?.map((value, index) => {
                   if (value.map === true && value.value !== "N/A") {
-                    return <Row key={t(value.title)} label={t(value.title)} text={<img src={t(value.value)} alt="" privacy={value?.privacy} />} />;
+                    return <Row key={`${value.title}-${index}`} label={t(value.title)} text={<img src={t(value.value)} alt="" privacy={value?.privacy} />} />;
                   }
                   return (
-                    <span>
+                    <span key={`${value.title}-${index}`}>
                       <Row
-                        key={t(value.title)}
                         label={!checkLocation ? t(value.title) : `${t(value.title)}`}
                         text={t(value.value) || "N/A"}
                         last={index === value?.values?.length - 1}

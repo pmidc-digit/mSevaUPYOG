@@ -66,10 +66,10 @@ const useSearchApplicationTableConfig = () => {
         },
         {
           Header: t("PT_COMMON_TABLE_COL_STATUS_LABEL"),
-          accessor: "applicationStatus",
+          accessor: (row) => (row?.applicationStatus ? t(`FIRENOC_${row.applicationStatus}`) : "-"),
           id: "applicationStatus",
           disableSortBy: true,
-          Cell: ({ row }) => GetCell(row.original["applicationStatus"] ? t(row.original["applicationStatus"]) : "-"),
+          Cell: ({ row }) => GetCell(row.original["applicationStatus"] ? t(`FIRENOC_${row.original["applicationStatus"]}`) : "-"),
         },
         {
           Header: t("NOC_TENANT_ID") || "Tenant Id",

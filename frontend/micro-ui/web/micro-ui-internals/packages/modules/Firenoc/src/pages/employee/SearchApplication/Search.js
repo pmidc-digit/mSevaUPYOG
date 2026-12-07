@@ -32,7 +32,7 @@ const SearchApplication = ({ tenantId, t, onSubmit, data, error, isLoading, Coun
       data?.map((data) => ({
         [t("NOC_APPLICATION_NUMBER")]: data?.applicationNo || "-",
         [t("TL_COMMON_TABLE_COL_APP_DATE")]: data?.date || "-",
-        [t("PT_COMMON_TABLE_COL_STATUS_LABEL")]: data?.applicationStatus ? t(`${data.applicationStatus}`) : "-",
+        [t("PT_COMMON_TABLE_COL_STATUS_LABEL")]: data?.applicationStatus ? t(`FIRENOC_${data.applicationStatus}`) : "-",
       })),
     [data]
   );

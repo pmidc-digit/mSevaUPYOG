@@ -176,6 +176,7 @@ const useInboxTableConfig = ({ enableColumnSearch = false,
   const localTable = useLocalColumnSearch(tableColumnConfig, Array.isArray(table) ? table : [], enableColumnSearch);
 
   return {
+    customTableWrapperClassName: "noc-inbox-table-scroll",
     getCellProps: (cellInfo) => {
       return {
         style: {

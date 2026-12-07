@@ -1,14 +1,21 @@
 import { Dropdown, Hamburger, NotificationBell, TopBar as TopBarComponent } from "@mseva/digit-ui-react-components";
-import React from "react";
+import React, { useState, useEffect } from "react";
 import "./EmployeeProfileMenu.scss";
 import { useHistory, useLocation } from "react-router-dom";
 import ChangeCity from "../ChangeCity";
 import ChangeLanguage from "../ChangeLanguage";
 import ProfessionalChangeCity from "../ProfessionalChangeCity";
 
+const getUserInitials = (name) => {
+  if (!name || typeof name !== "string") return "E";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
 const TextToImg = (props) => (
   <span className="user-img-txt" onClick={props.toggleMenu} title={props.name}>
-    {props?.name?.[0]?.toUpperCase()}
+    {getUserInitials(props?.name)}
   </span>
 );
 
@@ -46,8 +53,8 @@ const TopBar = ({
         const userInfoString = JSON.stringify(userDetails);
         sessionStorage.setItem("userInfoData", userInfoString);
         localStorage.setItem("user-info", userInfoString);
-        const thumbs = userDetails?.photo?.split(",")
-        setProfilePic(thumbs?.at(0))
+        const thumbs = userDetails?.photo?.split(",").map((s) => s.trim()).filter(Boolean);
+        setProfilePic(thumbs?.[0] || null);
       }
     }
   }, [profilePic !== null, userDetails?.info?.uuid]);
@@ -63,6 +70,35 @@ const TopBar = ({
   const CitizenHomePageTenantId = Digit.ULBService.getCitizenCurrentTenant(true);
 
   const history = useHistory();
+  const textScaleSteps = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
+
+  const [textScale, setTextScale] = useState(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("digit_emp_text_scale"));
+      return textScaleSteps.includes(saved) ? saved : 100;
+    } catch (e) {
+      return 100;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = textScale === 100 ? "" : `${textScale}%`;
+    try {
+      window.localStorage.setItem("digit_emp_text_scale", String(textScale));
+    } catch (e) {}
+  }, [textScale]);
+
+  const changeTextScale = (delta) => {
+    if (delta === 0) {
+      setTextScale(100);
+      return;
+    }
+    const idx = textScaleSteps.indexOf(textScale);
+    const defaultIdx = textScaleSteps.indexOf(100);
+    const nextIdx = Math.min(textScaleSteps.length - 1, Math.max(0, (idx === -1 ? defaultIdx : idx) + delta));
+    setTextScale(textScaleSteps[nextIdx]);
+  };
+
   const { pathname } = useLocation();
 
   const topbarStyle = mobileView
@@ -79,12 +115,8 @@ const TopBar = ({
     : {
         display: "flex",
         alignItems: "center",
-        padding: "12px 24px",
+        padding: "10px 24px",
         gap: "16px",
-        background: "linear-gradient(90deg, rgba(255,255,255,0.98), rgba(250,255,250,0.98))",
-        boxShadow: "0 8px 26px rgba(15, 23, 42, 0.06)",
-        borderBottom: "1px solid rgba(15, 23, 42, 0.06)",
-        backdropFilter: "blur(6px)",
       };
 
   const conditionsToDisableNotificationCountTrigger = () => {
@@ -259,16 +291,25 @@ const TopBar = ({
   }
 
   return (
-    <div className="topbar" style={topbarStyle}>
-      {mobileView ? <Hamburger handleClick={toggleSidebar} color="#9E9E9E" /> : null}
+    <div className="topbar digit-emp-topbar" style={topbarStyle}>
+      {mobileView ? (
+        <div className="digit-emp-hamburger-wrap">
+          <Hamburger handleClick={toggleSidebar} color="#1e3a8a" />
+        </div>
+      ) : null}
       <div onClick={() => history.push("/digit-ui/employee")} className="employee-mseva-brand-mark">
-        <img src="/digit-ui/mseva-punjab-logo.jpeg" alt="mSeva Punjab Local Government" />
+        <img src="/digit-ui/mseva-punjab-logo-cropped.jpeg" alt="mSeva Punjab Local Government" />
       </div>
       <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", minWidth: 0 }}>
         {loggedin && (
-          <span className="employee-topbar-greeting" title={userDetails?.info?.name || userDetails?.info?.userInfo?.name || "Employee"}>
-            {t("Hi")}, <strong>{userDetails?.info?.name || userDetails?.info?.userInfo?.name || "Employee"}</strong>
-          </span>
+          <div className="employee-topbar-greeting" title={userDetails?.info?.name || userDetails?.info?.userInfo?.name || "Employee"}>
+            <div className="digit-emp-topbar-greet-main">
+              {t("Hi")}, <strong>{userDetails?.info?.name || userDetails?.info?.userInfo?.name || "Employee"}</strong> <span aria-hidden="true">👋</span>
+            </div>
+            <div className="digit-emp-topbar-greet-sub">
+              {t("ES_COMMON_WELCOME_TO_MSEVA") !== "ES_COMMON_WELCOME_TO_MSEVA" ? t("ES_COMMON_WELCOME_TO_MSEVA") : "Welcome to mSeva"}
+            </div>
+          </div>
         )}
         {!loggedin && (
           <p className="ulb" style={mobileView ? { fontSize: "14px", display: "inline-block" } : {}}>
@@ -276,7 +317,38 @@ const TopBar = ({
           </p>
         )}
         {!mobileView && (
-          <div className={mobileView ? "right" : "flex-right right w-80 column-gap-15 margin-right-50"} style={!loggedin ? { width: "80%" } : {}}>
+          <div className={mobileView ? "right" : "flex-right right w-80 column-gap-15"} style={!loggedin ? { width: "80%" } : {}}>
+            <div className="digit-emp-text-zoom" role="group" aria-label="Text size controls">
+              <button
+                type="button"
+                className={`digit-emp-zoom-btn${textScale < 100 ? " is-active" : ""}`}
+                onClick={() => changeTextScale(-1)}
+                disabled={textScale <= 50}
+                title={`Decrease text size (${textScale}%)`}
+                aria-label="Decrease text size"
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                className={`digit-emp-zoom-btn${textScale === 100 ? " is-active" : ""}`}
+                onClick={() => changeTextScale(0)}
+                title={`Reset text size (${textScale}%)`}
+                aria-label="Reset text size"
+              >
+                A
+              </button>
+              <button
+                type="button"
+                className={`digit-emp-zoom-btn${textScale > 100 ? " is-active" : ""}`}
+                onClick={() => changeTextScale(1)}
+                disabled={textScale >= 200}
+                title={`Increase text size (${textScale}%)`}
+                aria-label="Increase text size"
+              >
+                A+
+              </button>
+            </div>
             <div className="left">
               {!window.location.href.includes("employee/user/login") && !window.location.href.includes("employee/user/language-selection") && (
                 <ChangeCity dropdown={true} t={t} />
@@ -296,10 +368,15 @@ const TopBar = ({
                   style={mobileView ? { right: 0 } : {}}
                   optionCardStyles={{ left: "auto", right: 0 }}
                   customSelector={
-                    profilePic == null ? (
+                    !profilePic ? (
                       <TextToImg name={userDetails?.info?.name || userDetails?.info?.userInfo?.name || "Employee"} />
                     ) : (
-                      <img src={profilePic || "/placeholder.svg"} style={{ height: "48px", width: "48px", borderRadius: "50%" }} />
+                      <img
+                        src={profilePic}
+                        alt={userDetails?.info?.name || "Employee"}
+                        onError={() => setProfilePic(null)}
+                        style={{ height: "38px", width: "38px", borderRadius: "50%", objectFit: "cover" }}
+                      />
                     )
                   }
                 />

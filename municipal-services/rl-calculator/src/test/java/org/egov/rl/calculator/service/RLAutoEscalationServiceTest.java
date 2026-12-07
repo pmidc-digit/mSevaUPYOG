@@ -1,5 +1,6 @@
 package org.egov.rl.calculator.service;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -12,8 +13,11 @@ import org.egov.rl.calculator.util.PropertyUtil;
 import org.egov.rl.calculator.util.RLConstants;
 import org.egov.rl.calculator.web.models.AllotmentDetails;
 import org.egov.rl.calculator.web.models.AllotmentRequest;
+import org.egov.rl.calculator.web.models.AllotmentSearchResponse;
 import org.egov.rl.calculator.web.models.RLProperty;
 import org.egov.rl.calculator.web.models.RentRevision;
+import org.egov.rl.calculator.web.models.User;
+import org.egov.rl.calculator.web.models.UserDetailResponse;
 import org.egov.rl.calculator.web.models.property.AuditDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +26,10 @@ import org.mockito.ArgumentCaptor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -33,7 +40,10 @@ class RLAutoEscalationServiceTest {
     private static final ZoneId IST = ZoneId.of(RLConstants.TIME_ZONE);
 
     private ObjectMapper mapper;
+    private UserService userService;
     private Configurations config;
+    private ServiceRequestRepository serviceRequestRepository;
+    private DemandRepository demandRepository;
     private Producer producer;
     private PropertyUtil propertyUtil;
     private RLAutoEscalationService service;
@@ -41,11 +51,14 @@ class RLAutoEscalationServiceTest {
     @BeforeEach
     void setUp() {
         mapper = new ObjectMapper();
-        UserService userService = mock(UserService.class);
+        mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        userService = mock(UserService.class);
         config = new Configurations();
         config.setUpdateAllotmentTopic("update-rl-allotment");
-        ServiceRequestRepository serviceRequestRepository = mock(ServiceRequestRepository.class);
-        DemandRepository demandRepository = mock(DemandRepository.class);
+        config.setRlServiceHost("http://localhost:8182");
+        config.setRlSearchEndpoint("/rl-services/allotment/v1/_search");
+        serviceRequestRepository = mock(ServiceRequestRepository.class);
+        demandRepository = mock(DemandRepository.class);
         producer = mock(Producer.class);
         propertyUtil = mock(PropertyUtil.class);
 
@@ -313,5 +326,106 @@ class RLAutoEscalationServiceTest {
         verify(producer, times(2)).push(eq("update-rl-allotment"), captor.capture());
         assertEquals(new BigDecimal("1684.75"),
                 captor.getValue().getAllotment().get(0).getRentRevisions().get(0).getRevisedRent());
+    }
+
+    @Test
+    void testKafkaPushFailureRollsBackInMemoryRevisions() {
+        long rev2023 = istStartOfDay(2023, 11, 20);
+        long rev2026 = istStartOfDay(2026, 11, 20);
+        long runAt2026Dec = istStartOfDay(2026, 12, 7);
+
+        AuditDetails originalAudit = AuditDetails.builder()
+                .createdBy("user-1")
+                .createdTime(1000L)
+                .lastModifiedBy("user-1")
+                .lastModifiedTime(1000L)
+                .build();
+        RentRevision initial = RentRevision.builder()
+                .id("rev-1")
+                .allotmentId("allot-fail")
+                .revisedRent(new BigDecimal("2590.00"))
+                .revisionDate(rev2023)
+                .nextRevisionDate(rev2026)
+                .incrementPercentage(new BigDecimal("15.00"))
+                .tenantId("pb.jaitu")
+                .active(true)
+                .auditDetails(originalAudit)
+                .build();
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-fail")
+                .applicationNumber("PB-RL-2026-27-000008")
+                .propertyId("PROP-8")
+                .tenantId("pb.jaitu")
+                .additionalDetails(buildAdditionalDetailsWithPropArray(36, null, "2590.00"))
+                .build();
+        allotment.addRentRevisionsItem(initial);
+
+        doThrow(new RuntimeException("Kafka unavailable"))
+                .when(producer).push(eq("update-rl-allotment"), any(AllotmentRequest.class));
+
+        assertThrows(RuntimeException.class,
+                () -> service.processAllotmentEscalation(allotment, new RequestInfo(), runAt2026Dec));
+
+        assertEquals(1, allotment.getRentRevisions().size());
+        assertTrue(Boolean.TRUE.equals(allotment.getRentRevisions().get(0).getActive()));
+        assertEquals("user-1", allotment.getRentRevisions().get(0).getAuditDetails().getLastModifiedBy());
+        assertEquals(1000L, allotment.getRentRevisions().get(0).getAuditDetails().getLastModifiedTime());
+    }
+
+    @Test
+    void testProcessAutoEscalationPaginatesAcrossMultiplePages() {
+        User sysUser = User.builder().uuid("sys-uuid").roles(Collections.emptyList()).build();
+        when(userService.searchSystemUser()).thenReturn(
+                new UserDetailResponse(null, Collections.singletonList(sysUser)));
+        when(demandRepository.getDistinctTenantIds()).thenReturn(Collections.singletonList("pb.jaitu"));
+
+        long futureRev = istStartOfDay(2028, 1, 1);
+        List<AllotmentDetails> page1 = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            AllotmentDetails item = AllotmentDetails.builder()
+                    .id("id-" + i)
+                    .applicationNumber("APP-" + i)
+                    .tenantId("pb.jaitu")
+                    .build();
+            item.addRentRevisionsItem(RentRevision.builder()
+                    .id("rev-" + i)
+                    .revisedRent(new BigDecimal("1000.00"))
+                    .revisionDate(istStartOfDay(2025, 1, 1))
+                    .nextRevisionDate(futureRev)
+                    .incrementPercentage(new BigDecimal("10.00"))
+                    .active(true)
+                    .build());
+            page1.add(item);
+        }
+
+        AllotmentDetails pagedTarget = AllotmentDetails.builder()
+                .id("9f9b35a5-c270-4d3a-813e-25f54785e30f")
+                .applicationNumber("APP-201")
+                .tenantId("pb.jaitu")
+                .additionalDetails(buildAdditionalDetailsWithPropArray(36, null, "2590.00"))
+                .build();
+        pagedTarget.addRentRevisionsItem(RentRevision.builder()
+                .id("92d728af-f2e0-5ee1-bd26-7fbdbb1ad0fd")
+                .revisedRent(new BigDecimal("2590.00"))
+                .revisionDate(istStartOfDay(2023, 11, 20))
+                .nextRevisionDate(istStartOfDay(2026, 11, 20))
+                .incrementPercentage(new BigDecimal("15.00"))
+                .active(true)
+                .build());
+
+        when(serviceRequestRepository.fetchResult(argThat(sb -> sb != null && sb.toString().contains("offset=0")), any()))
+                .thenReturn(Optional.of(AllotmentSearchResponse.builder().allotment(page1).build()));
+        when(serviceRequestRepository.fetchResult(argThat(sb -> sb != null && sb.toString().contains("offset=200")), any()))
+                .thenReturn(Optional.of(AllotmentSearchResponse.builder().allotment(Collections.singletonList(pagedTarget)).build()));
+
+        service.processAutoEscalation();
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer, times(1)).push(eq("update-rl-allotment"), captor.capture());
+        AllotmentDetails escalatedAllotment = captor.getValue().getAllotment().get(0);
+        assertEquals("APP-201", escalatedAllotment.getApplicationNumber());
+        assertEquals(new BigDecimal("2978.50"), escalatedAllotment.getRentRevisions().get(1).getRevisedRent());
+        assertEquals(istStartOfDay(2029, 11, 20), escalatedAllotment.getRentRevisions().get(1).getNextRevisionDate());
     }
 }

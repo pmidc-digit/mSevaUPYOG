@@ -88,6 +88,9 @@ public class DemandService {
 	@Autowired
 	private BatchDemanService batchDemanService;
 
+	@Autowired(required = false)
+	private RLAutoEscalationService autoEscalationService;
+
 	private ExecutorService batchExecutor;
 
 	/** Cutoff sentinel meaning "no penalty applies yet" - used when an arrear demand cannot be dated. */
@@ -1352,8 +1355,10 @@ public class DemandService {
 		return Instant.ofEpochMilli(cutoffEpoch).atZone(ZoneId.of(RLConstants.TIME_ZONE)).toLocalDate().toString();
 	}
 
-	private List<AllotmentDetails> fetchApprovedAllotmentApplications(String tenantId, RequestInfo requestInfo,
-			String consumerCode, String propertyId) {
+	private static final int ALLOTMENT_SEARCH_PAGE_SIZE = 200;
+
+	private List<AllotmentDetails> fetchApprovedAllotmentApplicationsPage(String tenantId, RequestInfo requestInfo,
+			String consumerCode, String propertyId, int limit, int offset) {
 		RequestInfoWrapper requestInfoWrapper = RequestInfoWrapper.builder().requestInfo(requestInfo).build();
 
 		String baseHost = config.getRlServiceHost();
@@ -1365,10 +1370,12 @@ public class DemandService {
 		StringJoiner joiner = new StringJoiner(",");
 		statusSet.stream().filter(Objects::nonNull).map(Status::name).forEach(joiner::add);
 
-		UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseHost).path(basePath).queryParam("tenantId",
-				tenantId);
-		builder.queryParam("status", joiner.toString());
-		builder.queryParam("isExpaireFlag", false);
+		UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseHost).path(basePath)
+				.queryParam("tenantId", tenantId)
+				.queryParam("status", joiner.toString())
+				.queryParam("isExpaireFlag", false)
+				.queryParam("limit", limit)
+				.queryParam("offset", offset);
 		if (consumerCode != null && !consumerCode.trim().isEmpty()) {
 			builder.queryParam("applicationNumbers", consumerCode.trim());
 		}
@@ -1387,13 +1394,15 @@ public class DemandService {
 					: Collections.emptyList();
 
 			// Fallback: If consumerCode was passed and no allotment found by applicationNumbers, try searching by propertyId
-			if (CollectionUtils.isEmpty(allotments) && consumerCode != null && !consumerCode.trim().isEmpty()
+			if (offset == 0 && CollectionUtils.isEmpty(allotments) && consumerCode != null && !consumerCode.trim().isEmpty()
 					&& (propertyId == null || propertyId.trim().isEmpty())) {
 				UriComponentsBuilder fallbackBuilder = UriComponentsBuilder.fromHttpUrl(baseHost).path(basePath)
 						.queryParam("tenantId", tenantId)
 						.queryParam("status", joiner.toString())
 						.queryParam("isExpaireFlag", false)
-						.queryParam("propertyId", consumerCode.trim());
+						.queryParam("propertyId", consumerCode.trim())
+						.queryParam("limit", limit)
+						.queryParam("offset", offset);
 				String fallbackUrl = fallbackBuilder.build().toUriString();
 				log.info("ALLOTMENT FALLBACK SEARCH URI (by propertyId): " + fallbackUrl);
 				Object fallbackResult = serviceRequestRepository.fetchResult(new StringBuilder(fallbackUrl), requestInfoWrapper);
@@ -1414,205 +1423,222 @@ public class DemandService {
 	}
 
 	public void generateBatchDemand(RequestInfo requestInfo, String tenantCode, String consumerCode, String propertyId) {
-		LocalDate currentDate = LocalDate.now(); // today
-
 		List<String> tenantIds = (tenantCode == null) ? demandRepository.getDistinctTenantIds()
 				: Arrays.asList(tenantCode);
 		log.info("Starting demand generation job for tenants: {} (consumerCode={}, propertyId={})", tenantIds, consumerCode, propertyId);
 
 		for (String tenantId : tenantIds) {
 			log.info("Generating demands for tenant: {}", tenantId);
-			Runnable task = new Runnable() {
+			Runnable task = () -> processTenantBatchDemand(tenantId, requestInfo, consumerCode, propertyId);
+			batchExecutor.submit(task);
+		}
+		log.info("Finished demand generation job.");
+	}
 
-				@Override
-				public void run() {
+	void processTenantBatchDemand(String tenantId, RequestInfo requestInfo, String consumerCode, String propertyId) {
+		LocalDate currentDate = LocalDate.now();
+		try {
+			RequestInfo effectiveRequestInfo = (requestInfo != null) ? requestInfo
+					: (autoEscalationService != null ? autoEscalationService.getDefaultRequestInfo() : new RequestInfo());
+			int batchSize = 10;
+			int totalDemandsGenerated = 0;
+			Map<String, List<BillingPeriod>> billingPeriodsCache = new HashMap<>();
+
+			int offset = 0;
+			while (true) {
+				List<AllotmentDetails> page = fetchApprovedAllotmentApplicationsPage(
+						tenantId, effectiveRequestInfo, consumerCode, propertyId, ALLOTMENT_SEARCH_PAGE_SIZE, offset);
+				if (CollectionUtils.isEmpty(page)) {
+					break;
+				}
+
+				List<Demand> pageDemandList = new ArrayList<>();
+				for (AllotmentDetails d : page) {
 					try {
-
-						List<AllotmentDetails> list = fetchApprovedAllotmentApplications(tenantId, requestInfo,
-								consumerCode, propertyId);
-						List<Demand> demandList = new ArrayList<>();
-						int batchSize = 10;
-						Map<String, List<BillingPeriod>> billingPeriodsCache = new HashMap<>();
-
-						list.forEach(d -> {
+						if (autoEscalationService != null) {
 							try {
-								String cycle = RLConstants.RL_MONTHLY_CYCLE;
-								JsonNode additionalDetails = d.getAdditionalDetails();
-								if (additionalDetails != null && additionalDetails.path("propertyDetails").get(0) != null) {
-									String rawCycle = additionalDetails.path("propertyDetails").get(0).path("feesPeriodCycle").asText();
-									if (rawCycle != null && !rawCycle.isEmpty() && !"null".equalsIgnoreCase(rawCycle)) {
-										cycle = rawCycle;
-									}
-								}
+								autoEscalationService.processAllotmentEscalation(d, effectiveRequestInfo);
+							} catch (Exception escEx) {
+								log.error("Error applying rent escalation before demand generation for application {}",
+										d.getApplicationNumber(), escEx);
+							}
+						}
 
-								// Check if the billing cycle is configured and active in MDMS billingPeriod.json for this tenant
-								String appTenant = (d.getTenantId() != null) ? d.getTenantId() : tenantId;
-								List<BillingPeriod> tenantBillingPeriods = billingPeriodsCache.computeIfAbsent(appTenant, t -> {
-									try {
-										return masterDataService.getBillingPeriod(requestInfo, t);
-									} catch (Exception e) {
-										log.warn("Could not fetch MDMS billingPeriod for tenant {}: {}", t, e.getMessage());
-										return Collections.emptyList();
-									}
-								});
+						String cycle = RLConstants.RL_MONTHLY_CYCLE;
+						JsonNode additionalDetails = d.getAdditionalDetails();
+						if (additionalDetails != null && additionalDetails.path("propertyDetails").get(0) != null) {
+							String rawCycle = additionalDetails.path("propertyDetails").get(0).path("feesPeriodCycle").asText();
+							if (rawCycle != null && !rawCycle.isEmpty() && !"null".equalsIgnoreCase(rawCycle)) {
+								cycle = rawCycle;
+							}
+						}
 
-								if (!isCycleActiveForTenant(tenantBillingPeriods, cycle)) {
-									log.info("Demand generation skipped for application {} ({}) in tenant {} - cycle '{}' is inactive or not present in MDMS billingPeriod",
-											d.getApplicationNumber(), d.getPropertyId(), appTenant, cycle);
-									return;
-								}
-
-								ZoneId zone = ZoneId.of(RLConstants.TIME_ZONE);
-								LocalDate today = LocalDate.now(zone);
-
-								Long legacyCutoff = null;
-								if (additionalDetails != null) {
-									try {
-										legacyCutoff = calculationService.readLegacyDateMillis(additionalDetails,
-												"lastPaidUpto", "lastPaidOn", "lastPaidDate",
-												RLConstants.LEGACY_LAST_BILLING_PERIOD_KEY, "lastBillingPeriod", "arrearEndDate");
-									} catch (Exception ex) {
-										log.warn("Ignoring unparseable legacy cutoff date for application {}: {}",
-												d.getApplicationNumber(), ex.getMessage());
-									}
-								}
-								LocalDate legacyCutoffDate = (legacyCutoff != null && legacyCutoff > 0)
-										? Instant.ofEpochMilli(legacyCutoff).atZone(zone).toLocalDate()
-										: null;
-
-								// 1. Audit all existing demands for this consumer to detect missing or cancelled periods (gaps)
-								List<Demand> consumerDemands = demandRepository.getDemandsForConsumer(appTenant, d.getApplicationNumber());
-								List<Demand> activeDemands = (consumerDemands != null)
-										? consumerDemands.stream().filter(dem -> Demand.DemandStatusEnum.ACTIVE.equals(dem.getStatus())).collect(Collectors.toList())
-										: new ArrayList<>();
-								List<Demand> rentDemands = (consumerDemands != null)
-										? consumerDemands.stream().filter(dem -> !isArrearOrAdvanceOnly(dem)).collect(Collectors.toList())
-										: new ArrayList<>();
-
-								LocalDate probeDate;
-								if (!CollectionUtils.isEmpty(rentDemands)) {
-									// Regular rent demands already exist for this consumer: start probing from the earliest billed period
-									long earliestDemandEpoch = rentDemands.stream()
-											.mapToLong(Demand::getTaxPeriodFrom)
-											.min()
-											.orElse(System.currentTimeMillis());
-
-									long initialEpoch = earliestDemandEpoch;
-									if (d.getStartDate() != null && d.getStartDate() > 0 && d.getStartDate() < earliestDemandEpoch) {
-										LocalDate leaseStart = Instant.ofEpochMilli(d.getStartDate()).atZone(zone).toLocalDate();
-										LocalDate earliestDemandDate = Instant.ofEpochMilli(earliestDemandEpoch).atZone(zone).toLocalDate();
-										// If lease started within the same FY or within 1 year before the first demand, probe from lease start
-										if (leaseStart.getYear() == earliestDemandDate.getYear() || leaseStart.plusYears(1).isAfter(earliestDemandDate)) {
-											initialEpoch = d.getStartDate();
-										}
-									}
-									probeDate = Instant.ofEpochMilli(initialEpoch).atZone(zone).toLocalDate();
-								} else if (legacyCutoffDate != null) {
-									// Legacy allotment with no regular rent demands yet: start probing right after legacy cutoff
-									probeDate = legacyCutoffDate.plusDays(1);
-								} else {
-									// If no demand exists till date: start from allotment lease startDate (or createdTime)
-									long initialEpoch = (d.getStartDate() != null && d.getStartDate() > 0)
-											? d.getStartDate()
-											: ((d.getCreatedTime() > 0) ? d.getCreatedTime() : System.currentTimeMillis());
-									probeDate = Instant.ofEpochMilli(initialEpoch).atZone(zone).toLocalDate();
-								}
-								if (legacyCutoffDate != null && !probeDate.isAfter(legacyCutoffDate)) {
-									probeDate = legacyCutoffDate.plusDays(1);
-								}
-
-								// 2. Step through missing periods financial-year wise up to current date without depending on MDMS
-								while (true) {
-									LocalDate[] period = getFinancialYearPeriod(probeDate, cycle);
-									LocalDate periodStart = period[0];
-									LocalDate periodEnd = period[1];
-
-									// Stop when period start is after today (do not generate future cycles)
-									if (periodStart.isAfter(today)) {
-										break;
-									}
-
-									// Skip if period ended on or before legacy billing/paid cutoff
-									if (legacyCutoffDate != null && !periodEnd.isAfter(legacyCutoffDate)) {
-										probeDate = periodEnd.plusDays(1);
-										continue;
-									}
-
-									long periodFrom = periodStart.atStartOfDay(zone).toInstant().toEpochMilli();
-									long periodTo = periodEnd.atTime(23, 59, 59).atZone(zone).toInstant().toEpochMilli();
-
-									// Stop if allotment ended before this period started
-									if (d.getEndDate() != null && d.getEndDate() > 0 && periodFrom > d.getEndDate()) {
-										break;
-									}
-
-									// Skip if period ended before allotment lease started
-									if (d.getStartDate() != null && d.getStartDate() > 0 && periodTo < d.getStartDate()) {
-										probeDate = periodEnd.plusDays(1);
-										continue;
-									}
-
-									long startDay = (d.getStartDate() != null && d.getStartDate() > periodFrom) ? d.getStartDate() : periodFrom;
-									long endDay = (d.getEndDate() != null && d.getEndDate() < periodTo && d.getEndDate() > 0) ? d.getEndDate() : periodTo;
-
-									// Inverted period safety check (cannot bill if start is after or equal to end)
-									if (startDay >= endDay) {
-										probeDate = periodEnd.plusDays(1);
-										continue;
-									}
-
-									// Check if an ACTIVE demand already covers this exact period (with 1000ms tolerance)
-									boolean activeDemandExists = activeDemands.stream().anyMatch(existing ->
-											(Math.abs(existing.getTaxPeriodFrom() - startDay) <= 1000 || Math.abs(existing.getTaxPeriodFrom() - periodFrom) <= 1000) &&
-											(Math.abs(existing.getTaxPeriodTo() - endDay) <= 1000 || Math.abs(existing.getTaxPeriodTo() - periodTo) <= 1000)
-									);
-
-									if (activeDemandExists) {
-										probeDate = periodEnd.plusDays(1);
-										continue;
-									}
-
-									long expiryDate = periodTo;
-
-									// Clone allotment to prevent mutating original dates across multiple period iterations
-									AllotmentDetails periodAllotment = mapper.convertValue(mapper.valueToTree(d), AllotmentDetails.class);
-									Demand demand = schedulerService.billGenerateByCycle(startDay, endDay, expiryDate, periodAllotment,
-											requestInfo, cycle);
-									if (demand != null) {
-										demandList.add(demand);
-										activeDemands.add(demand);
-									}
-
-									// Advance to next financial year cycle
-									probeDate = periodEnd.plusDays(1);
-								}
-							} catch (Exception ex) {
-								log.error("Error generating demands for application: {}", d.getApplicationNumber(), ex);
+						// Check if the billing cycle is configured and active in MDMS billingPeriod.json for this tenant
+						String appTenant = (d.getTenantId() != null) ? d.getTenantId() : tenantId;
+						List<BillingPeriod> tenantBillingPeriods = billingPeriodsCache.computeIfAbsent(appTenant, t -> {
+							try {
+								return masterDataService.getBillingPeriod(effectiveRequestInfo, t);
+							} catch (Exception e) {
+								log.warn("Could not fetch MDMS billingPeriod for tenant {}: {}", t, e.getMessage());
+								return Collections.emptyList();
 							}
 						});
 
-						log.info("Batch demand generation summary for tenant {}: total demands={}", tenantId, demandList.size());
-						if (demandList.isEmpty()) {
-							log.info("All demands have already been generated for tenant: {}", tenantId);
+						if (!isCycleActiveForTenant(tenantBillingPeriods, cycle)) {
+							log.info("Demand generation skipped for application {} ({}) in tenant {} - cycle '{}' is inactive or not present in MDMS billingPeriod",
+									d.getApplicationNumber(), d.getPropertyId(), appTenant, cycle);
+							continue;
 						}
-						demandList.forEach(d -> {
-							log.info("{} Demand generated for consumerCode: {} from: {} to: {} amount: {}",
-									currentDate, d.getConsumerCode(), d.getTaxPeriodFrom(), d.getTaxPeriodTo(), d.getMinimumAmountPayable());
-						});
 
-						batchDemanService.batchRun(demandList, batchSize, requestInfo);
+						ZoneId zone = ZoneId.of(RLConstants.TIME_ZONE);
+						LocalDate today = LocalDate.now(zone);
 
-					} catch (Exception e) {
-						log.error("Error while generating demands for tenant: " + tenantId, e);
+						Long legacyCutoff = null;
+						if (additionalDetails != null) {
+							try {
+								legacyCutoff = calculationService.readLegacyDateMillis(additionalDetails,
+										"lastPaidUpto", "lastPaidOn", "lastPaidDate",
+										RLConstants.LEGACY_LAST_BILLING_PERIOD_KEY, "lastBillingPeriod", "arrearEndDate");
+							} catch (Exception ex) {
+								log.warn("Ignoring unparseable legacy cutoff date for application {}: {}",
+										d.getApplicationNumber(), ex.getMessage());
+							}
+						}
+						LocalDate legacyCutoffDate = (legacyCutoff != null && legacyCutoff > 0)
+								? Instant.ofEpochMilli(legacyCutoff).atZone(zone).toLocalDate()
+								: null;
+
+						// 1. Audit all existing demands for this consumer to detect missing or cancelled periods (gaps)
+						List<Demand> consumerDemands = demandRepository.getDemandsForConsumer(appTenant, d.getApplicationNumber());
+						List<Demand> activeDemands = (consumerDemands != null)
+								? consumerDemands.stream().filter(dem -> Demand.DemandStatusEnum.ACTIVE.equals(dem.getStatus())).collect(Collectors.toList())
+								: new ArrayList<>();
+						List<Demand> rentDemands = (consumerDemands != null)
+								? consumerDemands.stream().filter(dem -> !isArrearOrAdvanceOnly(dem)).collect(Collectors.toList())
+								: new ArrayList<>();
+
+						LocalDate probeDate;
+						if (!CollectionUtils.isEmpty(rentDemands)) {
+							// Regular rent demands already exist for this consumer: start probing from the earliest billed period
+							long earliestDemandEpoch = rentDemands.stream()
+									.mapToLong(Demand::getTaxPeriodFrom)
+									.min()
+									.orElse(System.currentTimeMillis());
+
+							long initialEpoch = earliestDemandEpoch;
+							if (d.getStartDate() != null && d.getStartDate() > 0 && d.getStartDate() < earliestDemandEpoch) {
+								LocalDate leaseStart = Instant.ofEpochMilli(d.getStartDate()).atZone(zone).toLocalDate();
+								LocalDate earliestDemandDate = Instant.ofEpochMilli(earliestDemandEpoch).atZone(zone).toLocalDate();
+								// If lease started within the same FY or within 1 year before the first demand, probe from lease start
+								if (leaseStart.getYear() == earliestDemandDate.getYear() || leaseStart.plusYears(1).isAfter(earliestDemandDate)) {
+									initialEpoch = d.getStartDate();
+								}
+							}
+							probeDate = Instant.ofEpochMilli(initialEpoch).atZone(zone).toLocalDate();
+						} else if (legacyCutoffDate != null) {
+							// Legacy allotment with no regular rent demands yet: start probing right after legacy cutoff
+							probeDate = legacyCutoffDate.plusDays(1);
+						} else {
+							// If no demand exists till date: start from allotment lease startDate (or createdTime)
+							long initialEpoch = (d.getStartDate() != null && d.getStartDate() > 0)
+									? d.getStartDate()
+									: ((d.getCreatedTime() > 0) ? d.getCreatedTime() : System.currentTimeMillis());
+							probeDate = Instant.ofEpochMilli(initialEpoch).atZone(zone).toLocalDate();
+						}
+						if (legacyCutoffDate != null && !probeDate.isAfter(legacyCutoffDate)) {
+							probeDate = legacyCutoffDate.plusDays(1);
+						}
+
+						// 2. Step through missing periods financial-year wise up to current date without depending on MDMS
+						while (true) {
+							LocalDate[] period = getFinancialYearPeriod(probeDate, cycle);
+							LocalDate periodStart = period[0];
+							LocalDate periodEnd = period[1];
+
+							// Stop when period start is after today (do not generate future cycles)
+							if (periodStart.isAfter(today)) {
+								break;
+							}
+
+							// Skip if period ended on or before legacy billing/paid cutoff
+							if (legacyCutoffDate != null && !periodEnd.isAfter(legacyCutoffDate)) {
+								probeDate = periodEnd.plusDays(1);
+								continue;
+							}
+
+							long periodFrom = periodStart.atStartOfDay(zone).toInstant().toEpochMilli();
+							long periodTo = periodEnd.atTime(23, 59, 59).atZone(zone).toInstant().toEpochMilli();
+
+							// Stop if allotment ended before this period started
+							if (d.getEndDate() != null && d.getEndDate() > 0 && periodFrom > d.getEndDate()) {
+								break;
+							}
+
+							// Skip if period ended before allotment lease started
+							if (d.getStartDate() != null && d.getStartDate() > 0 && periodTo < d.getStartDate()) {
+								probeDate = periodEnd.plusDays(1);
+								continue;
+							}
+
+							long startDay = (d.getStartDate() != null && d.getStartDate() > periodFrom) ? d.getStartDate() : periodFrom;
+							long endDay = (d.getEndDate() != null && d.getEndDate() < periodTo && d.getEndDate() > 0) ? d.getEndDate() : periodTo;
+
+							// Inverted period safety check (cannot bill if start is after or equal to end)
+							if (startDay >= endDay) {
+								probeDate = periodEnd.plusDays(1);
+								continue;
+							}
+
+							// Check if an ACTIVE demand already covers this exact period (with 1000ms tolerance)
+							boolean activeDemandExists = activeDemands.stream().anyMatch(existing ->
+									(Math.abs(existing.getTaxPeriodFrom() - startDay) <= 1000 || Math.abs(existing.getTaxPeriodFrom() - periodFrom) <= 1000) &&
+									(Math.abs(existing.getTaxPeriodTo() - endDay) <= 1000 || Math.abs(existing.getTaxPeriodTo() - periodTo) <= 1000)
+							);
+
+							if (activeDemandExists) {
+								probeDate = periodEnd.plusDays(1);
+								continue;
+							}
+
+							long expiryDate = periodTo;
+
+							// Clone allotment to prevent mutating original dates across multiple period iterations
+							AllotmentDetails periodAllotment = mapper.convertValue(mapper.valueToTree(d), AllotmentDetails.class);
+							Demand demand = schedulerService.billGenerateByCycle(startDay, endDay, expiryDate, periodAllotment,
+									effectiveRequestInfo, cycle);
+							if (demand != null) {
+								pageDemandList.add(demand);
+								activeDemands.add(demand);
+							}
+
+							// Advance to next financial year cycle
+							probeDate = periodEnd.plusDays(1);
+						}
+					} catch (Exception ex) {
+						log.error("Error generating demands for application: {}", d.getApplicationNumber(), ex);
 					}
 				}
-			};
 
-		batchExecutor.submit(task);
+				if (!pageDemandList.isEmpty()) {
+					pageDemandList.forEach(d -> log.info("{} Demand generated for consumerCode: {} from: {} to: {} amount: {}",
+							currentDate, d.getConsumerCode(), d.getTaxPeriodFrom(), d.getTaxPeriodTo(), d.getMinimumAmountPayable()));
+					batchDemanService.batchRun(pageDemandList, batchSize, effectiveRequestInfo);
+					totalDemandsGenerated += pageDemandList.size();
+				}
 
+				if (page.size() < ALLOTMENT_SEARCH_PAGE_SIZE) {
+					break;
+				}
+				offset += ALLOTMENT_SEARCH_PAGE_SIZE;
+			}
+
+			log.info("Batch demand generation summary for tenant {}: total demands={}", tenantId, totalDemandsGenerated);
+			if (totalDemandsGenerated == 0) {
+				log.info("All demands have already been generated for tenant: {}", tenantId);
+			}
+		} catch (Exception e) {
+			log.error("Error while generating demands for tenant: " + tenantId, e);
 		}
-		log.info("Finished demand generation job.");
-
 	}
 
 	public void sendNotificationAndUpdateDemand(RequestInfo requestInfo, String tenantCode, String consumerCode) {

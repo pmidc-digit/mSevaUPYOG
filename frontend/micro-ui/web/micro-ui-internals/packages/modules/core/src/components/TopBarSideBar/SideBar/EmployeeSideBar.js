@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from "react";
 import SubMenu from "./SubMenu";
+import ChangeCity from "../../ChangeCity";
 import {
   Loader,
   SearchIcon,
@@ -18,15 +19,42 @@ import {
   CollectionIcon,
 } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
+import { useHistory } from "react-router-dom";
+
+// Old rainmaker report menu links ("report/{module}/{report}", "report-v2/{module}/{report}")
+// open in the new reports module instead of the old /employee/report app.
+const REPORT_URL_PATTERN = /^\/?(report|report-v2)\/([^/?#]+)\/([^/?#]+)\/?$/;
+const mapReportUrl = (url) => {
+  const match = typeof url === "string" ? url.trim().match(REPORT_URL_PATTERN) : null;
+  return match ? `/digit-ui/employee/reports/${match[1]}/${match[2]}/${match[3]}` : url;
+};
 import _ from "lodash";
 const { some, orderBy } = _;
 
 const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogout }) => {
+  const history = useHistory();
   const sidebarRef = useRef(null);
+  const searchInputRef = useRef(null);
   const { isLoading, data } = Digit.Hooks.useAccessControl();
   const [search, setSearch] = useState("");
   const [currentPath, setCurrentPath] = useState("");
   const { t } = useTranslation();
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (sidebarRef.current && !mobileView) {
+          expandNav();
+        }
+        setTimeout(() => {
+          searchInputRef.current?.focus();
+        }, 40);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileView]);
 
   const IconsObject = {
     home: <HomeIcon />,
@@ -53,7 +81,7 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
   }, [isLoading, mobileView]);
 
   const expandNav = () => {
-    sidebarRef.current.style.width = "350px";
+    sidebarRef.current.style.width = "330px";
     sidebarRef.current.style.overflow = "auto";
     sidebarRef.current.classList.remove("sidebar--collapsed");
     sidebarRef.current.querySelectorAll(".dropdown-link").forEach((el) => {
@@ -204,17 +232,10 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
 
   const navigateBack = () => {
     if (!currentPath) return;
-
     const pathArray = currentPath.split(".");
     pathArray.pop();
     setCurrentPath(pathArray.join("."));
     setSearch("");
-  };
-
-  const getBreadcrumbTitle = () => {
-    if (!currentPath) return "";
-    const pathArray = currentPath.split(".");
-    return pathArray[pathArray.length - 1];
   };
 
   const getIconComponent = (iconString) => {
@@ -236,13 +257,19 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
 
         return (
           <div key={index} className="submenu-container">
-            <div onClick={() => navigateToMenu(item.path)} className="sidebar-link" style={{ cursor: "pointer" }}>
+            <div
+              onClick={() => navigateToMenu(item.path)}
+              className="sidebar-link"
+              style={{ cursor: "pointer" }}
+            >
               <div className="actions">
                 {iconComponent}
                 <span id="sdbshvdsh">{trimModuleName}</span>
               </div>
-              <div>
-                <ArrowForward />
+              <div className="digit-emp-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <path d="M9 6L15 12L9 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </div>
             </div>
           </div>
@@ -267,20 +294,20 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
 
   const renderSearch = () => {
     return (
-      <div className="submenu-container">
-        <div className="sidebar-link">
-          <div className="actions search-icon-wrapper">
-            <SearchIcon className="search-icon" />
-            <input
-              className="employee-search-input"
-              type="text"
-              placeholder={t("ACTION_TEST_SEARCH")}
-              name="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              disabled={currentPath !== ""}
-            />
-          </div>
+      <div className="digit-emp-sidebar-search">
+        <div className="actions search-icon-wrapper">
+          <SearchIcon className="search-icon" />
+          <input
+            ref={searchInputRef}
+            className="employee-search-input"
+            type="text"
+            placeholder={t("ACTION_TEST_SEARCH") !== "ACTION_TEST_SEARCH" ? t("ACTION_TEST_SEARCH") : "Search menu..."}
+            name="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            disabled={currentPath !== ""}
+          />
+          <span className="digit-emp-kbd">Ctrl + K</span>
         </div>
       </div>
     );
@@ -304,7 +331,7 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
       width: "100vw",
       height: "100vh",
       backgroundColor: "rgba(0, 0, 0, 0.5)",
-      zIndex: 9998,
+      zIndex: 99999,
       display: isSidebarOpen ? "block" : "none",
     };
 
@@ -315,9 +342,11 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
       width: "280px",
       height: "100vh",
       backgroundColor: "#fff",
-      zIndex: 9999,
+      zIndex: 100000,
       transition: "left 0.3s ease",
-      overflowY: "auto",
+      display: "flex",
+      flexDirection: "column",
+      overflow: "hidden",
       boxShadow: isSidebarOpen ? "2px 0 8px rgba(0,0,0,0.15)" : "none",
     };
 
@@ -325,62 +354,64 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
       <React.Fragment>
         <div style={mobileOverlayStyle} onClick={closeSidebar}></div>
         <div style={mobileSidebarStyle} className="employee-mobile-sidebar">
-          <div style={{ padding: "16px", borderBottom: "1px solid #e5e7eb", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontWeight: 600, fontSize: "16px", color: "#1f2937" }}>{currentPath ? getBreadcrumbTitle() : t("CORE_COMMON_MENU")}</span>
-            <button
-              onClick={closeSidebar}
-              style={{
-                background: "none",
-                border: "none",
-                fontSize: "24px",
-                cursor: "pointer",
-                color: "#6b7280",
-                padding: "4px 8px",
-              }}
-            >
-              ×
-            </button>
-          </div>
-
-          <div style={{ padding: "8px 0" }}>
-            {renderSearch()}
-
-            {currentPath && (
-              <div
-                onClick={navigateBack}
-                style={{
-                  padding: "12px 16px",
-                  cursor: "pointer",
-                  color: "#4f46e5",
-                  fontWeight: 500,
-                  borderBottom: "1px solid #e5e7eb",
-                }}
+          <div style={{ flexShrink: 0 }}>
+            <div className="digit-emp-mobile-header">
+              <img
+                src="/digit-ui/mseva-punjab-logo-cropped.jpeg"
+                alt="mSeva Punjab Local Government"
+                className="digit-emp-mobile-logo"
+              />
+              <button
+                type="button"
+                onClick={closeSidebar}
+                className="digit-emp-mobile-close"
+                aria-label="Close menu"
               >
-                ← Back
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
+
+            {!window.location.href.includes("employee/user/login") && !window.location.href.includes("employee/user/language-selection") && (
+              <div className="digit-emp-mobile-ulb">
+                <ChangeCity dropdown={true} t={t} mobileView={true} />
               </div>
             )}
 
+            <div style={{ paddingTop: "4px" }}>{renderSearch()}</div>
+          </div>
+
+          <div className="digit-emp-mobile-scroll">
+            {currentPath && (
+              <button type="button" onClick={navigateBack} className="digit-emp-sidebar-back">
+                ← Back
+              </button>
+            )}
             {convertItemsForSubMenu(displayItems)}
           </div>
 
-          {handleLogout && (
-            <div style={{ borderTop: "1px solid #e5e7eb", padding: "16px" }}>
+          <div className="digit-emp-mobile-footer">
+            <button
+              type="button"
+              onClick={() => {
+                closeSidebar();
+                history.push("/digit-ui/employee/user/profile");
+              }}
+              className="digit-emp-mobile-profile-btn"
+            >
+              {t("CORE_COMMON_EDIT_PROFILE") !== "CORE_COMMON_EDIT_PROFILE" ? t("CORE_COMMON_EDIT_PROFILE") : "Edit Profile"}
+            </button>
+            {handleLogout && (
               <button
+                type="button"
                 onClick={handleLogout}
-                style={{
-                  width: "100%",
-                  padding: "12px",
-                  color: "black",
-                  border: "none",
-                  borderRadius: "6px",
-                  cursor: "pointer",
-                  fontWeight: 500,
-                }}
+                className="digit-emp-mobile-logout-btn"
               >
                 {t("CORE_COMMON_LOGOUT")}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </React.Fragment>
     );
@@ -388,39 +419,23 @@ const EmployeeSideBar = ({ mobileView, isSidebarOpen, toggleSidebar, handleLogou
 
   return (
     <div
-      className="sidebar"
+      className="sidebar digit-emp-sidebar"
       ref={sidebarRef}
       onMouseOver={expandNav}
       onMouseLeave={collapseNav}
       style={{
         display: window.location.href.includes("main-dashboard-landing") ? "none" : "",
-        backgroundColor: "#f8f9fa",
-        borderRight: "1px solid #e5e7eb",
       }}
     >
-      {renderSearch()}
-
-      {currentPath && (
-        <div
-          onClick={navigateBack}
-          style={{
-            padding: "12px 16px",
-            cursor: "pointer",
-            color: "#4f46e5",
-            fontSize: "13px",
-            borderBottom: "1px solid #e5e7eb",
-            fontWeight: 600,
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            backgroundColor: "#f0f2f5",
-          }}
-        >
-          ← Back
-        </div>
-      )}
-
-      {convertItemsForSubMenu(displayItems)}
+      <div className="digit-emp-sidebar-body">
+        {renderSearch()}
+        {currentPath && (
+          <button type="button" onClick={navigateBack} className="digit-emp-sidebar-back">
+            ← Back
+          </button>
+        )}
+        {convertItemsForSubMenu(displayItems)}
+      </div>
     </div>
   );
 };

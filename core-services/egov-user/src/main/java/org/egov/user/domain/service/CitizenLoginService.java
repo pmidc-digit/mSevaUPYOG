@@ -5,6 +5,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.response.ResponseInfo;
 import org.egov.tracer.model.ServiceCallException;
+import org.egov.user.domain.model.Role;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.model.UserSearchCriteria;
 import org.egov.user.domain.model.enums.UserType;
@@ -436,6 +437,7 @@ public class CitizenLoginService {
                 .fatherOrHusbandName(StringUtils.isNotBlank(u.getGuardian()) ? u.getGuardian().trim() : null)
                 .guardianRelation(u.getGuardianRelation() != null ? u.getGuardianRelation().name() : null)
                 .relationship(u.getGuardianRelation() != null ? u.getGuardianRelation().name() : null)
+                .roles(toRoleRequests(u.getRoles()))
                 .build()
         ).collect(Collectors.toList());
 
@@ -517,6 +519,16 @@ public class CitizenLoginService {
             clean = clean.substring(clean.length() - 10);
         }
         return clean;
+    }
+
+    private Set<RoleRequest> toRoleRequests(Set<Role> roles) {
+        if (CollectionUtils.isEmpty(roles)) {
+            return Collections.emptySet();
+        }
+        return roles.stream()
+                .filter(Objects::nonNull)
+                .map(RoleRequest::new)
+                .collect(Collectors.toSet());
     }
 
     private String sanitizeForLog(String input) {

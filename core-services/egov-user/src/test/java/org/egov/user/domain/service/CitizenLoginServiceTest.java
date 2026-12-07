@@ -1,6 +1,7 @@
 package org.egov.user.domain.service;
 
 import org.egov.common.contract.request.RequestInfo;
+import org.egov.user.domain.model.Role;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.model.UserSearchCriteria;
 import org.egov.user.domain.model.enums.Gender;
@@ -14,6 +15,7 @@ import org.egov.user.persistence.repository.VerificationTokenRepository;
 import org.egov.user.web.contract.CitizenLoginRequest;
 import org.egov.user.web.contract.CitizenLoginResponse;
 import org.egov.user.web.contract.OtpValidateRequest;
+import org.egov.user.web.contract.RoleRequest;
 import org.egov.user.web.contract.factory.ResponseInfoFactory;
 import org.junit.Before;
 import org.junit.Test;
@@ -119,6 +121,8 @@ public class CitizenLoginServiceTest {
                 .requestInfo(new RequestInfo())
                 .build();
 
+        Role citizenRole = Role.builder().code("CITIZEN").name("Citizen").tenantId("pb").build();
+
         User user1 = User.builder()
                 .uuid("uuid-1")
                 .userName("9876543210")
@@ -129,6 +133,7 @@ public class CitizenLoginServiceTest {
                 .guardianRelation(GuardianRelation.Father)
                 .type(UserType.CITIZEN)
                 .tenantId("pb")
+                .roles(Collections.singleton(citizenRole))
                 .build();
 
         User user2 = User.builder()
@@ -141,6 +146,7 @@ public class CitizenLoginServiceTest {
                 .guardianRelation(GuardianRelation.Husband)
                 .type(UserType.CITIZEN)
                 .tenantId("pb")
+                .roles(Collections.singleton(citizenRole))
                 .build();
 
         List<User> userList = Arrays.asList(user1, user2);
@@ -159,6 +165,14 @@ public class CitizenLoginServiceTest {
         assertEquals(2, response.getProfiles().size());
         assertEquals("Citizen One", response.getProfiles().get(0).getName());
         assertEquals("Citizen Two", response.getProfiles().get(1).getName());
+        assertNotNull(response.getProfiles().get(0).getRoles());
+        assertEquals(1, response.getProfiles().get(0).getRoles().size());
+        RoleRequest profileOneRole = response.getProfiles().get(0).getRoles().iterator().next();
+        assertEquals("CITIZEN", profileOneRole.getCode());
+        assertEquals("Citizen", profileOneRole.getName());
+        assertEquals("pb", profileOneRole.getTenantId());
+        assertNotNull(response.getProfiles().get(1).getRoles());
+        assertEquals(1, response.getProfiles().get(1).getRoles().size());
 
         verify(verificationTokenRepository, times(1)).saveSession(anyString(), any(CitizenLoginSession.class));
         verify(userService, never()).getAccess(any(User.class), anyString());

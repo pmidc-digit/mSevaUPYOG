@@ -81,9 +81,13 @@ public class PasswordController {
             throw new OAuth2Exception(buildMissingFieldsMessage(ex.getModel()), ex);
         } catch (InvalidUpdatePasswordRequestException ex) {
             throw new OAuth2Exception("Password update is disabled for OTP-based login.", ex);
-        } catch (UserNotFoundException | DuplicateUserNameException ex) {
+        } catch (UserNotFoundException ex) {
             log.warn("Non-logged-in password update failed: {}", ex.getMessage());
-            throw new OAuth2Exception("User not found", ex);
+            throw new OAuth2Exception(buildUserLookupErrorMessage("User '%s' not found in tenant '%s'", request), ex);
+        } catch (DuplicateUserNameException ex) {
+            log.warn("Non-logged-in password update failed due to duplicate user for userName: {}, tenantId: {}",
+                    request.getUserName(), request.getTenantId());
+            throw new OAuth2Exception(buildUserLookupErrorMessage("Multiple users found for '%s' in tenant '%s'", request), ex);
         } catch (ServiceCallException ex) {
             log.warn("OTP service call failed during non-logged-in password update: {}", ex.getError());
             throw new OAuth2Exception(extractServiceCallMessage(ex.getError()), ex);
@@ -182,5 +186,11 @@ public class PasswordController {
             }
         }
         return StringUtils.isNotBlank(ex.getMessage()) ? ex.getMessage() : "Password update failed";
+    }
+
+    private String buildUserLookupErrorMessage(String template, NonLoggedInUserUpdatePasswordRequest request) {
+        return String.format(template,
+                StringUtils.defaultString(request.getUserName()),
+                StringUtils.defaultString(request.getTenantId()));
     }
 }

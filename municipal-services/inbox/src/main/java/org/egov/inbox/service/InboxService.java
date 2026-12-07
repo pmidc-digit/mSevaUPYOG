@@ -282,7 +282,7 @@ public class InboxService {
 
         boolean isPunjabCrossTenant = criteria.getTenantId() != null
                 && criteria.getTenantId().equalsIgnoreCase("pb.punjab")
-                && (moduleName.equalsIgnoreCase("layout-service") || moduleName.equalsIgnoreCase("clu-service") || moduleName.equalsIgnoreCase("bpa-service") || moduleName.equalsIgnoreCase("bpa-services") || moduleName.equalsIgnoreCase("bpa") || moduleName.equalsIgnoreCase(BPA));
+                && (moduleName.equalsIgnoreCase("layout-service") || moduleName.equalsIgnoreCase("clu-service") || moduleName.equalsIgnoreCase("bpa-service") || moduleName.equalsIgnoreCase("bpa-services") || moduleName.equalsIgnoreCase("bpa") || moduleName.equalsIgnoreCase(BPA) || moduleName.equalsIgnoreCase("noc-service"));
 
         // Fetch full status count map for the UI.
         // Citizen inbox uses a searcher-based path (multi-tenant, by applicationNo);
@@ -716,8 +716,20 @@ public class InboxService {
                 break;
 
             case "noc-service":
-                applicationNumbers = nocInboxFilterService.fetchApplicationNumbersFromSearcher(
-                        criteria, statusIdNameStringMap, requestInfo);
+                if (criteria.getTenantId() != null && criteria.getTenantId().equalsIgnoreCase("pb.punjab")) {
+                    List<Map<String, String>> tenantWiseApplns = nocInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(
+                            criteria, statusIdNameStringMap, requestInfo);
+                    if (!CollectionUtils.isEmpty(tenantWiseApplns)) {
+                        applicationNumbers = tenantWiseApplns.stream()
+                                .map(m -> m.get("applicationno"))
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toList());
+                        crossTenantApplns.addAll(tenantWiseApplns);
+                    }
+                } else {
+                    applicationNumbers = nocInboxFilterService.fetchApplicationNumbersFromSearcher(
+                            criteria, statusIdNameStringMap, requestInfo);
+                }
                 if (!CollectionUtils.isEmpty(applicationNumbers))
                     moduleSearchCriteria.put("applicationNo", applicationNumbers);
                 break;
@@ -2647,6 +2659,8 @@ public class InboxService {
             tenantWiseApplns = cluInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(unpaginatedCriteria, new HashMap<>(allActionableStatuses), requestInfo);
         } else if ("bpa-service".equalsIgnoreCase(moduleName) || "bpa-services".equalsIgnoreCase(moduleName) || "bpa".equalsIgnoreCase(moduleName) || BPA.equalsIgnoreCase(moduleName)) {
             tenantWiseApplns = bpaInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(unpaginatedCriteria, new HashMap<>(allActionableStatuses), requestInfo);
+        } else if ("noc-service".equalsIgnoreCase(moduleName)) {
+            tenantWiseApplns = nocInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(unpaginatedCriteria, new HashMap<>(allActionableStatuses), requestInfo);
         }
 
         if (!CollectionUtils.isEmpty(tenantWiseApplns)) {

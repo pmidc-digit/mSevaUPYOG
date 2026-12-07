@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
@@ -130,33 +131,50 @@ public class RLAutoEscalationService {
 		String baseHost = config.getRlServiceHost();
 		String basePath = config.getRlSearchEndpoint();
 
-		java.util.Set<org.egov.rl.calculator.web.models.demand.Status> statusSet = new java.util.HashSet<>(java.util.Arrays.asList(
-				org.egov.rl.calculator.web.models.demand.Status.APPROVED,
-				org.egov.rl.calculator.web.models.demand.Status.FORWARD_FOT_SETLEMENT,
-				org.egov.rl.calculator.web.models.demand.Status.PENDING_FOR_PAYMENT,
-				org.egov.rl.calculator.web.models.demand.Status.REQUEST_FOR_DISCONNECTION
+		Set<Status> statusSet = new HashSet<>(Arrays.asList(
+				Status.APPROVED,
+				Status.FORWARD_FOT_SETLEMENT,
+				Status.PENDING_FOR_PAYMENT,
+				Status.REQUEST_FOR_DISCONNECTION
 		));
-		java.util.StringJoiner joiner = new java.util.StringJoiner(",");
-		statusSet.stream().filter(java.util.Objects::nonNull).map(org.egov.rl.calculator.web.models.demand.Status::name).forEach(joiner::add);
+		StringJoiner joiner = new StringJoiner(",");
+		statusSet.stream().filter(Objects::nonNull).map(Status::name).forEach(joiner::add);
+		String statuses = joiner.toString();
 
-		org.springframework.web.util.UriComponentsBuilder builder = org.springframework.web.util.UriComponentsBuilder.fromHttpUrl(baseHost).path(basePath)
-				.queryParam("tenantId", tenantId);
-		builder.queryParam("status", joiner.toString());
-		builder.queryParam("isExpaireFlag", false);
+		List<AllotmentDetails> allAllotments = new ArrayList<>();
+		int offset = 0;
+		while (true) {
+			UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseHost).path(basePath)
+					.queryParam("tenantId", tenantId)
+					.queryParam("status", statuses)
+					.queryParam("isExpaireFlag", false)
+					.queryParam("limit", SEARCH_PAGE_SIZE)
+					.queryParam("offset", offset);
 
-		String url = builder.build().toUriString();
-
-		log.info("AUTO ESCALATION ALLOTMENT SEARCH URI: " + url);
-		try {
-			Object result = serviceRequestRepository.fetchResult(new StringBuilder(url), requestInfoWrapper).get();
-			org.egov.rl.calculator.web.models.AllotmentSearchResponse response = mapper.convertValue(result, org.egov.rl.calculator.web.models.AllotmentSearchResponse.class);
-			return response.getAllotment();
-		} catch (Exception e) {
-			log.error("Error while fetching active allotment applications for tenant: " + tenantId, e);
-			return java.util.Collections.emptyList();
+			String url = builder.build().toUriString();
+			log.info("AUTO ESCALATION ALLOTMENT SEARCH URI: " + url);
+			try {
+				Object result = serviceRequestRepository.fetchResult(new StringBuilder(url), requestInfoWrapper).get();
+				AllotmentSearchResponse response = mapper.convertValue(result, AllotmentSearchResponse.class);
+				List<AllotmentDetails> page = (response != null) ? response.getAllotment() : null;
+				if (CollectionUtils.isEmpty(page)) {
+					break;
+				}
+				allAllotments.addAll(page);
+				if (page.size() < SEARCH_PAGE_SIZE) {
+					break;
+				}
+				offset += SEARCH_PAGE_SIZE;
+			} catch (Exception e) {
+				log.error("Error while fetching active allotment applications for tenant {} at offset {}: {}",
+						tenantId, offset, e.getMessage(), e);
+				break;
+			}
 		}
+		return allAllotments;
 	}
 
+	private static final int SEARCH_PAGE_SIZE = 200;
 	private static final int DEFAULT_INCREMENT_PERIOD_MONTHS = 12;
 
 	private static final Comparator<RentRevision> REVISION_ORDER = Comparator
@@ -165,7 +183,7 @@ public class RLAutoEscalationService {
 			.thenComparing(r -> (r.getAuditDetails() != null && r.getAuditDetails().getCreatedTime() != null)
 					? r.getAuditDetails().getCreatedTime() : 0L);
 
-	void processAllotmentEscalation(AllotmentDetails allotment, RequestInfo requestInfo) {
+	public void processAllotmentEscalation(AllotmentDetails allotment, RequestInfo requestInfo) {
 		processAllotmentEscalation(allotment, requestInfo, System.currentTimeMillis());
 	}
 
@@ -218,8 +236,17 @@ public class RLAutoEscalationService {
 
 		int incrementPeriodMonths = readIncrementPeriodMonths(additionalDetails);
 
-		if (!CollectionUtils.isEmpty(revisions)) {
+		// Snapshot prior revision state so a failed Kafka push never leaves unpersisted revisions in memory.
+		boolean hadRevisionsList = revisions != null;
+		int originalSize = hadRevisionsList ? revisions.size() : 0;
+		List<Boolean> originalActiveFlags = new ArrayList<>(originalSize);
+		List<String> originalModifiedBy = new ArrayList<>(originalSize);
+		List<Long> originalModifiedTimes = new ArrayList<>(originalSize);
+		if (hadRevisionsList) {
 			for (RentRevision rev : revisions) {
+				originalActiveFlags.add(rev.getActive());
+				originalModifiedBy.add(rev.getAuditDetails() != null ? rev.getAuditDetails().getLastModifiedBy() : null);
+				originalModifiedTimes.add(rev.getAuditDetails() != null ? rev.getAuditDetails().getLastModifiedTime() : null);
 				rev.setActive(false);
 				if (rev.getAuditDetails() != null) {
 					rev.getAuditDetails().setLastModifiedBy("SYSTEM");
@@ -278,6 +305,8 @@ public class RLAutoEscalationService {
 		}
 
 		if (lastAppliedRevision == null) {
+			restoreRevisionSnapshot(allotment, hadRevisionsList, originalSize,
+					originalActiveFlags, originalModifiedBy, originalModifiedTimes);
 			return;
 		}
 
@@ -288,7 +317,36 @@ public class RLAutoEscalationService {
 
 		log.info("Applying auto escalation for allotment {}: {} -> {} (nextRevisionDate={})",
 				allotment.getApplicationNumber(), startingRent, currentRent, lastAppliedRevision.getNextRevisionDate());
-		producer.push(config.getUpdateAllotmentTopic(), updateRequest);
+		try {
+			producer.push(config.getUpdateAllotmentTopic(), updateRequest);
+		} catch (Exception e) {
+			restoreRevisionSnapshot(allotment, hadRevisionsList, originalSize,
+					originalActiveFlags, originalModifiedBy, originalModifiedTimes);
+			throw e;
+		}
+	}
+
+	private void restoreRevisionSnapshot(AllotmentDetails allotment, boolean hadRevisionsList, int originalSize,
+			List<Boolean> originalActiveFlags, List<String> originalModifiedBy, List<Long> originalModifiedTimes) {
+		if (!hadRevisionsList) {
+			allotment.setRentRevisions(null);
+			return;
+		}
+		List<RentRevision> revisions = allotment.getRentRevisions();
+		if (revisions == null) {
+			return;
+		}
+		while (revisions.size() > originalSize) {
+			revisions.remove(revisions.size() - 1);
+		}
+		for (int i = 0; i < originalSize && i < revisions.size(); i++) {
+			RentRevision rev = revisions.get(i);
+			rev.setActive(originalActiveFlags.get(i));
+			if (rev.getAuditDetails() != null) {
+				rev.getAuditDetails().setLastModifiedBy(originalModifiedBy.get(i));
+				rev.getAuditDetails().setLastModifiedTime(originalModifiedTimes.get(i));
+			}
+		}
 	}
 
 	private BigDecimal resolveBaseRent(AllotmentDetails allotment, RequestInfo requestInfo, String tenantId,

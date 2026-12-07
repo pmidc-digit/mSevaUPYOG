@@ -76,9 +76,24 @@ export const SelectPaymentType = (props) => {
   ]);
 
   const [isPaymentLoading, setPaymentLoading] = useState(false);
+
+  // For FireNOC, verify the application exists before fetching the bill
+  const isFireNoc = businessService === "FIRENOC";
+  const {
+    data: fireNocApplication,
+    isLoading: fireNocLoading,
+    isFetched: fireNocFetched,
+    isError: fireNocError,
+  } = Digit.Hooks.firenoc.useFIRENOCApplicationDetails({
+    tenantId,
+    applicationNumber: isFireNoc ? consumerCode : null,
+  });
+  const fireNocNotFound = isFireNoc && (fireNocError || (fireNocFetched && !fireNocApplication));
+  const canFetchBill = !isFireNoc || !!fireNocApplication;
+
   const { data: paymentdetails, isLoading: paymentLoading } = Digit.Hooks.useFetchPayment(
     { tenantId: tenantId, consumerCode: wrkflow === "WNS" ? connectionNo : consumerCode, businessService },
-    {}
+    { enabled: canFetchBill }
   );
   if (window.location.href.includes("ISWSCON") || wrkflow === "WNS") consumerCode = decodeURIComponent(consumerCode);
   if (wrkflow === "WNS") consumerCode = stringReplaceAll(consumerCode, "+", "/");
@@ -87,6 +102,12 @@ export const SelectPaymentType = (props) => {
       setShowToast({ key: true, label: "CS_BILL_NOT_FOUND" });
     }
   }, [paymentdetails]);
+  useEffect(() => {
+    if (!fireNocNotFound) return;
+    setShowToast({ key: true, label: "FIRENOC_APPLICATION_NOT_FOUND" });
+    const timer = setTimeout(() => history.replace("/digit-ui/employee/firenoc/search/application"), 3000);
+    return () => clearTimeout(timer);
+  }, [fireNocNotFound]);
   useEffect(() => {
     localStorage.setItem("BillPaymentEnabled", "true");
   }, []);
@@ -323,7 +344,7 @@ export const SelectPaymentType = (props) => {
     window.location.href = `/digit-ui/citizen/select-language?from=${encodeURIComponent(pathname + search)}`;
   }
 
-  if (paymentLoading || isPaymentLoading || isLoading) {
+  if (paymentLoading || isPaymentLoading || isLoading || (isFireNoc && fireNocLoading)) {
     window.scrollTo({
       top: 0,
       behavior: "smooth", // for smooth scrolling

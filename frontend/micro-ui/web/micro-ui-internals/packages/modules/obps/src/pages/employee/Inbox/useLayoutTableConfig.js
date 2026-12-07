@@ -201,6 +201,7 @@ const useLayoutTableConfig = ({ enableColumnSearch = false,  parentRoute, onPage
   const localTable = useLocalColumnSearch(tableColumnConfig, table, enableColumnSearch);
 
   return {
+    customTableWrapperClassName: "obps-inbox-table-scroll",
     getCellProps: () => ({
       style: {
         padding: "16px 20px",

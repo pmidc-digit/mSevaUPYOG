@@ -273,7 +273,7 @@ const PropertyDetails = () => {
           <div style={{ display: "flex", textAlign : "center",  gap: "15px", flexWrap: "wrap" }}>
             <LinkLabel
               onClick={() => {
-               isCitizen ?
+               !isEmployee ?
                 history.push( `/digit-ui/citizen/payment/collect/PT/${applicationNumber}?tenantId=${applicationDetails?.tenantId}`)
                 :
                 history.push( `/digit-ui/employee/payment/collect/PT/${applicationNumber}?tenantId=${applicationDetails?.tenantId}`)

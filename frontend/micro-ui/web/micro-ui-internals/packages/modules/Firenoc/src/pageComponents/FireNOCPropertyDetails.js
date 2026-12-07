@@ -104,7 +104,11 @@ const FireNOCPropertyDetails = (_props) => {
           <LabelFieldPair style={colItem}>
             <CardLabel className="card-label-smaller">{t("Name of the Building")}<span className="requiredField">*</span></CardLabel>
             <div className="field">
-              <Controller control={control} name={`${prefix}.buildingName`} rules={{ required: t("REQUIRED_FIELD") }}
+              <Controller control={control} name={`${prefix}.buildingName`}
+                rules={{
+                  required: t("REQUIRED_FIELD"),
+                  maxLength: { value: 230, message: t("Name of the Building should not exceed 230 characters") },
+                }}
                 render={(props) => (
                   <TextInput value={props.value} onChange={(e) => props.onChange(e.target.value)} placeholder={t("Enter Name of the Building")} disable={isRenewal} />
                 )}

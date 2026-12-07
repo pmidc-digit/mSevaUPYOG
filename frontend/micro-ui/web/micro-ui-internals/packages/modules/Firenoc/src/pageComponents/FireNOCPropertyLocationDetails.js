@@ -273,7 +273,10 @@ const FireNOCPropertyLocationDetails = (_props) => {
           <CardLabel className="card-label-smaller">{t("Street Name")}<span className="requiredField">*</span></CardLabel>
           <div className="field">
             <Controller control={control} name="streetName"
-              rules={{ required: t("REQUIRED_FIELD") }}
+              rules={{
+                required: t("REQUIRED_FIELD"),
+                maxLength: { value: 190, message: t("Street Name should not exceed 190 characters") },
+              }}
               render={(props) => (
                 <TextInput value={props.value} onChange={(e) => props.onChange(e.target.value)} placeholder={t("Enter Street Name")} />
               )}

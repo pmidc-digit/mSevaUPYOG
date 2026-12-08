@@ -11,10 +11,13 @@ import org.egov.wscalculation.constants.WSCalculationConstant;
 import org.egov.wscalculation.producer.WSCalculationProducer;
 import org.egov.wscalculation.repository.builder.WSCalculatorQueryBuilder;
 import org.egov.wscalculation.repository.rowmapper.BillGenerateSchedulerRowMapper;
+import org.egov.wscalculation.repository.rowmapper.BillSchedulerStatusSummaryRowMapper;
 import org.egov.wscalculation.web.models.BillGenerationReq;
 import org.egov.wscalculation.web.models.BillGenerationSearchCriteria;
 import org.egov.wscalculation.web.models.BillGeneratorReq;
 import org.egov.wscalculation.web.models.BillScheduler;
+import org.egov.wscalculation.web.models.BillSchedulerStatusSearchCriteria;
+import org.egov.wscalculation.web.models.BillSchedulerStatusSummary;
 import org.egov.wscalculation.web.models.BillScheduler.StatusEnum;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +39,9 @@ public class BillGeneratorDao {
 
 	@Autowired
 	private BillGenerateSchedulerRowMapper billGenerateSchedulerRowMapper;
+
+	@Autowired
+	private BillSchedulerStatusSummaryRowMapper billSchedulerStatusSummaryRowMapper;
 
 	@Autowired
 	private WSCalculatorQueryBuilder queryBuilder;
@@ -62,6 +68,25 @@ public class BillGeneratorDao {
 
         billSchedulers.forEach(bs -> bs.setIsBatch(criteria.getBatch() != null));
         return billSchedulers;
+	}
+
+	/**
+	 * Fetches recent scheduler entries along with total, success, failure, and initiated connection counts.
+	 *
+	 * @param criteria search filters and optional limit
+	 * @return list of scheduler status summaries
+	 */
+	public List<BillSchedulerStatusSummary> getBillSchedulerStatusSummary(
+			BillSchedulerStatusSearchCriteria criteria) {
+		List<Object> preparedStatement = new ArrayList<>();
+		String query = queryBuilder.getBillSchedulerStatusSummaryQuery(criteria, preparedStatement);
+		if (query == null) {
+			return Collections.emptyList();
+		}
+		log.debug("getBillSchedulerStatusSummary | Query: {} | Params: {}", query, preparedStatement);
+		List<BillSchedulerStatusSummary> summaries = jdbcTemplate.query(query, preparedStatement.toArray(),
+				billSchedulerStatusSummaryRowMapper);
+		return summaries != null ? summaries : Collections.emptyList();
 	}
 	
 	

@@ -6,6 +6,7 @@ import java.util.List;
 import javax.validation.Valid;
 
 import org.apache.commons.lang3.StringUtils;
+import org.egov.common.contract.request.RequestInfo;
 import org.egov.swcalculation.repository.SewerageCalculatorDao;
 import org.egov.swcalculation.service.BillGeneratorService;
 import org.egov.swcalculation.util.ResponseInfoFactory;
@@ -14,6 +15,9 @@ import org.egov.swcalculation.web.models.BillGenerationRequest;
 import org.egov.swcalculation.web.models.BillGenerationSearchCriteria;
 import org.egov.swcalculation.web.models.BillScheduler;
 import org.egov.swcalculation.web.models.BillSchedulerResponse;
+import org.egov.swcalculation.web.models.BillSchedulerStatusResponse;
+import org.egov.swcalculation.web.models.BillSchedulerStatusSearchCriteria;
+import org.egov.swcalculation.web.models.BillSchedulerStatusSummary;
 import org.egov.swcalculation.web.models.RequestInfoWrapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -69,6 +73,26 @@ public class BillGeneratorController {
 		List<BillScheduler> billSchedulers = billGeneratorService.getBillGenerationDetails(criteria);
 		BillSchedulerResponse response = BillSchedulerResponse.builder().billSchedulers(billSchedulers).responseInfo(
 				responseInfoFactory.createResponseInfoFromRequestInfo(requestInfoWrapper.getRequestInfo(), true))
+				.build();
+		return new ResponseEntity<>(response, HttpStatus.OK);
+	}
+
+	/**
+	 * Searches the latest bill scheduler entries (default 10) with connection status counts.
+	 *
+	 * @param requestInfoWrapper optional DIGIT request info wrapper
+	 * @param criteria           search filters and optional limit
+	 * @return scheduler status summary response
+	 */
+	@PostMapping("/scheduler/_statusSearch")
+	public ResponseEntity<BillSchedulerStatusResponse> billSchedulerStatusSearch(
+			@Valid @RequestBody(required = false) RequestInfoWrapper requestInfoWrapper,
+			@Valid @ModelAttribute BillSchedulerStatusSearchCriteria criteria) {
+		List<BillSchedulerStatusSummary> summaries = billGeneratorService.getBillSchedulerStatusSummary(criteria);
+		RequestInfo requestInfo = requestInfoWrapper != null ? requestInfoWrapper.getRequestInfo() : null;
+		BillSchedulerStatusResponse response = BillSchedulerStatusResponse.builder()
+				.billSchedulerStatuses(summaries)
+				.responseInfo(responseInfoFactory.createResponseInfoFromRequestInfo(requestInfo, true))
 				.build();
 		return new ResponseEntity<>(response, HttpStatus.OK);
 	}

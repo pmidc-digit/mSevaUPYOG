@@ -10,6 +10,7 @@ import java.util.StringJoiner;
 import org.egov.wscalculation.config.WSCalculationConfiguration;
 import org.egov.wscalculation.constants.WSCalculationConstant;
 import org.egov.wscalculation.web.models.BillGenerationSearchCriteria;
+import org.egov.wscalculation.web.models.BillSchedulerStatusSearchCriteria;
 import org.egov.wscalculation.web.models.BillSearch;
 import org.egov.wscalculation.web.models.BillSearchs;
 import org.egov.wscalculation.web.models.CancelDemand;
@@ -1217,5 +1218,94 @@ StringBuilder query = new StringBuilder(connectionNoListQueryUpdate);
 		query.append(" ORDER BY mr.connectionNo ASC, mr.currentReadingDate DESC \r\n");
 		return query.toString();
 //		return addPaginationWrapper(query, preparedStatement, criteria);
+	}
+
+	/**
+	 * Builds a query returning the latest scheduler entries (default 10) joined with aggregated connection counts.
+	 *
+	 * @param criteria          search filters and optional limit
+	 * @param preparedStatement JDBC parameter list populated in placeholder order
+	 * @return parameterized SQL query
+	 */
+	public String getBillSchedulerStatusSummaryQuery(BillSchedulerStatusSearchCriteria criteria,
+			List<Object> preparedStatement) {
+		BillSchedulerStatusSearchCriteria effectiveCriteria = criteria != null ? criteria
+				: new BillSchedulerStatusSearchCriteria();
+
+		StringBuilder innerQuery = new StringBuilder("SELECT * FROM eg_ws_scheduler s");
+
+		if (!StringUtils.isEmpty(effectiveCriteria.getSchedulerId())) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(" s.id = ? ");
+			preparedStatement.add(effectiveCriteria.getSchedulerId());
+		}
+
+		if (!StringUtils.isEmpty(effectiveCriteria.getTenantId())) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(" s.tenantid = ? ");
+			preparedStatement.add(effectiveCriteria.getTenantId());
+		}
+
+		if (!StringUtils.isEmpty(effectiveCriteria.getLocality())) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(" s.locality = ? ");
+			preparedStatement.add(effectiveCriteria.getLocality());
+		}
+
+		if (!StringUtils.isEmpty(effectiveCriteria.getGroup())) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(" s.groups = ? ");
+			preparedStatement.add(effectiveCriteria.getGroup());
+		}
+
+		if (!StringUtils.isEmpty(effectiveCriteria.getStatus())) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(" s.status = ? ");
+			preparedStatement.add(effectiveCriteria.getStatus());
+		}
+
+		if (!StringUtils.isEmpty(effectiveCriteria.getBatch())) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(
+					" EXISTS (SELECT 1 FROM eg_bndry_mohalla egbm WHERE egbm.localitycode = s.locality AND egbm.tenantid = s.tenantid AND egbm.blockcode = ?) ");
+			preparedStatement.add(effectiveCriteria.getBatch());
+		}
+
+		if (effectiveCriteria.getBillingcycleStartdate() != null) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(" s.billingcyclestartdate >= ? ");
+			preparedStatement.add(effectiveCriteria.getBillingcycleStartdate());
+		}
+
+		if (effectiveCriteria.getBillingcycleEnddate() != null) {
+			addClauseIfRequired(preparedStatement, innerQuery);
+			innerQuery.append(" s.billingcycleenddate <= ? ");
+			preparedStatement.add(effectiveCriteria.getBillingcycleEnddate());
+		}
+
+		int limit = 10;
+		if (effectiveCriteria.getLimit() != null && effectiveCriteria.getLimit() > 0) {
+			limit = Math.min(effectiveCriteria.getLimit(), 100);
+		}
+		innerQuery.append(" ORDER BY s.createdtime DESC NULLS LAST LIMIT ? ");
+		preparedStatement.add(limit);
+
+		StringBuilder query = new StringBuilder();
+		query.append("SELECT sched.id, sched.tenantid, sched.locality, sched.groups, sched.transactiontype, sched.status, ");
+		query.append("sched.billingcyclestartdate, sched.billingcycleenddate, sched.createdby, sched.createdtime, ");
+		query.append("sched.lastmodifiedby, sched.lastmodifiedtime, ");
+		query.append("COUNT(cs.id) AS total_connections, ");
+		query.append("COALESCE(SUM(CASE WHEN UPPER(cs.status) = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS success_count, ");
+		query.append("COALESCE(SUM(CASE WHEN UPPER(cs.status) = 'FAILURE' THEN 1 ELSE 0 END), 0) AS failure_count, ");
+		query.append("COALESCE(SUM(CASE WHEN UPPER(cs.status) = 'INITIATED' THEN 1 ELSE 0 END), 0) AS initiated_count, ");
+		query.append("MAX(cs.lastupdatedtime) AS last_connection_updated_time ");
+		query.append("FROM (").append(innerQuery).append(") sched ");
+		query.append("LEFT JOIN eg_ws_bill_scheduler_connection_status cs ON cs.eg_ws_scheduler_id = sched.id ");
+		query.append("GROUP BY sched.id, sched.tenantid, sched.locality, sched.groups, sched.transactiontype, sched.status, ");
+		query.append("sched.billingcyclestartdate, sched.billingcycleenddate, sched.createdby, sched.createdtime, ");
+		query.append("sched.lastmodifiedby, sched.lastmodifiedtime ");
+		query.append("ORDER BY sched.createdtime DESC NULLS LAST");
+
+		return query.toString();
 	}
 }

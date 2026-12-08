@@ -13,6 +13,8 @@ import org.egov.wscalculation.web.models.AuditDetails;
 import org.egov.wscalculation.web.models.BillGenerationReq;
 import org.egov.wscalculation.web.models.BillGenerationSearchCriteria;
 import org.egov.wscalculation.web.models.BillScheduler;
+import org.egov.wscalculation.web.models.BillSchedulerStatusSearchCriteria;
+import org.egov.wscalculation.web.models.BillSchedulerStatusSummary;
 import org.egov.wscalculation.web.models.BillStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -68,6 +70,17 @@ public class BillGeneratorService {
 	public List<BillScheduler> getBillGenerationGroup(BillGenerationSearchCriteria criteria) {
 
 		return billGeneratorDao.getBillGenerationGroup(criteria);
+	}
+
+	/**
+	 * Searches recent bill scheduler runs with aggregated connection billing counts.
+	 *
+	 * @param criteria search filters and optional result limit (defaults to 10)
+	 * @return list of scheduler status summaries ordered by most recent first
+	 */
+	public List<BillSchedulerStatusSummary> getBillSchedulerStatusSummary(
+			BillSchedulerStatusSearchCriteria criteria) {
+		return billGeneratorDao.getBillSchedulerStatusSummary(criteria);
 	}
 	
 	public List<BillScheduler> bulkbillgeneration(BillGenerationReq billGenerationReq) {

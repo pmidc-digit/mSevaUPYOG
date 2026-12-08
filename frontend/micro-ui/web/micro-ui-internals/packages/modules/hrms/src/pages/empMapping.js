@@ -73,7 +73,10 @@ const EmpMaping = ({ hideMappingControls = false, showRoles = false, showExport 
   // modules
   const { data: moduleNames = [], isLoading: moduleLoading } = Digit.Hooks.useCustomMDMS("pb", "common-masters", [{ name: "obpasmodules" }]);
   //
-  const { data: roleGroups = [], isLoading: roleGroupsLoading } = Digit.Hooks.useCustomMDMS("pb", "ACCESSCONTROL-ROLES", [{ name: "roleGroups" }]);
+  const { data: roleGroups = [], isLoading: roleGroupsLoading } = Digit.Hooks.useCustomMDMS("pb", "ACCESSCONTROL-ROLES", [
+    { name: "roleGroups" },
+    { name: "obpasExcludedRoles" },
+  ]);
 
   const { data: roles = [], isLoading: rolesLoading } = Digit.Hooks.useCustomMDMS("pb", "ACCESSCONTROL-ROLES", [{ name: "roles" }]);
 
@@ -182,11 +185,14 @@ const EmpMaping = ({ hideMappingControls = false, showRoles = false, showExport 
     );
     if (employeeRoleCodesForUlb.size === 0) return [];
 
+    const excludedRoles = roleGroups?.["ACCESSCONTROL-ROLES"]?.obpasExcludedRoles || [];
+    const excludedCodes = new Set(excludedRoles.map((r) => r?.code).filter(Boolean));
     const groups = roleGroups?.["ACCESSCONTROL-ROLES"]?.roleGroups || [];
     const selectedGroups = groups.filter((group) => selectedModules.some((module) => module.code === group.groupCode));
     const rolesData = roles?.["ACCESSCONTROL-ROLES"]?.roles || [];
     return rolesData.filter(
       (role) =>
+        !excludedCodes.has(role.code) &&
         selectedGroups.some((group) => group.groupId === role.groupId) &&
         employeeRoleCodesForUlb.has(role.code)
     );

@@ -44,7 +44,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import org.egov.rl.calculator.web.models.demand.DueDate;
 import java.util.Collections;
-import java.util.Comparator;
 
 @Slf4j
 @Service
@@ -1084,15 +1083,12 @@ public class CalculationService {
 		return configured;
 	}
 	
-	private BigDecimal getActiveRent(AllotmentDetails allotmentDetails, long taxPeriodFrom, BigDecimal fallbackRent) {
+	BigDecimal getActiveRent(AllotmentDetails allotmentDetails, long taxPeriodFrom, BigDecimal fallbackRent) {
 		if (allotmentDetails != null && !CollectionUtils.isEmpty(allotmentDetails.getRentRevisions())) {
 			return allotmentDetails.getRentRevisions().stream()
 					.filter(r -> r.getRevisionDate() != null && r.getRevisionDate() <= taxPeriodFrom
 							&& r.getRevisedRent() != null)
-					.max(Comparator.comparing(RentRevision::getRevisionDate)
-							.thenComparing(r -> Boolean.TRUE.equals(r.getActive()))
-							.thenComparing(r -> (r.getAuditDetails() != null && r.getAuditDetails().getCreatedTime() != null)
-									? r.getAuditDetails().getCreatedTime() : 0L))
+					.max(RLAutoEscalationService.REVISION_ORDER)
 					.map(RentRevision::getRevisedRent)
 					.orElse(fallbackRent);
 		}

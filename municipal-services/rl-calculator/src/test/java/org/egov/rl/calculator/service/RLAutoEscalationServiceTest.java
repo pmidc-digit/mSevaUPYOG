@@ -428,4 +428,101 @@ class RLAutoEscalationServiceTest {
         assertEquals(new BigDecimal("2978.50"), escalatedAllotment.getRentRevisions().get(1).getRevisedRent());
         assertEquals(istStartOfDay(2029, 11, 20), escalatedAllotment.getRentRevisions().get(1).getNextRevisionDate());
     }
+
+    @Test
+    void testActiveRevisionWinsOverDeactivatedNewerRevisionDate() {
+        long rev2023 = istStartOfDay(2023, 9, 9);
+        long next2026 = istStartOfDay(2026, 9, 8);
+        long rev2026 = istStartOfDay(2026, 9, 9);
+        long next2029 = istStartOfDay(2029, 9, 9);
+        long runAt2026Dec = istStartOfDay(2026, 12, 8);
+
+        RentRevision deactivatedNewer = RentRevision.builder()
+                .id("rev-stale-inactive")
+                .allotmentId("allot-active-first")
+                .revisedRent(new BigDecimal("7404.00"))
+                .revisionDate(rev2026)
+                .nextRevisionDate(next2029)
+                .incrementPercentage(new BigDecimal("15.00"))
+                .tenantId("pb.jaitu")
+                .active(false)
+                .auditDetails(AuditDetails.builder().createdTime(1000L).build())
+                .build();
+
+        RentRevision activeOlder = RentRevision.builder()
+                .id("rev-active-older")
+                .allotmentId("allot-active-first")
+                .revisedRent(new BigDecimal("7404.00"))
+                .revisionDate(rev2023)
+                .nextRevisionDate(next2026)
+                .incrementPercentage(new BigDecimal("15.00"))
+                .tenantId("pb.jaitu")
+                .active(true)
+                .auditDetails(AuditDetails.builder().createdTime(2000L).build())
+                .build();
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-active-first")
+                .applicationNumber("PB-RL-2026-27-002192")
+                .propertyId("PROP-200")
+                .tenantId("pb.jaitu")
+                .additionalDetails(buildAdditionalDetailsWithPropArray(36, null, "7404.00"))
+                .build();
+        allotment.addRentRevisionsItem(deactivatedNewer);
+        allotment.addRentRevisionsItem(activeOlder);
+
+        service.processAllotmentEscalation(allotment, new RequestInfo(), runAt2026Dec);
+
+        ArgumentCaptor<AllotmentRequest> captor = ArgumentCaptor.forClass(AllotmentRequest.class);
+        verify(producer).push(eq("update-rl-allotment"), captor.capture());
+
+        List<RentRevision> updatedRevs = captor.getValue().getAllotment().get(0).getRentRevisions();
+        assertEquals(3, updatedRevs.size());
+        assertFalse(Boolean.TRUE.equals(updatedRevs.get(0).getActive()));
+        assertFalse(Boolean.TRUE.equals(updatedRevs.get(1).getActive()));
+
+        RentRevision escalated = updatedRevs.get(2);
+        assertTrue(Boolean.TRUE.equals(escalated.getActive()));
+        assertEquals(new BigDecimal("8514.60"), escalated.getRevisedRent());
+        assertEquals(next2026, escalated.getRevisionDate());
+        assertEquals(istStartOfDay(2029, 9, 8), escalated.getNextRevisionDate());
+    }
+
+    @Test
+    void testGetActiveRentPrefersActiveRevisionAndPreservesHistoricalLookup() {
+        long rev2023 = istStartOfDay(2023, 9, 9);
+        long rev2026Sep8 = istStartOfDay(2026, 9, 8);
+        long rev2026Sep9 = istStartOfDay(2026, 9, 9);
+
+        AllotmentDetails allotment = AllotmentDetails.builder()
+                .id("allot-calc")
+                .build();
+        allotment.addRentRevisionsItem(RentRevision.builder()
+                .id("rev-stale-inactive")
+                .revisedRent(new BigDecimal("7404.00"))
+                .revisionDate(rev2026Sep9)
+                .active(false)
+                .build());
+        allotment.addRentRevisionsItem(RentRevision.builder()
+                .id("rev-2023-inactive")
+                .revisedRent(new BigDecimal("7404.00"))
+                .revisionDate(rev2023)
+                .active(false)
+                .build());
+        allotment.addRentRevisionsItem(RentRevision.builder()
+                .id("rev-2026-active")
+                .revisedRent(new BigDecimal("8514.60"))
+                .revisionDate(rev2026Sep8)
+                .active(true)
+                .build());
+
+        CalculationService calculationService = new CalculationService();
+        BigDecimal currentPeriodRent = calculationService.getActiveRent(
+                allotment, istStartOfDay(2026, 12, 1), new BigDecimal("7404.00"));
+        assertEquals(new BigDecimal("8514.60"), currentPeriodRent);
+
+        BigDecimal historicalPeriodRent = calculationService.getActiveRent(
+                allotment, istStartOfDay(2025, 11, 1), new BigDecimal("5000.00"));
+        assertEquals(new BigDecimal("7404.00"), historicalPeriodRent);
+    }
 }

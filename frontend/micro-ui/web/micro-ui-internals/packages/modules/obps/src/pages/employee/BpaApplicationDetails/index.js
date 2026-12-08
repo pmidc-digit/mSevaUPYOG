@@ -2070,6 +2070,7 @@ const BpaApplicationDetail = () => {
     const payload = {
       BPA:{ 
           ...data?.applicationData,
+          riskType: data?.applicationData?.riskType ?? data?.applicationData?.additionalDetails?.riskType,
           additionalDetails: {
             ...data?.applicationData?.additionalDetails,
             zonenumber: selectedZone?.code

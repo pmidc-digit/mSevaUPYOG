@@ -712,7 +712,7 @@ public class DemandService {
 	 * @param toUpdate        demands to update in place, keyed by id
 	 * @param kept            demands to return to the caller, keyed by id
 	 */
-	private void syncAdhocCharges(AllotmentDetails allotmentDetails, List<Demand> existingDemands,
+	void syncAdhocCharges(AllotmentDetails allotmentDetails, List<Demand> existingDemands,
 			RequestInfo requestInfo, List<Demand> toCreate, Map<String, Demand> toUpdate, Map<String, Demand> kept) {
 		if (allotmentDetails == null) {
 			return;
@@ -722,73 +722,273 @@ public class DemandService {
 					allotmentDetails.getApplicationNumber());
 		}
 		List<DemandDetail> desired = calculationService.buildAdhocDetails(allotmentDetails);
+		DemandDetail desiredPenalty = findPositiveAdhocDetail(desired);
+		BigDecimal totalRebateRequested = totalAdhocExemption(desired);
 
-		Demand candidate = findLatestUnpaidDemand(toCreate);
-		if (candidate != null) {
-			if (desired.isEmpty()) {
-				// Nothing to add, and a demand that is not posted yet has nothing to remove either.
-				return;
-			}
-			// About to be posted: fold the heads in so the round off and the payable amount cover them.
-			guardAdhocExemption(candidate.getDemandDetails(), desired, allotmentDetails.getApplicationNumber());
-			candidate.getDemandDetails().addAll(desired);
-			calculationService.addRoundOffTaxHead(candidate.getTenantId(), candidate.getDemandDetails());
-			candidate.setMinimumAmountPayable(candidate.getDemandDetails().stream().map(DemandDetail::getTaxAmount)
-					.reduce(BigDecimal.ZERO, BigDecimal::add));
-			log.info("Adhoc charge applied to the latest unpaid demand of application {}.",
-					allotmentDetails.getApplicationNumber());
-			return;
+		// Completed (paid) demands keep their settled adhoc heads as closed history, so later updates never re-apply
+		// an already-consumed rebate or penalty onto remaining or newly generated unpaid demands.
+		BigDecimal consumedRebateOnCompleted = totalCompletedAdhocAmount(
+				existingDemands, allotmentDetails.getTenantId(), allotmentDetails.getApplicationNumber(),
+				CalculatorConstants.RL_ADHOC_REBATE, true);
+		BigDecimal consumedPenaltyOnCompleted = totalCompletedAdhocAmount(
+				existingDemands, allotmentDetails.getTenantId(), allotmentDetails.getApplicationNumber(),
+				CalculatorConstants.RL_ADHOC_PENALTY, false);
+
+		BigDecimal effectiveRebate = totalRebateRequested.subtract(consumedRebateOnCompleted);
+		if (effectiveRebate.compareTo(BigDecimal.ZERO) < 0) {
+			effectiveRebate = BigDecimal.ZERO;
+		}
+		BigDecimal effectivePenaltyAmount = (desiredPenalty != null && desiredPenalty.getTaxAmount() != null)
+				? desiredPenalty.getTaxAmount().subtract(consumedPenaltyOnCompleted)
+				: BigDecimal.ZERO;
+		if (effectivePenaltyAmount.compareTo(BigDecimal.ZERO) < 0) {
+			effectivePenaltyAmount = BigDecimal.ZERO;
 		}
 
-		Demand latestUnpaidDemand = findLatestUnpaidDemand(existingDemands);
-		if (latestUnpaidDemand == null) {
-			if (!desired.isEmpty()) {
+		List<Demand> matchingToCreate = filterDemandsForConsumer(
+				toCreate, allotmentDetails.getTenantId(), allotmentDetails.getApplicationNumber());
+		List<Demand> unpaidDemands = collectEligibleUnpaidDemands(
+				allotmentDetails.getTenantId(), allotmentDetails.getApplicationNumber(), existingDemands, matchingToCreate);
+
+		if (unpaidDemands.isEmpty()) {
+			if (effectiveRebate.compareTo(BigDecimal.ZERO) > 0
+					|| effectivePenaltyAmount.compareTo(BigDecimal.ZERO) > 0) {
 				throw new CustomException("NO_UNPAID_DEMAND_FOUND",
 						"No active unpaid demand found to apply adhoc penalty/rebate for application "
 								+ allotmentDetails.getApplicationNumber());
 			}
 			return;
 		}
-		guardAdhocExemption(latestUnpaidDemand.getDemandDetails(), desired, allotmentDetails.getApplicationNumber());
-		Demand updated = reconcileDemand(latestUnpaidDemand, asDesiredState(latestUnpaidDemand, desired), requestInfo,
-				ADHOC_HEADS, false, "adhoc");
-		kept.put(latestUnpaidDemand.getId(), (updated != null) ? updated : latestUnpaidDemand);
-		if (updated != null) {
-			toUpdate.put(updated.getId(), updated);
+
+		guardTotalAdhocExemption(unpaidDemands, effectiveRebate, allotmentDetails.getApplicationNumber());
+
+		Demand penaltyTarget = findLatestUnpaidDemand(matchingToCreate);
+		if (penaltyTarget == null) {
+			penaltyTarget = findLatestUnpaidDemand(unpaidDemands);
+		}
+
+		BigDecimal remainingRebate = effectiveRebate;
+		for (Demand demand : unpaidDemands) {
+			List<DemandDetail> targetAdhoc = new ArrayList<>();
+			if (effectivePenaltyAmount.compareTo(BigDecimal.ZERO) > 0 && demand == penaltyTarget) {
+				targetAdhoc.add(DemandDetail.builder()
+						.taxAmount(effectivePenaltyAmount)
+						.taxHeadMasterCode(CalculatorConstants.RL_ADHOC_PENALTY)
+						.tenantId((demand.getTenantId() != null) ? demand.getTenantId() : allotmentDetails.getTenantId())
+						.collectionAmount(BigDecimal.ZERO)
+						.build());
+			}
+			if (remainingRebate.compareTo(BigDecimal.ZERO) > 0) {
+				BigDecimal capacity = availableRebateCapacity(demand);
+				if (capacity.compareTo(BigDecimal.ZERO) > 0) {
+					BigDecimal slice = remainingRebate.min(capacity);
+					targetAdhoc.add(DemandDetail.builder()
+							.taxAmount(slice.negate())
+							.taxHeadMasterCode(CalculatorConstants.RL_ADHOC_REBATE)
+							.tenantId((demand.getTenantId() != null) ? demand.getTenantId() : allotmentDetails.getTenantId())
+							.collectionAmount(BigDecimal.ZERO)
+							.build());
+					remainingRebate = remainingRebate.subtract(slice);
+				}
+			}
+
+			if (containsByIdentity(toCreate, demand)) {
+				if (!targetAdhoc.isEmpty()) {
+					demand.getDemandDetails().addAll(targetAdhoc);
+					calculationService.addRoundOffTaxHead(demand.getTenantId(), demand.getDemandDetails());
+					demand.setMinimumAmountPayable(demand.getDemandDetails().stream().map(DemandDetail::getTaxAmount)
+							.reduce(BigDecimal.ZERO, BigDecimal::add));
+					log.info("Adhoc charge applied to new unpaid demand of application {}.",
+							allotmentDetails.getApplicationNumber());
+				}
+				continue;
+			}
+
+			Demand updated = reconcileDemand(demand, asDesiredState(demand, targetAdhoc), requestInfo,
+					ADHOC_HEADS, false, "adhoc");
+			if (updated != null) {
+				kept.put(demand.getId(), updated);
+				toUpdate.put(updated.getId(), updated);
+			} else if (demand == penaltyTarget && demand.getId() != null) {
+				kept.put(demand.getId(), demand);
+			}
 		}
 	}
 
 	/**
-	 * Refuses an adhoc exemption larger than the tax it is deducted from, otherwise the demand would end up negative.
-	 * The adhoc heads themselves never count towards that tax - a charge must not finance its own exemption, and an
-	 * exemption already applied must not mask a bigger one.
+	 * Refuses an adhoc exemption larger than the total unpaid non-adhoc balance across all active unpaid demands,
+	 * otherwise a demand would end up negative. Adhoc heads themselves never count towards that capacity.
 	 */
-	private void guardAdhocExemption(List<DemandDetail> existingDetails, List<DemandDetail> desired,
-			String consumerCode) {
-		BigDecimal exemption = BigDecimal.ZERO;
-		for (DemandDetail detail : desired) {
-			if (detail.getTaxAmount() != null && detail.getTaxAmount().compareTo(BigDecimal.ZERO) < 0) {
-				exemption = exemption.add(detail.getTaxAmount().negate());
-			}
-		}
-		if (exemption.compareTo(BigDecimal.ZERO) <= 0) {
+	private void guardTotalAdhocExemption(List<Demand> unpaidDemands, BigDecimal totalExemption, String consumerCode) {
+		if (totalExemption.compareTo(BigDecimal.ZERO) <= 0) {
 			return;
 		}
-		BigDecimal taxable = BigDecimal.ZERO;
-		for (DemandDetail detail : existingDetails) {
+		BigDecimal totalAvailable = BigDecimal.ZERO;
+		for (Demand demand : unpaidDemands) {
+			totalAvailable = totalAvailable.add(availableRebateCapacity(demand));
+		}
+		if (totalExemption.compareTo(totalAvailable) > 0) {
+			throw new CustomException("RL_ADHOC_REBATE_INVALID_AMOUNT",
+					"The adhoc exemption " + totalExemption + " is greater than the " + totalAvailable
+							+ " charged across unpaid demands of application " + consumerCode
+							+ ". Enter an amount up to the total unpaid demand amount.");
+		}
+	}
+
+	/** Remaining non-adhoc unpaid balance on a single demand (taxAmount minus collectionAmount, floored at 0). */
+	private static BigDecimal availableRebateCapacity(Demand demand) {
+		if (demand == null || CollectionUtils.isEmpty(demand.getDemandDetails())) {
+			return BigDecimal.ZERO;
+		}
+		BigDecimal available = BigDecimal.ZERO;
+		for (DemandDetail detail : demand.getDemandDetails()) {
+			if (detail == null) {
+				continue;
+			}
 			String head = (detail.getTaxHeadMasterCode() != null)
 					? detail.getTaxHeadMasterCode().trim().toUpperCase() : "";
 			if (ADHOC_HEADS.contains(head)) {
 				continue;
 			}
-			taxable = taxable.add((detail.getTaxAmount() != null) ? detail.getTaxAmount() : BigDecimal.ZERO);
+			BigDecimal tax = (detail.getTaxAmount() != null) ? detail.getTaxAmount() : BigDecimal.ZERO;
+			BigDecimal collected = (detail.getCollectionAmount() != null) ? detail.getCollectionAmount() : BigDecimal.ZERO;
+			available = available.add(tax.subtract(collected));
 		}
-		if (exemption.compareTo(taxable) > 0) {
-			throw new CustomException("RL_ADHOC_REBATE_INVALID_AMOUNT",
-					"The adhoc exemption " + exemption + " is greater than the " + taxable
-							+ " charged on the demand of application " + consumerCode
-							+ ". Enter an amount up to the demand amount.");
+		return available.compareTo(BigDecimal.ZERO) > 0 ? available : BigDecimal.ZERO;
+	}
+
+	private static List<Demand> filterDemandsForConsumer(List<Demand> demands, String tenantId, String consumerCode) {
+		if (CollectionUtils.isEmpty(demands)) {
+			return Collections.emptyList();
 		}
+		List<Demand> matching = new ArrayList<>();
+		for (Demand demand : demands) {
+			if (demand == null) {
+				continue;
+			}
+			if (consumerCode != null && demand.getConsumerCode() != null
+					&& !consumerCode.equals(demand.getConsumerCode())) {
+				continue;
+			}
+			if (tenantId != null && demand.getTenantId() != null && !tenantId.equals(demand.getTenantId())) {
+				continue;
+			}
+			matching.add(demand);
+		}
+		return matching;
+	}
+
+	private List<Demand> collectEligibleUnpaidDemands(String tenantId, String consumerCode,
+			List<Demand> existingDemands, List<Demand> matchingToCreate) {
+		List<Demand> collected = new ArrayList<>();
+		Set<String> seenIds = new HashSet<>();
+		addEligibleUnpaidDemands(existingDemands, tenantId, consumerCode, collected, seenIds, false);
+		addEligibleUnpaidDemands(matchingToCreate, tenantId, consumerCode, collected, seenIds, true);
+		collected.sort(Comparator
+				.comparing(Demand::getTaxPeriodFrom, Comparator.nullsFirst(Long::compareTo))
+				.thenComparing(Demand::getTaxPeriodTo, Comparator.nullsFirst(Long::compareTo))
+				.thenComparing((Demand d) -> !isArrearOnly(d))
+				.thenComparing(Demand::getId, Comparator.nullsLast(String::compareTo)));
+		return collected;
+	}
+
+	private void addEligibleUnpaidDemands(List<Demand> source, String tenantId, String consumerCode,
+			List<Demand> target, Set<String> seenIds, boolean skipDuplicatePeriod) {
+		if (CollectionUtils.isEmpty(source)) {
+			return;
+		}
+		for (Demand demand : source) {
+			if (demand == null || CollectionUtils.isEmpty(demand.getDemandDetails())
+					|| demand.isIspaymentcompleted()
+					|| Demand.DemandStatusEnum.CANCELLED.equals(demand.getStatus())) {
+				continue;
+			}
+			if (consumerCode != null && demand.getConsumerCode() != null
+					&& !consumerCode.equals(demand.getConsumerCode())) {
+				continue;
+			}
+			if (tenantId != null && demand.getTenantId() != null && !tenantId.equals(demand.getTenantId())) {
+				continue;
+			}
+			if (containsByIdentity(target, demand)) {
+				continue;
+			}
+			if (demand.getId() != null && !seenIds.add(demand.getId())) {
+				continue;
+			}
+			if (skipDuplicatePeriod && findDuplicate(target, demand) != null) {
+				continue;
+			}
+			target.add(demand);
+		}
+	}
+
+	private static BigDecimal totalCompletedAdhocAmount(List<Demand> existingDemands, String tenantId,
+			String consumerCode, String taxHeadCode, boolean negateNegativeAmounts) {
+		if (CollectionUtils.isEmpty(existingDemands)) {
+			return BigDecimal.ZERO;
+		}
+		BigDecimal total = BigDecimal.ZERO;
+		Set<String> seenIds = new HashSet<>();
+		for (Demand demand : existingDemands) {
+			if (demand == null || CollectionUtils.isEmpty(demand.getDemandDetails())
+					|| !demand.isIspaymentcompleted()
+					|| Demand.DemandStatusEnum.CANCELLED.equals(demand.getStatus())) {
+				continue;
+			}
+			if (consumerCode != null && demand.getConsumerCode() != null
+					&& !consumerCode.equals(demand.getConsumerCode())) {
+				continue;
+			}
+			if (tenantId != null && demand.getTenantId() != null && !tenantId.equals(demand.getTenantId())) {
+				continue;
+			}
+			if (demand.getId() != null && !seenIds.add(demand.getId())) {
+				continue;
+			}
+			for (DemandDetail detail : demand.getDemandDetails()) {
+				if (detail == null || detail.getTaxAmount() == null
+						|| !taxHeadCode.equalsIgnoreCase(detail.getTaxHeadMasterCode())) {
+					continue;
+				}
+				BigDecimal amt = negateNegativeAmounts ? detail.getTaxAmount().negate() : detail.getTaxAmount();
+				if (amt.compareTo(BigDecimal.ZERO) > 0) {
+					total = total.add(amt);
+				}
+			}
+		}
+		return total;
+	}
+
+	private static boolean containsByIdentity(List<Demand> list, Demand target) {
+		if (CollectionUtils.isEmpty(list) || target == null) {
+			return false;
+		}
+		for (Demand item : list) {
+			if (item == target) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static DemandDetail findPositiveAdhocDetail(List<DemandDetail> desired) {
+		for (DemandDetail detail : desired) {
+			if (detail != null && detail.getTaxAmount() != null && detail.getTaxAmount().compareTo(BigDecimal.ZERO) > 0) {
+				return detail;
+			}
+		}
+		return null;
+	}
+
+	private static BigDecimal totalAdhocExemption(List<DemandDetail> desired) {
+		BigDecimal exemption = BigDecimal.ZERO;
+		for (DemandDetail detail : desired) {
+			if (detail != null && detail.getTaxAmount() != null && detail.getTaxAmount().compareTo(BigDecimal.ZERO) < 0) {
+				exemption = exemption.add(detail.getTaxAmount().negate());
+			}
+		}
+		return exemption;
 	}
 
 	/**

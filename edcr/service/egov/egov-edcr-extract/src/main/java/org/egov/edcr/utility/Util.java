@@ -106,6 +106,12 @@ public class Util {
         LAYER_RULES.add(new LayerRule(".*HT_OF_BLDG$", 67));
         LAYER_RULES.add(new LayerRule(".*HT_OF_BLDG_EXCLUDING_MP$", 68));
         LAYER_RULES.add(new LayerRule(".*PLINTH_HEIGHT$", 69));
+        
+        LAYER_RULES.add(new LayerRule(".*BSMNT_FRONT_SETBACK$", 103));
+        LAYER_RULES.add(new LayerRule(".*BSMNT_REAR_SETBACK$", 104));
+        LAYER_RULES.add(new LayerRule(".*BSMNT_SIDE_SETBACK1$", 105));
+        LAYER_RULES.add(new LayerRule(".*BSMNT_SIDE_SETBACK2$", 106));
+        
         LAYER_RULES.add(new LayerRule(".*FRONT_SETBACK$", 70));
         LAYER_RULES.add(new LayerRule(".*REAR_SETBACK$", 71));
         LAYER_RULES.add(new LayerRule(".*SIDE_SETBACK1$", 72));
@@ -152,10 +158,7 @@ public class Util {
 
         // --- BASEMENT & PARKING ---
         LAYER_RULES.add(new LayerRule(".*BSMNT_FOOT_PRINT$", 102));
-        LAYER_RULES.add(new LayerRule(".*BSMNT_FRONT_SETBACK$", 103));
-        LAYER_RULES.add(new LayerRule(".*BSMNT_REAR_SETBACK$", 104));
-        LAYER_RULES.add(new LayerRule(".*BSMNT_SIDE_SETBACK1$", 7));
-        LAYER_RULES.add(new LayerRule(".*BSMNT_SIDE_SETBACK2$", 8));
+
         LAYER_RULES.add(new LayerRule(".*OPEN_PARKING$", 116));
         LAYER_RULES.add(new LayerRule(".*STILT(_PARKING)?(_\\d+)?$", 117));
         LAYER_RULES.add(new LayerRule(".*MECH_PARKING$", 118));

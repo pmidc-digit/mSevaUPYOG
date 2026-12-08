@@ -76,13 +76,13 @@ public class SetBackServiceExtract extends FeatureExtract {
                 if (setBack.getLevel() < 0) {
                     extractBasementSetBacks(pl, doc, block, setBack);
                 } else {
-                    setFrontYardDetails(pl, doc, block, setBack, getSetbackLayerName(block, setBack.getLevel(),
+                    setFrontYardDetails(pl, doc, block, setBack, getSetbackLayerName(pl, doc, block, setBack.getLevel(),
                             layerNames.getLayerName("LAYER_NAME_FRONT_YARD")));
-                    setRearYardDetails(pl, doc, block, setBack, getSetbackLayerName(block, setBack.getLevel(),
+                    setRearYardDetails(pl, doc, block, setBack, getSetbackLayerName(pl, doc, block, setBack.getLevel(),
                             layerNames.getLayerName("LAYER_NAME_REAR_YARD")));
-                    setSideYard1Details(pl, doc, block, setBack, getSetbackLayerName(block, setBack.getLevel(),
+                    setSideYard1Details(pl, doc, block, setBack, getSetbackLayerName(pl, doc, block, setBack.getLevel(),
                             layerNames.getLayerName("LAYER_NAME_SIDE_YARD_1")));
-                    setSideYard2Details(pl, doc, block, setBack, getSetbackLayerName(block, setBack.getLevel(),
+                    setSideYard2Details(pl, doc, block, setBack, getSetbackLayerName(pl, doc, block, setBack.getLevel(),
                             layerNames.getLayerName("LAYER_NAME_SIDE_YARD_2")));
                 }
             }
@@ -183,18 +183,26 @@ public class SetBackServiceExtract extends FeatureExtract {
 //
 //    }
     
-    private String getSetbackLayerName(Block block, Integer level, String yardLayerName) {
-        // UnitFA setback geometry is deliberately shared at plan level and must
-        // therefore use the unqualified naming convention. Never fall back to a
-        // BLK_x_LVL_y_* layer for UnitFA, even when such a layer exists.
+    // In a UnitFA plan, a block without its own qualified yard layer also uses the shared one
+    private boolean usesSharedYardLayer(PlanDetail pl, DXFDocument doc, Block block, Integer level,
+            String yardLayerName) {
         if (Boolean.TRUE.equals(block.getIsUnitFa())) {
-            return yardLayerName;
+            return true;
         }
+        boolean unitFaPlan = pl.getBlocks().stream().anyMatch(b -> Boolean.TRUE.equals(b.getIsUnitFa()));
+        return unitFaPlan && !doc.containsDXFLayer(getQualifiedYardName(block, level, yardLayerName));
+    }
 
-        String qualifiedLayerName = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + block.getName() + "_"
-                + layerNames.getLayerName("LAYER_NAME_LEVEL_NAME_PREFIX") + level + "_"
-                + yardLayerName;
-        return qualifiedLayerName;
+    private String getQualifiedYardName(Block block, Integer level, String yardLayerName) {
+        return layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + block.getName() + "_"
+                + layerNames.getLayerName("LAYER_NAME_LEVEL_NAME_PREFIX") + level + "_" + yardLayerName;
+    }
+
+    private String getSetbackLayerName(PlanDetail pl, DXFDocument doc, Block block, Integer level,
+            String yardLayerName) {
+        return usesSharedYardLayer(pl, doc, block, level, yardLayerName)
+                ? yardLayerName
+                : getQualifiedYardName(block, level, yardLayerName);
     }
 
 //    private void validateUnitFaSetbackLayerNames(PlanDetail pl, DXFDocument doc, Block block) {
@@ -339,10 +347,9 @@ public class SetBackServiceExtract extends FeatureExtract {
 			return;
 		}
 
-// Shared UnitFA layer (no BLK_ prefix): only the block this yard is drawn around uses it
-		boolean sharedUnitFaLayer = Boolean.TRUE.equals(block.getIsUnitFa())
-				&& !yardName.startsWith(layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX"));
-		if (sharedUnitFaLayer && !isUnitFaYardOwner(pl, block, setBack, yard)) {
+		// Shared layer (no BLK_ prefix): only a block this yard is drawn around uses it
+		boolean sharedLayer = !yardName.startsWith(layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX"));
+		if (sharedLayer && !isUnitFaYardOwner(pl, doc, block, setBack, yardName, yard)) {
 			return;
 		}
 
@@ -355,24 +362,31 @@ public class SetBackServiceExtract extends FeatureExtract {
 	}
 
 	/**
-	 * The shared UnitFA yard belongs to whichever UnitFA block's footprint it touches.
-	 * If it fits none, the first UnitFA block takes it, so the real error is reported once.
+	 * The shared yard belongs to every block whose footprint it touches. If it fits
+	 * none, the first UnitFA block takes it, so the real error is reported once.
 	 */
-	private boolean isUnitFaYardOwner(PlanDetail pl, Block block, SetBack setBack, YardDetail yard) {
-	    String level = String.valueOf(setBack.getLevel());
-	    Block firstUnitFa = null;
-	    boolean fitsSomeBlock = false;
-	    for (Block b : pl.getBlocks()) {
-	        if (!Boolean.TRUE.equals(b.getIsUnitFa())) continue;
-	        if (firstUnitFa == null) firstUnitFa = b;
-	        if (minDistance.isYardAssociatedWithSetBack(yard.getPolyLine(), b.getSetBackByLevel(level))) {
-	            if (b == block) return true;
-	            fitsSomeBlock = true;
-	        }
-	    }
-	    return !fitsSomeBlock && block == firstUnitFa;
+	private boolean isUnitFaYardOwner(PlanDetail pl, DXFDocument doc, Block block, SetBack setBack,
+			String yardName, YardDetail yard) {
+		String level = String.valueOf(setBack.getLevel());
+		Block fallback = null;
+		boolean fitsSomeBlock = false;
+		for (Block b : pl.getBlocks()) {
+			if (!usesSharedYardLayer(pl, doc, b, setBack.getLevel(), yardName)) {
+				continue;
+			}
+			if (fallback == null && Boolean.TRUE.equals(b.getIsUnitFa())) {
+				fallback = b;
+			}
+			if (minDistance.isYardAssociatedWithSetBack(yard.getPolyLine(), b.getSetBackByLevel(level))) {
+				if (b == block) {
+					return true;
+				}
+				fitsSomeBlock = true;
+			}
+		}
+		return !fitsSomeBlock && block == fallback;
 	}
-	
+
     private void attachYard(SetBack setBack, YardType yardType, YardDetail yard) {
         switch (yardType) {
         case FRONT:

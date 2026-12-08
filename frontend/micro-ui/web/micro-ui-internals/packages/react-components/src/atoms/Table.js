@@ -299,7 +299,12 @@ const Table = ({
                   )}
                   {headerGroup.headers.map((column) => (
                     <th
-                      {...column.getHeaderProps(column.getSortByToggleProps())}
+                      {...column.getHeaderProps({
+                        ...column.getSortByToggleProps(),
+                        className: [column.id === "serialNumber" ? "digit-table-serial-number" : "", column.getSortByToggleProps()?.className]
+                          .filter(Boolean)
+                          .join(" "),
+                      })}
                       style={{
                         verticalAlign: "top",
                         textTransform: "uppercase",
@@ -381,7 +386,9 @@ const Table = ({
                                 .includes("action");
                               return {
                                 ...cellProps,
-                                className: [cellProps.className, "ndc-new-cell"].filter(Boolean).join(" "),
+                                className: [cellProps.className, "ndc-new-cell", cell.column?.id === "serialNumber" ? "digit-table-serial-number" : ""]
+                                  .filter(Boolean)
+                                  .join(" "),
                                 style: {
                                   padding: "16px 20px",
                                   fontSize: "14px",

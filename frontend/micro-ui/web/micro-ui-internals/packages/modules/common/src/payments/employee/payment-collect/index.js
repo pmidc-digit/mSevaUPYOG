@@ -33,16 +33,27 @@ export const CollectPayment = (props) => {
 
 
   const tenantId = Digit.ULBService.getCurrentTenantId();
-  const { isFireNOCLoading, data: fireNOC } = Digit.Hooks.firenoc.useFIRENOCApplicationDetails({
+  // For FireNOC, verify the application exists before fetching the bill
+  const {
+    isLoading: isFireNOCLoading,
+    isFetched: fireNOCFetched,
+    isError: fireNOCError,
+    data: fireNOC,
+  } = Digit.Hooks.firenoc.useFIRENOCApplicationDetails({
     tenantId,
-    applicationNumber: consumerCode,
+    applicationNumber: isFireNocPayment ? consumerCode : null,
   });
+  const fireNOCNotFound = isFireNocPayment && (fireNOCError || (fireNOCFetched && !fireNOC));
+  const canFetchBill = !isFireNocPayment || !!fireNOC;
   const location = useLocation();
   const search = useLocation().search;
   if (window.location.href.includes("ISWSAPP")) consumerCode = new URLSearchParams(search).get("applicationNumber");
   if (window.location.href.includes("ISWSCON") || ModuleWorkflow === "WS") consumerCode = decodeURIComponent(consumerCode);
 
-  const { data: paymentdetails, isLoading } = Digit.Hooks.useFetchPayment({ tenantId: tenantId, consumerCode, businessService });
+  const { data: paymentdetails, isLoading } = Digit.Hooks.useFetchPayment(
+    { tenantId: tenantId, consumerCode, businessService },
+    { enabled: canFetchBill }
+  );
   const bill = paymentdetails?.Bill ? paymentdetails?.Bill[0] : {};
 
 
@@ -91,6 +102,13 @@ export const CollectPayment = (props) => {
       setToast({ key: "error", action: "CS_BILL_NOT_FOUND" });
     }
   }, [paymentdetails]);
+
+  useEffect(() => {
+    if (!fireNOCNotFound) return;
+    setToast({ key: "error", action: "FIRENOC_APPLICATION_NOT_FOUND" });
+    const timer = setTimeout(() => history.replace("/digit-ui/employee/firenoc/search/application"), 3000);
+    return () => clearTimeout(timer);
+  }, [fireNOCNotFound]);
 
   const defaultPaymentModes = [
     { code: "CASH", label: t("COMMON_MASTERS_PAYMENTMODE_CASH") },

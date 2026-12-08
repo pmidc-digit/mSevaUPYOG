@@ -651,6 +651,11 @@ body .employee .language-plugin,
   font-weight: 500;
 }
 
+/* Keep fixed employee ActionBar positioned cleanly above the fixed employee footer */
+.employee .action-bar-wrap {
+  bottom: 38px;
+}
+
 @media (min-width: 769px) and (max-width: 960px) {
   body .employee .topbar.digit-emp-topbar .employee-mseva-brand-mark img,
   .topbar.digit-emp-topbar .employee-mseva-brand-mark img {
@@ -760,5 +765,9 @@ body .employee .language-plugin,
 
   .digit-emp-footer-copy {
     display: none;
+  }
+
+  .employee .action-bar-wrap {
+    bottom: 34px;
   }
 }

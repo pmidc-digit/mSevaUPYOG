@@ -80,6 +80,7 @@ import BPADocumentChecklist from "../../../pageComponents/BPADocumentChecklist";
 import PdfPreviewModal from "../../../components/PdfPreviewModal";
 import getBPAAcknowledgement from "../../../../getBPAAcknowledgement";
 import { useEmployeeZoneAccess } from "../../../../../core/src/hooks/useEmployeeZoneAccess";
+import ZoneModal from "../../../components/ZoneModal";
 
 const Close = () => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFFFFF">
@@ -188,6 +189,7 @@ const BpaApplicationDetail = () => {
         ? "Sanctioned under Punjab Town Improvement Act, 1922"
         : "Sanction u/s 193 of PM Act,1911";
   }
+  const [showZoneModal, setShowZoneModal] = useState(false);
 
   const { isMdmsLoading, data: mdmsData } = Digit.Hooks.obps.useMDMS(stateId, "BPA", ["RiskTypeComputation"]);
 
@@ -299,6 +301,7 @@ const BpaApplicationDetail = () => {
     refetch();
     workflowDetails.revalidate();
   }, []);
+  const currentZoneCode = data?.applicationData?.additionalDetails?.zonenumber;
 
   useEffect(() => {
     if (!isLoading && data?.applicationData?.additionalDetails) {
@@ -1545,14 +1548,17 @@ const BpaApplicationDetail = () => {
         openDrawingPopup();
       } else if (action?.action == "EDIT PAY 2" && window.location.href.includes("bpa")) {
         window.location.assign(window.location.href.split("bpa")[0] + "editApplication/bpa" + window.location.href.split("bpa")[1]);
+      } else if (action?.action == "UPDATE_ZONE") {
+        return setShowZoneModal(true);
       } else if (action?.redirectionUrll) {
         window.location.assign(`${window.location.origin}/digit-ui/employee/payment/collect/${action?.redirectionUrll?.pathname}`);
       } else if (action?.action === "EMPLOYEE_SAVE_AS_DRAFT") {
         employeeDraftSave({ BPA: data?.applicationData }, false, {});
         // return;
       } else if (!action?.redirectionUrl && action?.action != "EDIT PAY 2") {
+      } else if (!action?.redirectionUrl && action?.action != "EDIT PAY 2") {        
         setShowModal(true);
-      } else {
+      }else {
         history.push({
           pathname: action.redirectionUrl?.pathname,
           state: { ...action.redirectionUrl?.state },
@@ -2060,6 +2066,26 @@ const BpaApplicationDetail = () => {
   //     action: "EMPLOYEE_SAVE_AS_DRAFT"
   //   })
   // }
+  const handleZoneSubmit = (selectedZone, comment) => {
+    const payload = {
+      BPA:{ 
+          ...data?.applicationData,
+          riskType: data?.applicationData?.riskType ?? data?.applicationData?.additionalDetails?.riskType,
+          additionalDetails: {
+            ...data?.applicationData?.additionalDetails,
+            zonenumber: selectedZone?.code
+          },
+          workflow: {
+            action: "UPDATE_ZONE",
+            comment: comment,
+            comments: comment
+          }
+        },
+        comment: comment,
+    };
+    submitAction(payload);
+  };
+
 
   const employeeDraftSave = async (data, nocData = false, isOBPS = {}) => {
     // if(appData?.applicationData?.status === "INSPECTION_REPORT_PENDING" && (userInfo?.info?.roles.filter(role => role.code === "BPA_FIELD_REPORT_INSPECTOR")).length > 0 && !canSubmit){
@@ -3227,13 +3253,18 @@ const BpaApplicationDetail = () => {
             onClose={() => {
               setShowPdfModal(false);
               setPdfUrl(null);
+              setSelectedAction(null);
             }}
             title={t("NOC_SANCTION_LETTER")}
           >
             <ActionBar>
               <SubmitBar
                 label={t("ESIGN")}
-                onSubmit={data?.applicationStatus === "DRAWING_ESIGN_PENDING" ? printDrawingWithESign : printCertificateWithESign}
+                onSubmit={
+                  selectedAction?.action === "DRAWING_ESIGN" || data?.applicationStatus?.endsWith("DRAWING_ESIGN_PENDING")
+                    ? printDrawingWithESign
+                    : printCertificateWithESign
+                }
                 disabled={eSignLoading}
               />
             </ActionBar>
@@ -3328,7 +3359,31 @@ const BpaApplicationDetail = () => {
           </Modal>
         )}
 
-        {}
+        {showZoneModal && <ZoneModal onClose={() => setShowZoneModal(false)} onSelect={handleZoneSubmit} currentZoneCode={currentZoneCode} />}
+
+        {/* {data?.applicationData?.status === "INSPECTION_REPORT_PENDING" && (userInfo?.info?.roles.filter(role => role.code === "BPA_FIELD_REPORT_INSPECTOR")).length > 0 && !isLoading &&
+        <FormComposer
+          heading={t("")}
+          isDisabled={!canSubmit}
+          config={configs.map((config) => {
+            return {
+              ...config,
+              body: config.body.filter((a) => {
+                return !a.hideInEmployee;
+              }),
+              head: checkHead(config.head),
+            };
+          })}
+          fieldStyle={{ marginRight: 0 }}
+          submitInForm={false}
+          defaultValues={defaultValues}
+          onFormValueChange={onFormValueChange}
+          breaklineStyle={{ border: "0px" }}
+          className={"employeeCard-override"}
+          cardClassName={"employeeCard-override"}
+          onSubmit={() => {console.log("")}}
+        />
+        } */}
       </div>
 
       {getLoading && <LoaderNew />}

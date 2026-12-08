@@ -43,21 +43,30 @@ const TopBar = ({
   const { data: cities, isLoading } = Digit.Hooks.useTenants();
   const cityOptions = cities?.map((city) => ({ ...city, displayName: t(city.i18nKey) }))?.filter((city) => city.code != "pb.punjab") || [];
 
-  React.useEffect(async () => {
-    const tenant = Digit.ULBService.getCurrentTenantId();
-    const uuid = userDetails?.info?.uuid;
-    if (uuid) {
-      const usersResponse = await Digit.UserService.userSearch(tenant, { uuid: [uuid] }, {});
-      if (usersResponse && usersResponse.user && usersResponse.user.length) {
-        const userDetails = usersResponse.user[0]
-        const userInfoString = JSON.stringify(userDetails);
-        sessionStorage.setItem("userInfoData", userInfoString);
-        localStorage.setItem("user-info", userInfoString);
-        const thumbs = userDetails?.photo?.split(",").map((s) => s.trim()).filter(Boolean);
-        setProfilePic(thumbs?.[0] || null);
+  React.useEffect(() => {
+    let cancelled = false;
+    const fetchUserDetails = async () => {
+      const tenant = Digit.ULBService.getCurrentTenantId();
+      const uuid = userDetails?.info?.uuid;
+      if (uuid) {
+        try {
+          const usersResponse = await Digit.UserService.userSearch(tenant, { uuid: [uuid] }, {});
+          if (!cancelled && usersResponse && usersResponse.user && usersResponse.user.length) {
+            const fetchedUserDetails = usersResponse.user[0];
+            const userInfoString = JSON.stringify(fetchedUserDetails);
+            sessionStorage.setItem("userInfoData", userInfoString);
+            localStorage.setItem("user-info", userInfoString);
+            const thumbs = fetchedUserDetails?.photo?.split(",").map((s) => s.trim()).filter(Boolean);
+            setProfilePic(thumbs?.[0] || null);
+          }
+        } catch (e) {}
       }
-    }
-  }, [profilePic !== null, userDetails?.info?.uuid]);
+    };
+    fetchUserDetails();
+    return () => {
+      cancelled = true;
+    };
+  }, [userDetails?.info?.uuid]);
   const selectedCity = t(selectedTenant.i18nKey);
   const handleTenantChange = (tenant) => {
     if (tenant?.code) {

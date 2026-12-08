@@ -18,7 +18,7 @@ const getI18n = (t, key, fallback) => {
  * Opens on a distinct route when an employee is selected from the search results table.
  * Provides clean back-and-forth navigation, avoids page overcrowding and excessive scrolling.
  */
-const JurisdictionDetails = () => {
+const JurisdictionDetails = ({ isPowerDelegation = false }) => {
   const { t } = useTranslation();
   const history = useHistory();
   const location = useLocation();
@@ -115,7 +115,11 @@ const JurisdictionDetails = () => {
 
   // Back button navigation
   const handleBackToSearch = () => {
-    history.push("/digit-ui/employee/transferAppointment/jurisdiction");
+    history.push(
+      isPowerDelegation
+        ? "/digit-ui/employee/transferAppointment/powerDelegation"
+        : "/digit-ui/employee/transferAppointment/jurisdiction"
+    );
   };
 
   // Global Save Submission execution
@@ -514,7 +518,9 @@ const JurisdictionDetails = () => {
         }
       `}</style>
       <Header>
-        {getI18n(t, "JUR_DETAILS_PAGE_HEADER", "Jurisdiction Management Details")}
+        {isPowerDelegation
+          ? getI18n(t, "TA_POWER_DELEGATION_DETAILS_HEADER", "Power Delegation Details")
+          : getI18n(t, "JUR_DETAILS_PAGE_HEADER", "Jurisdiction Management Details")}
       </Header>
 
       {/* Loading state when fetching employee */}
@@ -599,6 +605,7 @@ const JurisdictionDetails = () => {
           onClose={handleBackToSearch}
           isUpdating={isUpdating}
           lastUpdated={lastUpdated}
+          isPowerDelegation={isPowerDelegation}
         />
       )}
 

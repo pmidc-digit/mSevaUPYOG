@@ -17,6 +17,7 @@ const App = ({ path: propPath, url: propUrl }) => {
   const location = useLocation();
 
   const isDetailsRoute = location.pathname.includes("/details/");
+  const isPowerDelegationRoute = location.pathname.toLowerCase().includes("/powerdelegation");
   const pathParts = location.pathname.split("/");
   const employeeCode = isDetailsRoute ? pathParts[pathParts.length - 1] : "";
 
@@ -27,8 +28,12 @@ const App = ({ path: propPath, url: propUrl }) => {
       show: true,
     },
     {
-      path: `${path}/jurisdiction`,
-      content: t("JUR_BREADCRUMB_TITLE") || "Jurisdiction Management",
+      path: isPowerDelegationRoute ? `${path}/powerDelegation` : `${path}/jurisdiction`,
+      content: isPowerDelegationRoute
+        ? t("HR_POWER_DELEGATION") !== "HR_POWER_DELEGATION"
+          ? t("HR_POWER_DELEGATION")
+          : "Power Delegation"
+        : t("JUR_BREADCRUMB_TITLE") || "Jurisdiction Management",
       show: true,
       isclickable: isDetailsRoute,
     },
@@ -36,7 +41,13 @@ const App = ({ path: propPath, url: propUrl }) => {
       ? [
           {
             path: location.pathname,
-            content: `${t("JUR_DETAILS_BREADCRUMB") || "Jurisdiction Details"} - ${employeeCode}`,
+            content: `${
+              isPowerDelegationRoute
+                ? t("TA_POWER_DELEGATION_DETAILS") !== "TA_POWER_DELEGATION_DETAILS"
+                  ? t("TA_POWER_DELEGATION_DETAILS")
+                  : "Power Delegation Details"
+                : t("JUR_DETAILS_BREADCRUMB") || "Jurisdiction Details"
+            } - ${employeeCode}`,
             show: true,
             isclickable: false,
           },
@@ -50,6 +61,22 @@ const App = ({ path: propPath, url: propUrl }) => {
         <BreadCrumb crumbs={crumbs} />
       </div>
       <Switch>
+        <PrivateRoute
+          path={[
+            `${path}/powerDelegation/details/:tenantId/:code`,
+            "/digit-ui/employee/transferAppointment/powerDelegation/details/:tenantId/:code",
+            "/digit-ui/employee/transferappointment/powerdelegation/details/:tenantId/:code",
+          ]}
+          component={() => <JurisdictionDetails isPowerDelegation={true} />}
+        />
+        <PrivateRoute
+          path={[
+            `${path}/powerDelegation`,
+            "/digit-ui/employee/transferAppointment/powerDelegation",
+            "/digit-ui/employee/transferappointment/powerdelegation",
+          ]}
+          component={() => <JurisdictionManagement isPowerDelegation={true} />}
+        />
         <PrivateRoute
           path={[
             `${path}/jurisdiction/details/:tenantId/:code`,

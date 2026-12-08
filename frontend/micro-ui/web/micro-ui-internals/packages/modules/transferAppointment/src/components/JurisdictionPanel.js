@@ -235,13 +235,10 @@ const JurisdictionPanel = ({
     Digit.Hooks.hrms?.useHrmsMDMS?.(currentUserTenantId, "egov-hrms", "HRMSRolesandDesignation") || {};
 
   const { data: roleGroups = [] } =
-    Digit.Hooks.useCustomMDMS?.(currentUserTenantId, "ACCESSCONTROL-ROLES", [{ name: "roleGroups" }]) || {};
-
-  const { data: obpsRoleData = {} } =
-    Digit.Hooks.useCustomMDMS?.(currentUserTenantId, "ACCESSCONTROL-OBPSROLE", [{ name: "obpasExcludedRoles" }]) || {};
-
-
-    console.log(obpsRoleData,"obpsRoleData")
+    Digit.Hooks.useCustomMDMS?.(currentUserTenantId, "ACCESSCONTROL-ROLES", [
+      { name: "roleGroups" },
+      { name: "obpasExcludedRoles" },
+    ]) || {};
 
   // Formatted City / Tenant list
   const allFormattedCities = useMemo(() => {
@@ -278,9 +275,9 @@ const JurisdictionPanel = ({
     return [{ code: "City", label: "City", i18text: getI18n(t, "COMMON_MASTERS_BOUNDARYTYPE_CITY", "City") }];
   };
 
-  // All system roles formatted from ACCESSCONTROL-ROLES / ACCESSCONTROL-OBPSROLE MDMS
+  // All system roles formatted from ACCESSCONTROL-ROLES MDMS
   const allAvailableRoles = useMemo(() => {
-    const excludedRoles = obpsRoleData?.["ACCESSCONTROL-OBPSROLE"]?.obpasExcludedRoles || [];
+    const excludedRoles = roleGroups?.["ACCESSCONTROL-ROLES"]?.obpasExcludedRoles || [];
     const excludedCodes = new Set(excludedRoles.map((r) => r?.code).filter(Boolean));
     const sourceRoles = isPowerDelegation
       ? excludedRoles
@@ -297,7 +294,7 @@ const JurisdictionPanel = ({
         description: r.description || "",
         groupId: r.groupId,
       }));
-  }, [hrmsMdmsData, obpsRoleData, isPowerDelegation]);
+  }, [hrmsMdmsData, roleGroups, isPowerDelegation]);
 
   // Service / Role Groups from MDMS with an "All Services" filter option
   const serviceOptions = useMemo(() => {

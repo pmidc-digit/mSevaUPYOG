@@ -7,11 +7,11 @@ import LinkButton from "../atoms/LinkButton";
 const Breadcrumb = (props) => {
   const history = useHistory();
   const { pathname } = useLocation();
-  const isInbox = /(?:^|\/)[^/]*inbox\/?$/i.test(pathname);
+  const isSticky = props.sticky || /(?:^|\/)[^/]*inbox\/?$/i.test(pathname);
   const breadcrumbSlotRef = useRef(null);
   const breadcrumbRef = useRef(null);
   useEffect(() => {
-    if (!isInbox) return;
+    if (!isSticky) return;
     const topbar = document.querySelector(".topbar, .navbar");
     let frame;
     const updatePosition = () => {
@@ -50,7 +50,7 @@ const Breadcrumb = (props) => {
       window.removeEventListener("scroll", scheduleUpdate, true);
       window.removeEventListener("resize", scheduleUpdate);
     };
-  }, [isInbox]);
+  }, [isSticky]);
   function isLast(index) {
     return index === props.crumbs.length - 1;
   }
@@ -81,7 +81,7 @@ const Breadcrumb = (props) => {
       })}
     </ol>
   );
-  return isInbox ? (
+  return isSticky ? (
     <div ref={breadcrumbSlotRef}>
       <div ref={breadcrumbRef} className="inbox-sticky-breadcrumbs">{crumbs}</div>
     </div>
@@ -90,6 +90,8 @@ const Breadcrumb = (props) => {
 
 Breadcrumb.propTypes = {
   crumbs: PropTypes.array,
+  /** Keep the breadcrumb pinned below the topbar on scroll (always on for inbox pages) */
+  sticky: PropTypes.bool,
 };
 
 Breadcrumb.defaultProps = {

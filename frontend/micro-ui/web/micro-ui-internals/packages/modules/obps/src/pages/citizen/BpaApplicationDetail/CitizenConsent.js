@@ -10,10 +10,7 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
   const { state } = useLocation();
   const { t } = useTranslation();
   const user = Digit.UserService.getUser();
-  const ownername = user?.info?.name;
-
-  const ownermobileNumber = user?.info.mobileNumber;
-  const ownerEmail = user?.info?.emailId;
+  const loginMobileNumber = user?.info?.mobileNumber;
   const { id } = useParams();
   // const tenantId = Digit.ULBService.getCurrentTenantId();
   const tenantId = localStorage.getItem("CITIZEN.CITY")
@@ -52,6 +49,10 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
   const stakeholderName = data?.applicationData?.additionalDetails?.stakeholderName || "NA";
   const isCitizenDeclared = sessionStorage.getItem("CitizenConsentdocFilestoreid");
   const _bpaOwners = data?.applicationData?.additionalDetails?.owners?.length > 0 ? data?.applicationData?.additionalDetails?.owners : data?.applicationData?.landInfo?.owners;
+  const consentOwner = data?.applicationData?.additionalDetails?.owners?.find((owner) => owner?.mobileNumber === loginMobileNumber);
+  const ownername = consentOwner?.name || "";
+  const ownermobileNumber = consentOwner?.mobileNumber || loginMobileNumber;
+  const ownerEmail = consentOwner?.emailId || "";
   const address = _bpaOwners?.[0]?.permanentAddress || "NA";
   const proposedSiteAddress = data?.applicationData?.additionalDetails?.registrationDetails || address;
   const [showOTPInput, setShowOTPInput] = useState(false)
@@ -61,9 +62,7 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
   const [TimeStamp, setOTPVerifiedTimestamp] = useState(() => {
     return sessionStorage.getItem("otpVerifiedTimestampcitizen") || ""
   })
-  const [userSelected, setUser] = useState(null);
   const [setOtpLoading, setSetOtpLoading] = useState(false);
-  const stateCode = Digit.ULBService.getStateId()
   const parseFormattedTimestamp = (str) => {
     // Example input: "06 November 2025 Thursday 05:16:41 PM IST"
     const [day, monthName, year, , time, period] = str?.split(" ");
@@ -90,7 +89,7 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
 
   const handleVerifyOTPClick = async () => {
     const requestData = {
-      username: ownermobileNumber,
+      username: loginMobileNumber,
       password: otp,
       tenantId: user?.info?.tenantId,
       userType: user?.info?.type,
@@ -98,7 +97,7 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
     try {
       setSetOtpLoading(true);
       // const response = await Digit.UserService.authenticate(requestData)
-      const { ResponseInfo, UserRequest: info, ...tokens } = await Digit.UserService.authenticate(requestData)
+      const { ResponseInfo } = await Digit.UserService.authenticate(requestData)
       if (ResponseInfo.status === "Access Token generated successfully") {
         setOTPSuccess(t("VERIFIED"))
         const currentTimestamp = new Date()
@@ -122,7 +121,6 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
         const formatted = `${map.day} ${map.month} ${map.year} ${map.weekday} ${map.hour}:${map.minute}:${map.second} ${map.dayPeriod} ${map.timeZoneName}`;
         setOTPVerifiedTimestamp(formatted)
         sessionStorage.setItem("otpVerifiedTimestampcitizen", formatted)
-        setUser({ info, ...tokens });
         setSetOtpLoading(false)
         return currentTimestamp
       } else {
@@ -143,7 +141,7 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
     // Call the Digit.UserService.sendOtp API to send the OTP
     try {
       const response = await Digit.UserService.sendOtp({
-        otp: { mobileNumber: ownermobileNumber, tenantId: user?.info?.tenantId, userType: user?.info?.type, type: "login" },
+        otp: { mobileNumber: loginMobileNumber, tenantId: user?.info?.tenantId, userType: user?.info?.type, type: "login" },
       })
       if (response.isSuccessful) {
         setShowOTPInput(true)
@@ -440,28 +438,6 @@ const CitizenConsent = ({ showTermsPopupOwner, setShowTermsPopupOwner }) => {
     } finally {
       setIsUploading(false); // Set isUploading to false after the upload is complete
     }
-  };
-
-  useEffect(() => {
-    if (!userSelected) {
-      return;
-    }
-    Digit.SessionStorage.set("citizen.userRequestObject", user);
-    Digit.UserService.setUser(userSelected);
-    setCitizenDetail(userSelected?.info, userSelected?.access_token, stateCode);
-  }, [userSelected]);
-
-  const setCitizenDetail = (userObject, token, tenantId) => {
-    let locale = JSON.parse(sessionStorage.getItem("Digit.initData"))?.value?.selectedLanguage;
-    localStorage.setItem("Citizen.tenant-id", tenantId);
-    localStorage.setItem("tenant-id", tenantId);
-    localStorage.setItem("citizen.userRequestObject", JSON.stringify(userObject));
-    localStorage.setItem("locale", locale);
-    localStorage.setItem("Citizen.locale", locale);
-    localStorage.setItem("token", token);
-    localStorage.setItem("Citizen.token", token);
-    localStorage.setItem("user-info", JSON.stringify(userObject));
-    localStorage.setItem("Citizen.user-info", JSON.stringify(userObject));
   };
 
   const modalStyles = {

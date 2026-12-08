@@ -694,6 +694,19 @@ const jsPdfGeneratorFormattedFireNOC = async ({
   // ... rest unchanged (openInNewTab / download)
 };
 
+// Hind has no Gurmukhi glyphs, so user-entered Punjabi must be split out and drawn with the "Punjabi" font.
+const GURMUKHI_RUN = /([\u0A00-\u0A7F][\u0A00-\u0A7F\u0964\u0965\u200C\u200D\s]*)/;
+const splitPunjabiText = (node) => {
+  if (Array.isArray(node)) return node.flatMap(splitPunjabiText);
+  if (typeof node === "string") return splitPunjabiText({ text: node });
+  if (Array.isArray(node?.text)) return [{ ...node, text: splitPunjabiText(node.text) }];
+  if (typeof node?.text !== "string" || node.font === "Punjabi") return [node];
+  return node.text
+    .split(GURMUKHI_RUN)
+    .filter(Boolean)
+    .map((text) => (GURMUKHI_RUN.test(text) ? { ...node, text, font: "Punjabi" } : { ...node, text }));
+};
+
 const jsPdfGeneratorNDC = async ({
   breakPageLimit = null,
   tenantId,
@@ -770,7 +783,7 @@ const jsPdfGeneratorNDC = async ({
           { text: `${approverStatement}  `, font: "Hind", fontSize: 11, margin: [0, 0, 0, 0], bold: true },
           { text: approver, font: "Hind", fontSize: 11, margin: [0, 0, 0, 0] },
           { text: designation, font: "Hind", fontSize: 11, margin: [0, 0, 0, 0] },
-          { text: `${approverComment}  `, font: "Hind", fontSize: 11, margin: [0, 0, 0, 0] },
+          { text: splitPunjabiText(`${approverComment}  `), font: "Hind", fontSize: 11, margin: [0, 0, 0, 0] },
         ],
         alignment: "right",
         margin: [9, 5, 20, 5],
@@ -3160,7 +3173,7 @@ function createNDCContent(details, applicationNumber, logo, tenantId, phoneNumbe
           body: [
             [
               {
-                text: detail.value,
+                text: splitPunjabiText(detail.value),
                 fontSize: 11,
                 alignment: "justify",
               },

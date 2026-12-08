@@ -224,6 +224,7 @@ const JurisdictionPanel = ({
   onClose,
   isUpdating = false,
   lastUpdated = 0,
+  isPowerDelegation = false,
 }) => {
   const { t } = useTranslation();
   const currentUserTenantId = Digit.ULBService.getCurrentTenantId();
@@ -235,6 +236,12 @@ const JurisdictionPanel = ({
 
   const { data: roleGroups = [] } =
     Digit.Hooks.useCustomMDMS?.(currentUserTenantId, "ACCESSCONTROL-ROLES", [{ name: "roleGroups" }]) || {};
+
+  const { data: obpsRoleData = {} } =
+    Digit.Hooks.useCustomMDMS?.(currentUserTenantId, "ACCESSCONTROL-OBPSROLE", [{ name: "obpasExcludedRoles" }]) || {};
+
+
+    console.log(obpsRoleData,"obpsRoleData")
 
   // Formatted City / Tenant list
   const allFormattedCities = useMemo(() => {
@@ -271,10 +278,17 @@ const JurisdictionPanel = ({
     return [{ code: "City", label: "City", i18text: getI18n(t, "COMMON_MASTERS_BOUNDARYTYPE_CITY", "City") }];
   };
 
-  // All system roles formatted from ACCESSCONTROL-ROLES MDMS
+  // All system roles formatted from ACCESSCONTROL-ROLES / ACCESSCONTROL-OBPSROLE MDMS
   const allAvailableRoles = useMemo(() => {
-    const roles = hrmsMdmsData?.MdmsRes?.["ACCESSCONTROL-ROLES"]?.roles || [];
-    return roles
+    const excludedRoles = obpsRoleData?.["ACCESSCONTROL-OBPSROLE"]?.obpasExcludedRoles || [];
+    const excludedCodes = new Set(excludedRoles.map((r) => r?.code).filter(Boolean));
+    const sourceRoles = isPowerDelegation
+      ? excludedRoles
+      : (hrmsMdmsData?.MdmsRes?.["ACCESSCONTROL-ROLES"]?.roles || []).filter(
+          (r) => r && r.code && r.code !== "CITIZEN" && !excludedCodes.has(r.code)
+        );
+
+    return sourceRoles
       .filter((r) => r && r.code && r.code !== "CITIZEN")
       .map((r) => ({
         code: r.code,
@@ -283,16 +297,17 @@ const JurisdictionPanel = ({
         description: r.description || "",
         groupId: r.groupId,
       }));
-  }, [hrmsMdmsData]);
+  }, [hrmsMdmsData, obpsRoleData, isPowerDelegation]);
 
   // Service / Role Groups from MDMS with an "All Services" filter option
   const serviceOptions = useMemo(() => {
     const groups = roleGroups?.["ACCESSCONTROL-ROLES"]?.roleGroups || [];
+    const filteredGroups = groups.filter((g) => allAvailableRoles.some((r) => r.groupId === g.groupId));
     return [
       { groupId: "ALL", groupName: getI18n(t, "HR_ALL_SERVICES", "All Services (Filter)") },
-      ...groups,
+      ...filteredGroups,
     ];
-  }, [roleGroups, t]);
+  }, [roleGroups, t, allAvailableRoles]);
 
   // Roles for a given selected Service, or all available roles if no service selected
   const getRolesForService = (service) => {

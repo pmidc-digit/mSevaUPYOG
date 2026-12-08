@@ -2802,13 +2802,18 @@ const BpaApplicationDetail = () => {
             onClose={() => {
               setShowPdfModal(false);
               setPdfUrl(null);
+              setSelectedAction(null);
             }}
             title={t("NOC_SANCTION_LETTER")}
           >
             <ActionBar>
               <SubmitBar
                 label={t("ESIGN")}
-                onSubmit={data?.applicationStatus === "DRAWING_ESIGN_PENDING" ? printDrawingWithESign : printCertificateWithESign}
+                onSubmit={
+                  selectedAction === "DRAWING_ESIGN" || data?.applicationStatus?.endsWith("DRAWING_ESIGN_PENDING")
+                    ? printDrawingWithESign
+                    : printCertificateWithESign
+                }
                 disabled={eSignLoading}
               />
             </ActionBar>

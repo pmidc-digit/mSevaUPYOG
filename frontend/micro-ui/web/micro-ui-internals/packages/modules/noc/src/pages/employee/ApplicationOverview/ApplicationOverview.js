@@ -541,7 +541,7 @@ const NOCEmployeeApplicationOverview = () => {
   //     });
   //   }
   // }
-  if (applicationDetails?.Noc?.[0]?.applicationStatus === "E-SIGNED") {
+  if (applicationDetails?.Noc?.[0]?.applicationStatus?.endsWith("E-SIGNED")) {
     if (
       applicationDetails?.Noc?.[0]?.nocDetails?.additionalDetails?.isMigrationTrue &&
       applicationDetails?.Noc?.[0]?.nocDetails?.additionalDetails?.sanctionLetterFilestoreId

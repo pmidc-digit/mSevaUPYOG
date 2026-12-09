@@ -58,7 +58,7 @@ export const citizenServiceMappings = [
   },
   {
     serviceName: "BF_TL",
-    path: "digit-ui/citizen/tl/tradelicence/new-application",
+    path: "tl/tradelicence/new-application",
   },
   {
     serviceName: "BF_FFL",

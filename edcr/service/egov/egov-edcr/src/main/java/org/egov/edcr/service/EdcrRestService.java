@@ -2135,11 +2135,11 @@ public class EdcrRestService {
                 errors.add(new ErrorDetail("BPA-17",
                         "Site reserved selection is required for Scheme Area"));
             }
-            // If site is reserved, Approved Control Sheet must be YES
-            if (Boolean.TRUE.equals(edcrRequest.getSiteReserved())
-                    && !Boolean.TRUE.equals(edcrRequest.getApprovedCS())) {
-                errors.add(new ErrorDetail("BPA-18", "Approved Control Sheet must be selected as YES when site is reserved"));
-            }
+//            // If site is reserved, Approved Control Sheet must be YES
+//            if (Boolean.TRUE.equals(edcrRequest.getSiteReserved())
+//                    && !Boolean.TRUE.equals(edcrRequest.getApprovedCS())) {
+//                errors.add(new ErrorDetail("BPA-18", "Approved Control Sheet must be selected as YES when site is reserved"));
+//            }
 
         } else if ("NON_SCHEME_AREA".equalsIgnoreCase(edcrRequest.getAreaType())) {
             // Non-Scheme Area Validations

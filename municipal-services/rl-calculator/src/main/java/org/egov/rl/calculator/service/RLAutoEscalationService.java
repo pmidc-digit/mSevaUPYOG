@@ -177,9 +177,10 @@ public class RLAutoEscalationService {
 	private static final int SEARCH_PAGE_SIZE = 200;
 	private static final int DEFAULT_INCREMENT_PERIOD_MONTHS = 12;
 
-	private static final Comparator<RentRevision> REVISION_ORDER = Comparator
-			.comparing(RentRevision::getRevisionDate, Comparator.nullsFirst(Long::compareTo))
-			.thenComparing(r -> Boolean.TRUE.equals(r.getActive()))
+	// Prefer the active revision so an older deactivated row with a newer revisionDate cannot block escalation or billing.
+	static final Comparator<RentRevision> REVISION_ORDER = Comparator
+			.comparing((RentRevision r) -> Boolean.TRUE.equals(r.getActive()))
+			.thenComparing(RentRevision::getRevisionDate, Comparator.nullsFirst(Long::compareTo))
 			.thenComparing(r -> (r.getAuditDetails() != null && r.getAuditDetails().getCreatedTime() != null)
 					? r.getAuditDetails().getCreatedTime() : 0L);
 

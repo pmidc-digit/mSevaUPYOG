@@ -106,47 +106,46 @@ public class EstimationService {
 				.estimateAmount(sewerageCharge.setScale(2, 2)).build());
 
 		/// DISPOSAL DISCHARGE CHARGES
-				Map<String, Object> add_details = null;
-				if (connection.getAdditionalDetails() != null) {
-					try {
-						add_details = mapper.convertValue(connection.getAdditionalDetails(), HashMap.class);
-					} catch (Exception e) {
-						log.error("Error converting additional details in getEstimatesForTax", e);
-					}
-				}
-				if (add_details == null) {
-					add_details = new HashMap<>();
-				}
+		Map<String, Object> add_details = null;
+		if (connection.getAdditionalDetails() != null) {
+			try {
+				add_details = mapper.convertValue(connection.getAdditionalDetails(), HashMap.class);
+			} catch (Exception e) {
+				log.error("Error converting additional details in getEstimatesForTax", e);
+			}
+		}
+		if (add_details == null) {
+			add_details = new HashMap<>();
+		}
 
-				String dischargeConnectionStr = null;
-				if (add_details.containsKey("dischargeConnection") && add_details.get("dischargeConnection") != null) {
-					dischargeConnectionStr = String.valueOf(add_details.get("dischargeConnection"));
-				}
+		String dischargeConnectionStr = null;
+		if (add_details.containsKey("dischargeConnection") && add_details.get("dischargeConnection") != null) {
+			dischargeConnectionStr = String.valueOf(add_details.get("dischargeConnection"));
+		}
 
-				if (dischargeConnectionStr != null) {
+		if (dischargeConnectionStr != null) {
 
-					if (dischargeConnectionStr.equalsIgnoreCase("true")) {
-						// BigDecimal disposal_charge=new BigDecimal(200.0);
-						BigDecimal disposal_charge;
-						try {
-							Object dischargeFeeObj = add_details.get("dischargeFee");
-							if (dischargeFeeObj != null) {
-								if (dischargeFeeObj instanceof Number) {
-									disposal_charge = BigDecimal.valueOf(((Number) dischargeFeeObj).doubleValue());
-								} else {
-									disposal_charge = new BigDecimal(String.valueOf(dischargeFeeObj));
-								}
-							} else {
-								disposal_charge = new BigDecimal(200.0);
-							}
-						} catch (Exception ex) {
-							disposal_charge = new BigDecimal(200.0);
+			if (dischargeConnectionStr.equalsIgnoreCase("true")) {
+				// BigDecimal disposal_charge=new BigDecimal(200.0);
+				BigDecimal disposal_charge;
+				try {
+					Object dischargeFeeObj = add_details.get("dischargeFee");
+					if (dischargeFeeObj != null) {
+						if (dischargeFeeObj instanceof Number) {
+							disposal_charge = BigDecimal.valueOf(((Number) dischargeFeeObj).doubleValue());
+						} else {
+							disposal_charge = new BigDecimal(String.valueOf(dischargeFeeObj));
 						}
-						estimates.add(TaxHeadEstimate.builder().taxHeadCode("SW_DISCHARGE_CHARGES")
-								.estimateAmount(disposal_charge.setScale(2, 2)).build());
+					} else {
+						disposal_charge = new BigDecimal(200.0);
 					}
+				} catch (Exception ex) {
+					disposal_charge = new BigDecimal(200.0);
 				}
-
+				estimates.add(TaxHeadEstimate.builder().taxHeadCode("SW_DISCHARGE_CHARGES")
+						.estimateAmount(disposal_charge.setScale(2, 2)).build());
+			}
+		}
 
 		// sewerage cess
 //		if (timeBasedExemptionMasterMap.get(SWCalculationConstant.SW_SEWERAGE_CESS_MASTER) != null) {
@@ -168,7 +167,15 @@ public class EstimationService {
 	        Map<String, JSONArray> billingSlabMaster, ArrayList<String> billingSlabIds, CalculationReq request) {
 
 	    BigDecimal sewerageCharge = BigDecimal.ZERO;
-	    HashMap<String, Object> additionalDetail = mapper.convertValue(sewerageConnection.getAdditionalDetails(), HashMap.class);
+	    HashMap<String, Object> additionalDetail = new HashMap<>();
+	    if (sewerageConnection.getAdditionalDetails() != null) {
+	        try {
+	            additionalDetail = mapper.convertValue(sewerageConnection.getAdditionalDetails(), HashMap.class);
+	        } catch (Exception e) {
+	            log.warn("Could not convert additionalDetails for connection {}: {}",
+	                    sewerageConnection.getConnectionNo(), e.getMessage());
+	        }
+	    }
 	    String billingType = (String) additionalDetail.getOrDefault(SWCalculationConstant.BILLINGTYPE, "STANDARD");
 
 	    if (SWCalculationConstant.nonMeterdConnection.equalsIgnoreCase(sewerageConnection.getConnectionType())
@@ -229,6 +236,7 @@ public class EstimationService {
 	            }
 	        }
 
+	        if (billSlab.getSlabs() == null || billSlab.getSlabs().isEmpty()) continue;
 	        for (Slab slab : billSlab.getSlabs()) {
 	            boolean slabCondition = totalUnits >= slab.getFrom() && totalUnits <= slab.getTo()
 	                    && slab.getEffectiveFrom() <= System.currentTimeMillis()

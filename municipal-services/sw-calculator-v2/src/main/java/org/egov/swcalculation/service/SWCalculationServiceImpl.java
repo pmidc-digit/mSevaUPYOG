@@ -12,11 +12,13 @@ import static org.egov.swcalculation.constants.SWCalculationConstant.SW_TIME_ADH
 import static org.egov.swcalculation.web.models.TaxHeadCategory.CHARGES;
 
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.StringUtils;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.mdms.model.MdmsCriteriaReq;
 import org.egov.swcalculation.config.SWCalculationConfiguration;
@@ -44,7 +47,6 @@ import org.egov.swcalculation.web.models.AdhocTaxReq;
 import org.egov.swcalculation.web.models.BillGenerationSearchCriteria;
 import org.egov.swcalculation.web.models.BillGeneratorReq;
 import org.egov.swcalculation.web.models.BillScheduler;
-import org.egov.swcalculation.web.models.BillScheduler.StatusEnum;
 import org.egov.swcalculation.web.models.BulkBillCriteria;
 import org.egov.swcalculation.web.models.Calculation;
 import org.egov.swcalculation.web.models.CalculationCriteria;
@@ -53,12 +55,17 @@ import org.egov.swcalculation.web.models.Demand;
 import org.egov.swcalculation.web.models.DemandDetail;
 import org.egov.swcalculation.web.models.Property;
 import org.egov.swcalculation.web.models.RequestInfoWrapper;
+import org.egov.swcalculation.web.models.SchedulerLevel;
 import org.egov.swcalculation.web.models.SewerageConnection;
 import org.egov.swcalculation.web.models.SewerageConnectionRequest;
+import org.egov.swcalculation.web.models.SewerageDetails;
 import org.egov.swcalculation.web.models.SingleDemand;
+import org.egov.swcalculation.web.models.TenantDemandSummary;
 import org.egov.swcalculation.web.models.TaxHeadCategory;
 import org.egov.swcalculation.web.models.TaxHeadEstimate;
 import org.egov.swcalculation.web.models.TaxHeadMaster;
+import org.egov.swcalculation.web.models.BulkDemandCriteria;
+import org.egov.swcalculation.web.models.BillScheduler.StatusEnum;
 import org.egov.tracer.model.CustomException;
 import com.google.common.collect.ImmutableSet;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -123,6 +130,12 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 	
 	@Autowired
     private CalculatorUtils calculatorUtils;
+
+	@Autowired
+	private BillSchedulerNotificationService billSchedulerNotificationService;
+
+	@Autowired
+	private DemandSchedulerNotificationService demandSchedulerNotificationService;
 
 	/**
 	 * Get CalculationReq and Calculate the Tax Head on Sewerage Charge
@@ -309,58 +322,147 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 	/**
 	 * Generate Demand Based on Time (Monthly, Quarterly, Yearly)
 	 */
-	public void generateDemandBasedOnTimePeriod(RequestInfo requestInfo, BulkBillCriteria bulkBillCriteria) {
+	public void generateDemandBasedOnTimePeriod(RequestInfo requestInfo, BulkDemandCriteria bulkDemandCriteria) {
 		DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 		LocalDateTime date = LocalDateTime.now();
 		log.info("Time schedule start for sewerage demand generation on : " + date.format(dateTimeFormatter));
-//		List<String> tenantIds = sewerageCalculatorDao.getTenantId();
 		List<String> tenantIds = new ArrayList<>();
-		String tenat = requestInfo.getMsgId();
-		
-		 if (!tenat.contains("pb"))
-		{
-			 MdmsCriteriaReq mdmsCriteriaReq = ((CalculatorUtils) calculatorUtils).getenats(requestInfo);
-				Object res = serviceRequestRepository.fetchResult(getMdmsSearchUrl(), mdmsCriteriaReq);
-								
-							
-							if (res == null) 
-							{
-								throw new CustomException("MDMS_ERROR_FOR_BILLING_FREQUENCY",
-										"ERROR IN FETCHING THE BILLING FREQUENCY");
-							}
-							else {
-				
-								Map<String, Object> resMap = (Map<String, Object>) res;
-								Object mdmsResObj = resMap.get("MdmsRes");
-								Map<String, Object> mdmsRes = (Map<String, Object>) mdmsResObj;
-								Object tenantObj = mdmsRes.get("tenant");
-								Map<String, Object> tenant = (Map<String, Object>) tenantObj;
-								Object waterSewerageObj = tenant.get("waterSewerage");
-								List<Object> waterSewerageList = (List<Object>) waterSewerageObj;
-								for (Object obj : waterSewerageList) 
-								{
-								    if (obj instanceof Map)
-								    {
-								        Map<String, Object> waterSewerageMap = (Map<String, Object>) obj;
-								        Object codeObj = waterSewerageMap.get("code");
-								        if (codeObj != null) {
-								            String code = codeObj.toString();
-								            tenantIds.add(code);
-								        }
-								    }
-								}
-				
-							}
-			
+		List<String> localities = new ArrayList<>();
+		String tenant = null;
+		String locality = null;
+
+		// ── Step 1: Check BulkDemandCriteria first (explicit request payload) ──
+		if (bulkDemandCriteria != null) {
+			if (StringUtils.isNotBlank(bulkDemandCriteria.getTenantId())) {
+				tenant = bulkDemandCriteria.getTenantId().trim();
+				log.info("Tenant resolved from BulkDemandCriteria: {}", tenant);
+			}
+			locality = bulkDemandCriteria.getLocality();
 		}
-		else {
-			tenantIds.add(tenat);
-			
+
+		// ── Step 2: If no tenantId in criteria, check msgId (e.g. "pb.amritsar" or "pb.amritsar|en_IN") ──
+		if (StringUtils.isBlank(tenant)) {
+			if (requestInfo != null && StringUtils.isNotBlank(requestInfo.getMsgId())) {
+				String rawMsgId = requestInfo.getMsgId().trim();
+				String potentialTenant = rawMsgId.contains("|") ? rawMsgId.split("\\|")[0].trim() : rawMsgId;
+				if (potentialTenant.startsWith("pb.") || potentialTenant.contains(".")) {
+					tenant = potentialTenant;
+					log.info("Tenant resolved from msgId: {}", tenant);
+				}
+			}
 		}
-		
-		if (tenantIds.isEmpty())
+
+		// ── Step 3: If still no valid child tenant, fall back to MDMS (all tenants) ──
+		// A valid child tenant must contain "." (e.g. pb.nangal). State-level "pb" is NOT valid.
+		boolean isValidChildTenant = StringUtils.isNotBlank(tenant) && tenant.contains(".");
+		if (!isValidChildTenant) {
+			log.info("No specific child tenantId found (tenant={}). Fetching ALL tenants from MDMS.", tenant);
+			MdmsCriteriaReq mdmsCriteriaReq = ((CalculatorUtils) calculatorUtils).getenats(requestInfo);
+			Object res = serviceRequestRepository.fetchResult(getMdmsSearchUrl(), mdmsCriteriaReq);
+
+			if (res == null) {
+				throw new CustomException("MDMS_ERROR_FOR_BILLING_FREQUENCY",
+						"ERROR IN FETCHING THE BILLING FREQUENCY");
+			} else {
+				Map<String, Object> resMap = (Map<String, Object>) res;
+				Object mdmsResObj = resMap.get("MdmsRes");
+				Map<String, Object> mdmsRes = (Map<String, Object>) mdmsResObj;
+				Object tenantObj = mdmsRes.get("tenant");
+				Map<String, Object> tenantMap = (Map<String, Object>) tenantObj;
+				Object waterSewerageObj = tenantMap.get("waterSewerage");
+				List<Object> waterSewerageList = (List<Object>) waterSewerageObj;
+				for (Object obj : waterSewerageList) {
+					if (obj instanceof Map) {
+						Map<String, Object> waterSewerageMap = (Map<String, Object>) obj;
+						Object codeObj = waterSewerageMap.get("code");
+						Object localitiesObj = waterSewerageMap.get("localities");
+						if (codeObj != null) {
+							String code = codeObj.toString();
+							tenantIds.add(code);
+						}
+						if (localitiesObj != null) {
+							String local = localitiesObj.toString();
+							localities.add(local);
+						}
+					}
+				}
+			}
+		} else {
+			tenantIds.add(tenant);
+			if (StringUtils.isNotBlank(locality)) {
+				localities.add(locality);
+			}
+		}
+
+		if (tenantIds.isEmpty()) {
+			log.info("No tenants are found for generating demand");
 			return;
-		log.info("Tenant Ids : " + tenantIds.toString());
+		}
+		log.info("Tenant Ids resolved for sewerage demand generation: " + tenantIds.toString());
+
+		// Compute pre-generation counts and trigger consolidated start email (non-fatal)
+		try {
+			List<TenantDemandSummary> summaries = new ArrayList<>();
+			SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MMM-yyyy");
+			String targetLocality = StringUtils.trimToNull(locality);
+			for (String tId : tenantIds) {
+				try {
+					RequestInfo clonedInfo = mapper.readValue(mapper.writeValueAsString(requestInfo), RequestInfo.class);
+					if (clonedInfo != null && clonedInfo.getUserInfo() != null) {
+						clonedInfo.getUserInfo().setTenantId(tId);
+					}
+					Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterData(clonedInfo, tId);
+					long taxPeriodFrom = billingMasterData.get("taxPeriodFrom") == null ? 0L : ((Number) billingMasterData.get("taxPeriodFrom")).longValue();
+					long taxPeriodTo = billingMasterData.get("taxPeriodTo") == null ? 0L : ((Number) billingMasterData.get("taxPeriodTo")).longValue();
+
+					String billingCycle = (taxPeriodFrom > 0 && taxPeriodTo > 0)
+							? dateFormat.format(new Date(taxPeriodFrom)) + " to " + dateFormat.format(new Date(taxPeriodTo))
+							: "Current Period";
+
+					int connCount = 0;
+					String status = "Scheduled";
+
+					if (taxPeriodFrom == 0 || taxPeriodTo == 0) {
+						status = "Billing Period Missing";
+					} else if (Boolean.TRUE.equals(sewerageCalculatorDao.isBatchDemandExecuted(tId, targetLocality, taxPeriodFrom, taxPeriodTo))) {
+						status = "Already Executed";
+					} else {
+						List<SewerageDetails> connList = sewerageCalculatorDao.getConnectionsNoListsingle(
+								tId, targetLocality, SWCalculationConstant.nonMeterdConnection, taxPeriodFrom, taxPeriodTo, null);
+						connCount = connList != null ? connList.size() : 0;
+						if (connCount == 0) {
+							status = "No Eligible Connections";
+						}
+					}
+
+					String cityRaw = (tId != null && tId.contains(".")) ? tId.substring(tId.indexOf('.') + 1) : StringUtils.defaultString(tId);
+					String cityName = cityRaw.isEmpty() ? StringUtils.defaultString(tId) : cityRaw.substring(0, 1).toUpperCase() + cityRaw.substring(1).toLowerCase();
+
+					summaries.add(TenantDemandSummary.builder()
+							.tenantId(tId)
+							.cityName(cityName)
+							.billingCycle(billingCycle)
+							.taxPeriodFrom(taxPeriodFrom)
+							.taxPeriodTo(taxPeriodTo)
+							.connectionCount(connCount)
+							.status(status)
+							.build());
+				} catch (Exception ex) {
+					log.error("Error calculating pre-demand summary for sewerage tenant {}: {}", tId, ex.getMessage());
+					String cityName = (tId != null && tId.contains(".")) ? tId.substring(tId.indexOf('.') + 1) : StringUtils.defaultString(tId);
+					summaries.add(TenantDemandSummary.builder()
+							.tenantId(tId)
+							.cityName(cityName)
+							.billingCycle("N/A")
+							.connectionCount(0)
+							.status("Scheduled")
+							.build());
+				}
+			}
+			demandSchedulerNotificationService.sendConsolidatedStartEmail(summaries, requestInfo);
+		} catch (Exception e) {
+			log.error("Non-fatal: Failed to prepare/send consolidated sewerage start email: {}", e.getMessage(), e);
+		}
 
 		int tenantPoolSize = configs.getTenantThreadPoolSize() != null ? configs.getTenantThreadPoolSize() : 5;
 		int actualTenantThreads = Math.min(tenantPoolSize, tenantIds.size());
@@ -382,10 +484,15 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 			}
 
 			CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
-				try {
+				try { if(!localities.isEmpty()){
+                    localities.forEach(localty -> {
+                        demandService.generateDemandForTenantId(tenantId, localty, tenantRequestInfo);
+                    });
+                }else {
 					log.info("▶️ Sewerage demand generation started for tenant: {}", tenantId);
-					demandService.generateDemandForTenantId(tenantId, tenantRequestInfo);
+					demandService.generateDemandForTenantId(tenantId, null, tenantRequestInfo);
 					log.info("✅ Sewerage demand generation completed for tenant: {}", tenantId);
+                }
 				} catch (Exception e) {
 					log.error("❌ Sewerage demand generation failed for tenant: {} | {}", tenantId, e.getMessage(), e);
 				}
@@ -620,10 +727,9 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 	/**
 	 * Generate bill Based on Time (Monthly, Quarterly, Yearly)
 	 */
-	public void generateBillBasedLocality(RequestInfo requestInfo) {
+	public void generateBillBasedLocalityOrTenant(RequestInfo requestInfo, SchedulerLevel schedulerLevel, String tenantId) {
 		DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-		LocalDateTime date = LocalDateTime.now();
-		log.info("Time schedule start for water bill generation on : " + date.format(dateTimeFormatter));
+		log.info("Time schedule start for water bill generation on : " + LocalDateTime.now().format(dateTimeFormatter));
 
 		BillGenerationSearchCriteria criteria = new BillGenerationSearchCriteria();
 		criteria.setStatus(SWCalculationConstant.INITIATED_CONST);
@@ -649,12 +755,39 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 				        billSchedularList.add(scheduler);
 				    }
 				}
+				if (schedulerLevel == SchedulerLevel.TENANT) {
+					criteria.setTenantId(tenantId);
+					List<BillScheduler> billSchedarTenantList = billGeneratorService.getBillGenerationByTenant(criteria);
+					for (BillScheduler scheduler : billSchedarTenantList) {
+						if (scheduler.getId() != null && seenIds.add(scheduler.getId())) {
+							billSchedularList.add(scheduler);
+						}
+					}
+				}
 		if (billSchedularList != null && billSchedularList.isEmpty())
 			return;
 		log.info("billSchedularList count : " + billSchedularList.size());
+		long startTime = System.currentTimeMillis();
 		for (BillScheduler billSchedular : billSchedularList) {
 			try {
-				billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.INPROGRESS);
+				boolean hasLocality = billSchedular.getLocality() != null && !billSchedular.getLocality().trim().isEmpty();
+				boolean hasGroup = billSchedular.getGrup() != null && !billSchedular.getGrup().trim().isEmpty();
+
+				// If both locality and group are null/empty in the incoming row, mark as COMPLETED and skip
+				if (!hasLocality && !hasGroup && schedulerLevel != SchedulerLevel.TENANT) {
+					log.info("Scheduler row {} has both locality and group null/empty. Marking as COMPLETED.", billSchedular.getId());
+					billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.COMPLETED);
+					continue;
+				}
+
+				// If locality is missing in eg_bndry_mohalla, do NOT insert: mark as COMPLETED and skip
+				if (hasLocality && !billGeneratorDao.isLocalityPresentInMohalla(billSchedular.getLocality().trim(), billSchedular.getTenantId())) {
+					log.warn("⚠️ Locality {} for tenant {} is missing in eg_bndry_mohalla. Marking as COMPLETED and skipping.",
+							billSchedular.getLocality(), billSchedular.getTenantId());
+					billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.COMPLETED);
+					continue;
+				}
+
 				List<String> connectionNos = null;
 
 				requestInfo.getUserInfo().setTenantId(billSchedular.getTenantId() != null ? billSchedular.getTenantId() : requestInfo.getUserInfo().getTenantId());
@@ -662,20 +795,20 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 
 //				List<String> connectionNos = sewerageCalculatorDao.getConnectionsNoByLocality( billSchedular.getTenantId(), SWCalculationConstant.nonMeterdConnection, billSchedular.getLocality());
 				if (billSchedular.getGrup() != null && !billSchedular.getGrup().isEmpty()) {
-					    
-					    connectionNos = sewerageCalculatorDao.getConnectionsNoByGroups(
-					        billSchedular.getTenantId(),
-					        SWCalculationConstant.nonMeterdConnection,
-					        billSchedular.getGrup()
-					    );
+					billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.INPROGRESS);
+					connectionNos = sewerageCalculatorDao.getConnectionsNoByGroups(billSchedular.getTenantId(),
+							SWCalculationConstant.nonMeterdConnection, billSchedular.getGrup());
 
-					} else {
-					    connectionNos = sewerageCalculatorDao.getConnectionsNoByLocality(
-					        billSchedular.getTenantId(),
-					        SWCalculationConstant.nonMeterdConnection,
-					        billSchedular.getLocality()
-					    );
-					}
+				} else if (schedulerLevel == SchedulerLevel.TENANT) {
+					billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.INPROGRESS);
+					log.info("Updated Bill Schedular Status To INPROGRESS");
+					connectionNos = sewerageCalculatorDao.getConnectionsNoByTenant(billSchedular.getTenantId(),
+							SWCalculationConstant.nonMeterdConnection);
+				} else {
+					billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.INPROGRESS);
+					connectionNos = sewerageCalculatorDao.getConnectionsNoByLocality(billSchedular.getTenantId(),
+							SWCalculationConstant.nonMeterdConnection, billSchedular.getLocality());
+				}
 
 				//testing purpose added three consumercodes
 //				connectionNos.add("0603000001");
@@ -683,7 +816,8 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 //				connectionNos.add("0603009718");
 				
 				if (connectionNos == null || connectionNos.isEmpty()) {
-					billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.COMPLETED);
+					billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.INPROGRESS);
+				log.info("Updated Sewerage Bill Schedular Status To INPROGRESS (awaiting consumer processing)");
 					continue;
 				}
 
@@ -712,7 +846,7 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 					}
 					
 					int batchCount = count;       
-					String tenantId = billSchedular.getTenantId();
+					tenantId = billSchedular.getTenantId();
 					String cityName = "Unknown";
 
 					if (tenantId != null && tenantId.contains(".")) {
@@ -725,7 +859,7 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 					 billGeneratorDao.insertBillSchedulerConnectionStatus(
 			                    new ArrayList<>(billGeneraterReq.getConsumerCodes()),
 			                    billGeneraterReq.getBillSchedular().getId(),
-			                    billGeneraterReq.getBillSchedular().getLocality(),
+			                    localityCode,
 			                    SWCalculationConstant.INITIATED,
 			                    billGeneraterReq.getBillSchedular().getTenantId(),
 			                    SWCalculationConstant.INITIATED,
@@ -737,13 +871,21 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 
 
 				}
-				billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.COMPLETED);
+				billGeneratorDao.updateBillSchedularStatus(billSchedular.getId(), StatusEnum.INPROGRESS);
+				log.info("Updated Sewerage Bill Schedular Status To INPROGRESS (awaiting consumer processing)");
 
 			}catch (Exception e) {
 				e.printStackTrace();
 				log.error("Execptio occured while generating bills for tenant"+billSchedular.getTenantId()+" and locality: "+billSchedular.getLocality());
 			}
 
+		}
+
+		// Send bill generation completion email notification asynchronously
+		try {
+			billSchedulerNotificationService.monitorAndSendBillCompletionEmail(billSchedularList, startTime, requestInfo);
+		} catch (Exception emailEx) {
+			log.warn("⚠️ Failed to trigger sewerage bill completion email notification: {}", emailEx.getMessage());
 		}
 	}
 	

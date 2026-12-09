@@ -152,6 +152,8 @@ public class SWCalculationConstant {
 
 	public static final String MODULE = "rainmaker-ws";
 
+	public static final String MODULE_SW = "rainmaker-sw";
+
 	public static final String NOTIFICATION_LOCALE = "en_IN";
 
 	public static final String SMS_RECEIVER_MASTER = "SMSReceiver";
@@ -474,4 +476,7 @@ public class SWCalculationConstant {
 	public static final String DISCONNECTION_EXECUTED = "DISCONNECTION_EXECUTED";
 	public static final String SW_DEMAND_MODULE = "waterSewerage";
 	public static final String SW_TENANT_SEARCH = "tenant";
+	public static final String SW_DEMAND_GEN_START_EMAIL_TEMPLATE = "SW_DEMAND_GEN_START_EMAIL_TEMPLATE";
+	public static final String SW_DEMAND_GEN_COMPLETION_EMAIL_TEMPLATE = "SW_DEMAND_GEN_COMPLETION_EMAIL_TEMPLATE";
+	public static final String SW_BILL_GEN_COMPLETION_EMAIL_TEMPLATE = "SW_BILL_GEN_COMPLETION_EMAIL_TEMPLATE";
 }

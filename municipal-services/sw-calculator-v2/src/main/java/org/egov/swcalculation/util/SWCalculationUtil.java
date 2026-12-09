@@ -149,7 +149,6 @@ public class SWCalculationUtil {
 
 
 	public List<Property> propertySearch(RequestInfo requestInfo, Set<String> propertyIds, String tenantId, Long limit) {
-
 		PropertyCriteria propertyCriteria = PropertyCriteria.builder()
 				.propertyIds(propertyIds)
 				.tenantId(tenantId)
@@ -162,8 +161,7 @@ public class SWCalculationUtil {
 				.build();
 
 		Object result = serviceRequestRepository.fetchResult(url, requestInfoWrapper);
-		List<Property> propertyList = getPropertyDetails(result);
-		return propertyList;
+		return getPropertyDetails(result);
 	}
 	
 	/**
@@ -213,17 +211,36 @@ public class SWCalculationUtil {
 	 */
 	public StringBuilder getUri(String tenantId, RequestInfo requestInfo) {
 
-		if (config.getIsLocalizationStateLevel())
-			tenantId = tenantId.split("\\.")[0];
+		if (Boolean.TRUE.equals(config.getIsLocalizationStateLevel()) && StringUtils.isNotBlank(tenantId)) {
+			String[] tenantParts = tenantId.split("\\.");
+			if (tenantParts.length > 0 && StringUtils.isNotBlank(tenantParts[0])) {
+				tenantId = tenantParts[0];
+			}
+		}
 
 		String locale = SWCalculationConstant.NOTIFICATION_LOCALE;
-		if (!StringUtils.isEmpty(requestInfo.getMsgId()) && requestInfo.getMsgId().split("|").length >= 2)
-			locale = requestInfo.getMsgId().split("\\|")[1];
+		if (requestInfo != null && !StringUtils.isEmpty(requestInfo.getMsgId()) && requestInfo.getMsgId().contains("|")) {
+			String[] parts = requestInfo.getMsgId().split("\\|");
+			if (parts.length >= 2 && !StringUtils.isEmpty(parts[1])) {
+				locale = parts[1];
+			}
+		}
+
+		String host = StringUtils.stripEnd(StringUtils.defaultString(config.getLocalizationHost()), "/");
+		String contextPath = StringUtils.strip(StringUtils.defaultString(config.getLocalizationContextPath()), "/");
+		String searchEndpoint = StringUtils.stripStart(StringUtils.defaultString(config.getLocalizationSearchEndpoint()), "/");
 
 		StringBuilder uri = new StringBuilder();
-		uri.append(config.getLocalizationHost()).append(config.getLocalizationContextPath())
-				.append(config.getLocalizationSearchEndpoint()).append("?").append("locale=").append(locale)
-				.append("&tenantId=").append(tenantId).append("&module=").append(SWCalculationConstant.MODULE);
+		uri.append(host);
+		if (!contextPath.isEmpty()) {
+			uri.append("/").append(contextPath);
+		}
+		if (!searchEndpoint.isEmpty()) {
+			uri.append("/").append(searchEndpoint);
+		}
+		uri.append("?").append("locale=").append(locale)
+				.append("&tenantId=").append(tenantId)
+				.append("&module=").append(SWCalculationConstant.MODULE).append(",").append(SWCalculationConstant.MODULE_SW);
 
 		return uri;
 	}
@@ -239,9 +256,13 @@ public class SWCalculationUtil {
 	 */
 	@SuppressWarnings("rawtypes")
 	public String getLocalizationMessages(String tenantId, RequestInfo requestInfo) {
-		return new JSONObject(
-				(LinkedHashMap) serviceRequestRepository.fetchResult(getUri(tenantId, requestInfo), requestInfo))
-						.toString();
+		StringBuilder uri = getUri(tenantId, requestInfo);
+		Object response = serviceRequestRepository.fetchResult(uri, requestInfo != null ? requestInfo : new RequestInfo());
+		if (response instanceof LinkedHashMap) {
+			return new JSONObject((LinkedHashMap) response).toString();
+		}
+		log.warn("Localization service returned null or unexpected payload from URI: {}", uri);
+		return "{}";
 	}
 
 	/**
@@ -255,14 +276,19 @@ public class SWCalculationUtil {
 	 */
 	@SuppressWarnings("unchecked")
 	public String getMessageTemplate(String notificationCode, String localizationMessage) {
+		if (StringUtils.isBlank(notificationCode) || StringUtils.isBlank(localizationMessage)) {
+			return null;
+		}
 		String path = "$..messages[?(@.code==\"{}\")].message";
 		path = path.replace("{}", notificationCode);
 		String message = null;
 		try {
 			Object messageObj = JsonPath.parse(localizationMessage).read(path);
-			message = ((ArrayList<String>) messageObj).get(0);
+			if (messageObj instanceof List && !((List<?>) messageObj).isEmpty()) {
+				message = ((ArrayList<String>) messageObj).get(0);
+			}
 		} catch (Exception e) {
-			log.warn("Fetching from localization failed", e);
+			log.debug("Template {} not found in localization response", notificationCode);
 		}
 		return message;
 	}
@@ -674,6 +700,67 @@ public class SWCalculationUtil {
 
 		Object response = serviceRequestRepository.getShorteningURL(new StringBuilder(url), obj);
 		return response.toString();
+	}
+
+	/**
+	 * Extracts official email addresses of the given tenants from MDMS (tenant.tenants).
+	 *
+	 * @param tenantIds Collection of tenant IDs (e.g. ["pb.nangal", "pb.amargarh"])
+	 * @param requestInfo RequestInfo object
+	 * @return Set of email addresses
+	 */
+	public Set<String> getTenantEmailIds(Collection<String> tenantIds, RequestInfo requestInfo) {
+		Set<String> emailIds = new HashSet<>();
+		if (CollectionUtils.isEmpty(tenantIds)) {
+			return emailIds;
+		}
+
+		String firstTenant = tenantIds.iterator().next();
+		if (StringUtils.isBlank(firstTenant)) {
+			return emailIds;
+		}
+		String[] tenantParts = firstTenant.split("\\.");
+		String rootTenant = tenantParts.length > 0 ? tenantParts[0] : firstTenant;
+		StringBuilder uri = new StringBuilder();
+		uri.append(config.getMdmsHost()).append(config.getMdmsEndPoint());
+
+		MasterDetail masterDetail = MasterDetail.builder().name("tenants").build();
+		ModuleDetail moduleDetail = ModuleDetail.builder().moduleName("tenant")
+				.masterDetails(Collections.singletonList(masterDetail)).build();
+		MdmsCriteria mdmsCriteria = MdmsCriteria.builder()
+				.tenantId(rootTenant)
+				.moduleDetails(Collections.singletonList(moduleDetail))
+				.build();
+		MdmsCriteriaReq mdmsCriteriaReq = MdmsCriteriaReq.builder()
+				.requestInfo(requestInfo != null ? requestInfo : new RequestInfo())
+				.mdmsCriteria(mdmsCriteria)
+				.build();
+
+		try {
+			Object response = serviceRequestRepository.fetchResult(uri, mdmsCriteriaReq);
+			if (response != null) {
+				List<Map<String, Object>> tenantsList = JsonPath.read(response, "$.MdmsRes.tenant.tenants");
+				if (!CollectionUtils.isEmpty(tenantsList)) {
+					Set<String> targetTenantSet = new HashSet<>(tenantIds);
+					for (Map<String, Object> tenantObj : tenantsList) {
+						String code = (String) tenantObj.get("code");
+						String email = (String) tenantObj.get("emailId");
+						if (targetTenantSet.contains(code) && StringUtils.isNotBlank(email)) {
+							for (String e : email.split(",")) {
+								if (StringUtils.isNotBlank(e)) {
+									emailIds.add(e.trim());
+								}
+							}
+						}
+					}
+				}
+			}
+		} catch (Exception e) {
+			log.error("Exception while fetching tenant emails from MDMS for tenants {}: ", tenantIds, e);
+		}
+
+		log.info("Fetched tenant email(s) from MDMS for {}: {}", tenantIds, emailIds);
+		return emailIds;
 	}
 
 }

@@ -91,6 +91,12 @@ public class SWCalculationConfiguration {
     
     @Value("${kafka.topics.notification.mail.name}")
     private String emailNotifTopic;
+
+    @Value("${notification.mail.recipients}")
+    private String mailRecipients;
+
+    @Value("${notification.mail.cc.recipients:}")
+    private String mailCcRecipients;
     
     //User-events
     @Value("${egov.user.event.notification.enabled}")

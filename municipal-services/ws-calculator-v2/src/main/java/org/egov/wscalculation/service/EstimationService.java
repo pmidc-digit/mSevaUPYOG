@@ -145,7 +145,7 @@ public class EstimationService {
 		if (add_details.containsKey("dischargeConnection") && add_details.get("dischargeConnection") != null) {
 			dischargeConnectionStr = String.valueOf(add_details.get("dischargeConnection"));
 		}
-		
+
 		// water_charge to be added only if dischargeConnection is not Onlydisposal
 		// (category 62 of Amritsar) means if the connection is only disposal that only
 		// discharge/disposal charges should be applicable
@@ -174,7 +174,6 @@ public class EstimationService {
 
 			if (dischargeConnectionStr.equalsIgnoreCase("true")
 					|| dischargeConnectionStr.equalsIgnoreCase("OnlyDischarge")) {
-				
 				BigDecimal disposal_charge;
 				try {
 					Object dischargeFeeObj = add_details.get("dischargeFee");
@@ -325,6 +324,7 @@ public class EstimationService {
 		for (BillingSlab billSlab : billingSlabs) {
 			billingSlabIds.add(billSlab.getId());
  
+			if (billSlab.getSlabs() == null || billSlab.getSlabs().isEmpty()) continue;
 			List<Slab> filteredSlabs = billSlab.getSlabs().stream()
 					.filter(slab -> slab.getFrom() <= totalUOM && slab.getTo() >= totalUOM
 							&& slab.getEffectiveFrom() <= System.currentTimeMillis()
@@ -334,6 +334,7 @@ public class EstimationService {
 			if (filteredSlabs.isEmpty() || applicableBillSlab != null) {
 		        continue;
 		    }
+			
 			if (waterUsageType == null) {
 				// No water usage type provided, pick the first matching BillingSlab
 				applicableBillSlab = billSlab;
@@ -1121,7 +1122,7 @@ public class EstimationService {
 									additionalDetails.get(WSCalculationConstant.COMPOSITION_FEE_CONST).toString()))
 							.build());
 				}
-				System.out.println(additionalDetails.get(WSCalculationConstant.connectionCategory).toString());
+				log.debug("connectionCategory: {}", additionalDetails.get(WSCalculationConstant.connectionCategory));
 				if (additionalDetails.getOrDefault(WSCalculationConstant.USER_CHARGES_CONST, null) != null) {
 					estimates.add(TaxHeadEstimate.builder().taxHeadCode(WSCalculationConstant.USER_CHARGES)
 							.estimateAmount(new BigDecimal(

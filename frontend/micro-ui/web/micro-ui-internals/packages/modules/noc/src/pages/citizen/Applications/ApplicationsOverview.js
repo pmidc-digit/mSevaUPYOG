@@ -376,7 +376,7 @@ const CitizenApplicationOverview = () => {
       });
     }
   }
-  if (applicationDetails?.Noc?.[0]?.applicationStatus === "E-SIGNED") {
+  if (applicationDetails?.Noc?.[0]?.applicationStatus?.endsWith("E-SIGNED")) {
     if (reciept_data && reciept_data?.Payments?.length > 0 && !recieptDataLoading) {
       dowloadOptions.push({
         label: t("PDF_STATIC_LABEL_WS_CONSOLIDATED_SANCTION_LETTER"),

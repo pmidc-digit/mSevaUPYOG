@@ -257,6 +257,8 @@ public class Far extends FeatureProcess {
 	private static final BigDecimal FAR_2 = BigDecimal.valueOf(2.00);
 	private static final BigDecimal FAR_3 = BigDecimal.valueOf(3.00);
 	
+	private static final Double AFFORDABLE_PERMISSIBLE_FAR = 3.0;
+	
 	@Override
 	public Plan validate(Plan pl) {
 		if (pl.getPlot() == null || (pl.getPlot() != null
@@ -2497,6 +2499,12 @@ public class Far extends FeatureProcess {
 		                pl.getMdmsMasterData().get("masterMdmsData"), MdmsFilter.NORMAL_FAR, Double.class)
 		                .orElse(0.0);
 	    	}
+
+	    	// ===== NEW: Affordable scheme + A_AF -> permissible FAR is 3 =====
+	    	if (A_AF.equals(occupancyType.getSubtype().getCode()) && isAffordableScheme(pl.getEdcrRequest())) {
+	    		regularPermissibleFar = AFFORDABLE_PERMISSIBLE_FAR;
+	    	}
+	    	// ===== NEW END =====
 	    	
 	    	if(A_AF.equals(occupancyType.getSubtype().getCode())) {
 	    		ruleNo = "4.6";
@@ -2824,5 +2832,10 @@ public class Far extends FeatureProcess {
                 || DxfFileConstants.F_PS.equalsIgnoreCase(occupancyCode)
                 || DxfFileConstants.F_CNGS.equalsIgnoreCase(occupancyCode);
     }
+	
+	static boolean isAffordableScheme(EdcrRequest edcrRequest) {
+	    return edcrRequest != null
+	            && "AFFORDABLE".equalsIgnoreCase(edcrRequest.getSchemeArea());
+	}
 	
 }

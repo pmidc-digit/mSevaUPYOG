@@ -772,7 +772,9 @@ public class WSCalculationServiceImpl implements WSCalculationService {
 
 		} else {
 			tenantIds.add(tenant);
-            localities.add(locality);
+			if (StringUtils.isNotBlank(locality)) {
+				localities.add(locality);
+			}
 		}
 		if (tenantIds.isEmpty()) {
 			log.info("No tenants are found for generating demand");
@@ -780,17 +782,20 @@ public class WSCalculationServiceImpl implements WSCalculationService {
 		}
 		log.info("Tenant Ids resolved for demand generation: " + tenantIds.toString());
 
-		// ── Step: Compute pre-generation counts and trigger consolidated start email ──
+		// Compute pre-generation counts and trigger per-ULB start notice email (non-fatal)
 		try {
 			List<TenantDemandSummary> summaries = new ArrayList<>();
 			SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MMM-yyyy");
+			String targetLocality = StringUtils.trimToNull(locality);
 			for (String tId : tenantIds) {
 				try {
 					RequestInfo clonedInfo = mapper.readValue(mapper.writeValueAsString(requestInfo), RequestInfo.class);
-					clonedInfo.getUserInfo().setTenantId(tId);
+					if (clonedInfo != null && clonedInfo.getUserInfo() != null) {
+						clonedInfo.getUserInfo().setTenantId(tId);
+					}
 					Map<String, Object> billingMasterData = calculatorUtil.loadBillingFrequencyMasterData(clonedInfo, tId);
-					long taxPeriodFrom = billingMasterData.get("taxPeriodFrom") == null ? 0L : (long) billingMasterData.get("taxPeriodFrom");
-					long taxPeriodTo = billingMasterData.get("taxPeriodTo") == null ? 0L : (long) billingMasterData.get("taxPeriodTo");
+					long taxPeriodFrom = billingMasterData.get("taxPeriodFrom") == null ? 0L : ((Number) billingMasterData.get("taxPeriodFrom")).longValue();
+					long taxPeriodTo = billingMasterData.get("taxPeriodTo") == null ? 0L : ((Number) billingMasterData.get("taxPeriodTo")).longValue();
 
 					String billingCycle = (taxPeriodFrom > 0 && taxPeriodTo > 0)
 							? dateFormat.format(new Date(taxPeriodFrom)) + " to " + dateFormat.format(new Date(taxPeriodTo))
@@ -801,19 +806,19 @@ public class WSCalculationServiceImpl implements WSCalculationService {
 
 					if (taxPeriodFrom == 0 || taxPeriodTo == 0) {
 						status = "Billing Period Missing";
-					} else if (wSCalculationDao.isBatchDemandExecuted(tId, null, taxPeriodFrom, taxPeriodTo)) {
+					} else if (Boolean.TRUE.equals(wSCalculationDao.isBatchDemandExecuted(tId, targetLocality, taxPeriodFrom, taxPeriodTo))) {
 						status = "Already Executed";
 					} else {
 						List<WaterDetails> connList = wSCalculationDao.getConnectionsNoListforsingledemand(
-								tId, null, WSCalculationConstant.nonMeterdConnection, taxPeriodFrom, taxPeriodTo, null);
+								tId, targetLocality, WSCalculationConstant.nonMeterdConnection, taxPeriodFrom, taxPeriodTo, null);
 						connCount = connList != null ? connList.size() : 0;
 						if (connCount == 0) {
 							status = "No Eligible Connections";
 						}
 					}
 
-					String cityName = tId.contains(".") ? tId.substring(tId.indexOf('.') + 1) : tId;
-					cityName = cityName.substring(0, 1).toUpperCase() + cityName.substring(1).toLowerCase();
+					String cityRaw = (tId != null && tId.contains(".")) ? tId.substring(tId.indexOf('.') + 1) : StringUtils.defaultString(tId);
+					String cityName = cityRaw.isEmpty() ? StringUtils.defaultString(tId) : cityRaw.substring(0, 1).toUpperCase() + cityRaw.substring(1).toLowerCase();
 
 					summaries.add(TenantDemandSummary.builder()
 							.tenantId(tId)
@@ -826,7 +831,7 @@ public class WSCalculationServiceImpl implements WSCalculationService {
 							.build());
 				} catch (Exception ex) {
 					log.error("⚠️ Error calculating pre-demand summary for tenant {}: {}", tId, ex.getMessage());
-					String cityName = tId.contains(".") ? tId.substring(tId.indexOf('.') + 1) : tId;
+					String cityName = (tId != null && tId.contains(".")) ? tId.substring(tId.indexOf('.') + 1) : StringUtils.defaultString(tId);
 					summaries.add(TenantDemandSummary.builder()
 							.tenantId(tId)
 							.cityName(cityName)
@@ -836,9 +841,9 @@ public class WSCalculationServiceImpl implements WSCalculationService {
 							.build());
 				}
 			}
-			demandSchedulerNotificationService.sendConsolidatedStartEmail(summaries, requestInfo);
+			demandSchedulerNotificationService.sendStartEmails(summaries, requestInfo);
 		} catch (Exception e) {
-			log.error("⚠️ Non-fatal: Failed to prepare/send consolidated start email: {}", e.getMessage(), e);
+			log.error("⚠️ Non-fatal: Failed to prepare/send start email: {}", e.getMessage(), e);
 		}
 
 		int tenantPoolSize = configs.getTenantThreadPoolSize() != null ? configs.getTenantThreadPoolSize() : 5;

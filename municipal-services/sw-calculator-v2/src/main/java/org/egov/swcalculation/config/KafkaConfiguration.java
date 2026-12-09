@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,12 +20,23 @@ public class KafkaConfiguration {
         @Autowired
         private KafkaProperties kafkaProperties;
 
+        @Value("${kafka.consumer.max.poll.interval.ms:1800000}")
+        private Integer maxPollIntervalMs;
+
+        @Value("${kafka.consumer.session.timeout.ms:60000}")
+        private Integer sessionTimeoutMs;
+
+        @Value("${kafka.consumer.heartbeat.interval.ms:10000}")
+        private Integer heartbeatIntervalMs;
+
         @Bean
         public Map<String, Object> consumerConfigs() {
             Map<String, Object> props = new HashMap<>(
                     kafkaProperties.buildConsumerProperties()
             );
-            props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 1800000); // 30 minutes
+            props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, maxPollIntervalMs);
+            props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, sessionTimeoutMs);
+            props.put(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, heartbeatIntervalMs);
             return props;
         }
         

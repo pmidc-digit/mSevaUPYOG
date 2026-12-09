@@ -137,9 +137,6 @@ public class DemandService {
     
     @Autowired
     private KafkaTemplate kafkaTemplate;
-
-    @Autowired
-    private DemandSchedulerNotificationService demandSchedulerNotificationService;
     
     @Autowired
     private SWCalculationUtil sWCalculationUtil;
@@ -1589,7 +1586,6 @@ public class DemandService {
 	@SuppressWarnings("unchecked")
 	public void generateDemandForULB(Map<String, Object> master, RequestInfo requestInfo, String tenantId, String locality,
 			Long taxPeriodFrom, Long taxPeriodTo) {
-		long startTime = System.currentTimeMillis();
 		try {
 			List<Role> roles = (requestInfo != null && requestInfo.getUserInfo() != null && requestInfo.getUserInfo().getRoles() != null)
 					? requestInfo.getUserInfo().getRoles() : new ArrayList<Role>();
@@ -1649,18 +1645,14 @@ public class DemandService {
 							.isDemandExecuted(true)
 							.build();
 					swCalculationProducer.push(configs.getSaveBatchDemandLogTopic(), startLog);
-//					demandSchedulerNotificationService.sendStartEmail(tenantId, taxPeriodFrom, taxPeriodTo, connectionNos.size(), requestInfo);
 				} catch (Exception e) {
-					log.error("⚠️ Non-fatal: failed to push start BatchDemandLog or send start email for tenant: {} | {}",
+					log.error("⚠️ Non-fatal: failed to push start BatchDemandLog for tenant: {} | {}",
 							tenantId, e.getMessage(), e);
 					// do NOT return — demand generation must continue
 				}
 			}
 
 			// ── Step 5: partition connections and process in parallel threads ──────
-			demandSchedulerNotificationService.clearFailureTracker(
-					tenantId,
-					connectionNos.stream().map(SewerageDetails::getConnectionNo).collect(Collectors.toList()));
 			int connPoolSize = configs.getConnectionThreadPoolSize() != null
 					? configs.getConnectionThreadPoolSize() : 3;
 			int partitionSize = Math.max(1, (int) Math.ceil((double) connectionNos.size() / connPoolSize));
@@ -1729,14 +1721,6 @@ public class DemandService {
 				} catch (Exception e) {
 					log.error("⚠️ Non-fatal: failed to push end BatchDemandLog for tenant: {} | {}",
 							tenantId, e.getMessage(), e);
-				}
-
-				// Send Completion Email & Poll
-				try {
-					List<String> allConnNos = connectionNos.stream().map(SewerageDetails::getConnectionNo).collect(Collectors.toList());
-					demandSchedulerNotificationService.sendCompletionEmail(tenantId, taxPeriodFrom, taxPeriodTo, allConnNos, startTime, requestInfo);
-				} catch (Exception e) {
-					log.error("❌ Failed to send completion email for tenant: {} | {}", tenantId, e.getMessage(), e);
 				}
 			}
 		} catch (Exception e) {

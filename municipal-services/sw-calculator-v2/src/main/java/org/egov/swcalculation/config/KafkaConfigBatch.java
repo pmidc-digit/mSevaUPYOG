@@ -6,6 +6,7 @@ import java.util.Map;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,20 +24,29 @@ public class KafkaConfigBatch {
     @Autowired
     private KafkaProperties kafkaProperties;
 
-    @Autowired
-    private SWCalculationConfiguration swCalculationConfiguration;
+    @Value("${kafka.consumer.max.poll.records:1}")
+    private Integer maxPollRecords;
+
+    @Value("${kafka.consumer.max.poll.interval.ms:1800000}")
+    private Integer maxPollIntervalMs;
+
+    @Value("${kafka.consumer.session.timeout.ms:60000}")
+    private Integer sessionTimeoutMs;
+
+    @Value("${kafka.consumer.heartbeat.interval.ms:10000}")
+    private Integer heartbeatIntervalMs;
 
     @Bean("consumerConfigsBatch")
     public Map<String, Object> consumerConfigs() {
         Map<String, Object> props = new HashMap<>(
                 kafkaProperties.buildConsumerProperties()
         );
-        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, swCalculationConfiguration.getBatchSize());
-        props.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, 900000);
-        props.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, 10000);
-        props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 1800000); // 30 minutes
-        props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, 60000);     // 60 seconds
-        props.put(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, 20000);  // 20 seconds
+        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, maxPollRecords);
+        props.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, 1);
+        props.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, 500);
+        props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, maxPollIntervalMs);
+        props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, sessionTimeoutMs);
+        props.put(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, heartbeatIntervalMs);
 
         return props;
     }

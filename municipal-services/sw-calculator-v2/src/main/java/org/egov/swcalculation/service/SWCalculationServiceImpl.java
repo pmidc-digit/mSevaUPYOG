@@ -400,7 +400,7 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 		}
 		log.info("Tenant Ids resolved for sewerage demand generation: " + tenantIds.toString());
 
-		// Compute pre-generation counts and trigger consolidated start email (non-fatal)
+		// Compute pre-generation counts and trigger per-ULB start notice email (non-fatal)
 		try {
 			List<TenantDemandSummary> summaries = new ArrayList<>();
 			SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MMM-yyyy");
@@ -459,9 +459,9 @@ public class SWCalculationServiceImpl implements SWCalculationService {
 							.build());
 				}
 			}
-			demandSchedulerNotificationService.sendConsolidatedStartEmail(summaries, requestInfo);
+			demandSchedulerNotificationService.sendStartEmails(summaries, requestInfo);
 		} catch (Exception e) {
-			log.error("Non-fatal: Failed to prepare/send consolidated sewerage start email: {}", e.getMessage(), e);
+			log.error("Non-fatal: Failed to prepare/send sewerage start email: {}", e.getMessage(), e);
 		}
 
 		int tenantPoolSize = configs.getTenantThreadPoolSize() != null ? configs.getTenantThreadPoolSize() : 5;

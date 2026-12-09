@@ -2360,6 +2360,21 @@ public class Far extends FeatureProcess {
 	                        return true;
 	                    }
 	                }
+
+	                // ===== NEW CONDITION START =====
+	                // Reserved site + Approved Control Sheet = YES + control sheet provided
+	                if (Boolean.TRUE.equals(edcrRequest.getApprovedCS())
+	                        && edcrRequest.getControlSheet() != null
+	                        && !edcrRequest.getControlSheet().isEmpty()) {
+	                    // Skip PlotArea, RoadWidth & FrontSetback validation
+	                    if ("PlotArea".equalsIgnoreCase(validationType)
+	                            || "RoadWidth".equalsIgnoreCase(validationType)
+	                            || "FrontSetback".equalsIgnoreCase(validationType)
+	                            || "ECS".equalsIgnoreCase(validationType)) {
+	                        return true;
+	                    }
+	                }
+	                // ===== NEW CONDITION END =====
 	            }
 	        }
 	    }
@@ -2385,6 +2400,47 @@ public class Far extends FeatureProcess {
 
 	    return false;
 	}
+	
+//	static boolean shouldSkipValidation(EdcrRequest edcrRequest, String validationType) {
+//	    if (edcrRequest == null || edcrRequest.getAreaType() == null) {
+//	        return false;
+//	    }
+//
+//	    // SCHEME_AREA
+//	    if ("SCHEME_AREA".equalsIgnoreCase(edcrRequest.getAreaType())) {
+//	        if (edcrRequest.getSchName() != null && !edcrRequest.getSchName().isEmpty()) {
+//	            if (Boolean.TRUE.equals(edcrRequest.getSiteReserved())) {
+//	                if (!Boolean.TRUE.equals(edcrRequest.getApprovedCS())) {
+//	                    // Skip PlotArea & RoadWidth validation
+//	                    if ("PlotArea".equalsIgnoreCase(validationType) || "RoadWidth".equalsIgnoreCase(validationType)) {
+//	                        return true;
+//	                    }
+//	                }
+//	            }
+//	        }
+//	    }
+//
+//	    // NON_SCHEME_AREA
+//	    else if ("NON_SCHEME_AREA".equalsIgnoreCase(edcrRequest.getAreaType())) {
+//	        if (Boolean.TRUE.equals(edcrRequest.getCluApprove())) {
+//	            // Skip PlotArea & RoadWidth validation
+//	            if ("PlotArea".equalsIgnoreCase(validationType) || "RoadWidth".equalsIgnoreCase(validationType)) {
+//	                return true;
+//	            }
+//	        }
+//
+//	        if ("yes".equalsIgnoreCase(edcrRequest.getCoreArea())) {
+//	            // Skip plot coverage, front setback and ECS validation
+//	            if ("PlotCoverage".equalsIgnoreCase(validationType)
+//	                    || "FrontSetback".equalsIgnoreCase(validationType)
+//	                    || "ECS".equalsIgnoreCase(validationType)) {
+//	                return true;
+//	            }
+//	        }
+//	    }
+//
+//	    return false;
+//	}
 	
 	private void getMdmsMastersData(Plan pl, String occType, OccupancyTypeHelper occupancyType) {
 	    Boolean mdmsEnabled = mdmsConfiguration.getMdmsEnabled();

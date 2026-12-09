@@ -131,6 +131,7 @@ public class ESignService {
                             "Location: " + locationText; // <--- DYNAMIC LOCATION
         
         if(requestInfo.getUserInfo() != null) {
+        	boolean isProfessional = false;
         	Object mdmsData = mdmsService.mDMSCall(requestInfo, tenantId.split("\\.")[0]);
         	String designation = userService.getEmployeeDesignation(requestInfo, requestInfo.getUserInfo().getUuid(), requestInfo.getUserInfo().getTenantId());
         	List<String> designations = JsonPath.read(mdmsData, "$.MdmsRes.common-masters.Designation.[?(@.code == '" + designation + "')].name");
@@ -151,8 +152,10 @@ public class ESignService {
         		})
         		.collect(Collectors.toList());
         		
-        		if(!CollectionUtils.isEmpty(roles))
+        		if(!CollectionUtils.isEmpty(roles)) {
         			designation = roles.get(0);
+        			isProfessional = true;
+        		}
         		
         	}
         	
@@ -164,11 +167,22 @@ public class ESignService {
 //                    ulbType + ", " + city +"\n" + 
 //                    designation; // <--- DYNAMIC LOCATION
         	
-			layer2Text = "Digitally Signed by " + requestInfo.getUserInfo().getName() +"\n" + 
-							designation + "\n" + 
-							ulbType + "\n" + 
-							city + "\n" + 
-							dateFormat.format(new Date());
+			if(isProfessional) {
+				logger.info("isProfessional : {}", isProfessional);
+				layer2Text = "Digitally Signed by " + requestInfo.getUserInfo().getName() +"\n" + 
+						"Empanelled "+designation + "\n" + 
+						"Under Self-Certification Scheme"+"\n"+
+						ulbType + "\n" + 
+						city + "\n" + 
+						dateFormat.format(new Date());
+			}else {
+				logger.info("isProfessional : {}", isProfessional);
+				layer2Text = "Digitally Signed by " + requestInfo.getUserInfo().getName() +"\n" + 
+						designation + "\n" + 
+						ulbType + "\n" + 
+						city + "\n" + 
+						dateFormat.format(new Date());
+			}
         }
 
         ImageData baseImageData = ImageDataFactory.create(imageStoreRepositry.getBaseImageBytes());

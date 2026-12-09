@@ -87,9 +87,6 @@ public class DemandService {
 	private WSCalculationConfiguration configs;
 
 	@Autowired
-	private DemandSchedulerNotificationService demandSchedulerNotificationService;
-
-	@Autowired
 	private ServiceRequestRepository serviceRequestRepository;
 
 	@Autowired
@@ -2032,7 +2029,6 @@ public class DemandService {
 	 */
 	public void generateDemandForULB(Map<String, Object> master, RequestInfo requestInfo, String tenantId, String locality,
 			Long taxPeriodFrom, Long taxPeriodTo) {
-		long startTime = System.currentTimeMillis();
 		log.info("generateDemandForULB:: {} Locality:: {}  taxPeriodFrom:: {} taxPeriodTo {}", tenantId, locality, taxPeriodFrom, taxPeriodTo);
 		try {
 
@@ -2103,9 +2099,8 @@ public class DemandService {
 							.isDemandExecuted(true)
 							.build();
 					wsCalculationProducer.push(configs.getSaveBatchDemandLogTopic(), startLog);
-//					demandSchedulerNotificationService.sendStartEmail(tenantId, taxPeriodFrom, taxPeriodTo, connectionNos.size(), requestInfo);
 				} catch (Exception e) {
-					log.error("⚠️ Non-fatal: failed to push start BatchDemandLog or send start email for tenant: {} | {}",
+					log.error("⚠️ Non-fatal: failed to push start BatchDemandLog for tenant: {} | {}",
 							tenantId, e.getMessage(), e);
 					// do NOT return — demand generation must continue
 				}
@@ -2181,14 +2176,6 @@ public class DemandService {
 				} catch (Exception e) {
 					log.error("⚠️ Non-fatal: failed to push end BatchDemandLog for tenant: {} | {}",
 							tenantId, e.getMessage(), e);
-				}
-
-				// Send Completion Email & Poll
-				try {
-					List<String> allConnNos = connectionNos.stream().map(WaterDetails::getConnectionNo).collect(Collectors.toList());
-					demandSchedulerNotificationService.sendCompletionEmail(tenantId, taxPeriodFrom, taxPeriodTo, allConnNos, startTime, requestInfo);
-				} catch (Exception e) {
-					log.error("❌ Failed to send completion email for tenant: {} | {}", tenantId, e.getMessage(), e);
 				}
 			}
 

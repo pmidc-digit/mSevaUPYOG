@@ -404,7 +404,12 @@ public class NotificationUtil {
 			return emailIds;
 		}
 
-		String rootTenant = tenantIds.iterator().next().split("\\.")[0];
+		String firstTenant = tenantIds.iterator().next();
+		if (StringUtils.isBlank(firstTenant)) {
+			return emailIds;
+		}
+		String[] tenantParts = firstTenant.split("\\.");
+		String rootTenant = tenantParts.length > 0 ? tenantParts[0] : firstTenant;
 		StringBuilder uri = new StringBuilder();
 		uri.append(config.getMdmsHost()).append(config.getMdmsEndPoint());
 

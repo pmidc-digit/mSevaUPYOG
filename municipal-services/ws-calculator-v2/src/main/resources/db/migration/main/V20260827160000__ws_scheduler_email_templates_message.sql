@@ -1,6 +1,13 @@
 -- ============================================================
--- 1. Demand Generation Start Summary Email Template
+-- 1. Single-ULB Demand Generation Start Notice Email Template
+-- (Completion email removed; per-ULB official notice only)
 -- ============================================================
+
+DELETE FROM public.message
+WHERE code IN ('WS_DEMAND_GEN_START_EMAIL_TEMPLATE', 'WS_DEMAND_GEN_COMPLETION_EMAIL_TEMPLATE', 'WS_BILL_GEN_COMPLETION_EMAIL_TEMPLATE')
+  AND tenantid = 'pb'
+  AND locale = 'en_IN'
+  AND module = 'rainmaker-ws';
 
 INSERT INTO public.message
 (
@@ -20,7 +27,7 @@ VALUES
     gen_random_uuid(),
     'en_IN',
     'WS_DEMAND_GEN_START_EMAIL_TEMPLATE',
-    '<h2>Water Demand Generation Scheduled - {triggerDate}</h2><!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:20px 0;"><tr><td align="center"><table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;"><tr><td style="background:#1a73e8;padding:20px 30px;"><h1 style="margin:0;color:#ffffff;font-size:18px;font-weight:600;">Water Demand Generation Scheduler</h1><p style="margin:4px 0 0;color:#c5ddf8;font-size:13px;">Demand Batches Initiated &bull; {triggerDate}</p></td></tr><tr><td style="padding:24px 30px;"><table width="100%" cellpadding="0" cellspacing="0"><tr><td width="48%" style="background:#f8f9fa;border:1px solid #e0e0e0;padding:16px;text-align:center;"><div style="font-size:11px;color:#5f6368;text-transform:uppercase;font-weight:600;">Total Tenants / ULBs</div><div style="font-size:28px;font-weight:700;color:#1a73e8;margin-top:4px;">{totalTenants}</div></td><td width="4%"></td><td width="48%" style="background:#f8f9fa;border:1px solid #e0e0e0;padding:16px;text-align:center;"><div style="font-size:11px;color:#5f6368;text-transform:uppercase;font-weight:600;">Total Connections Queued</div><div style="font-size:28px;font-weight:700;color:#1a73e8;margin-top:4px;">{totalConnections}</div></td></tr></table><h3 style="margin:24px 0 10px;font-size:14px;color:#202124;border-bottom:2px solid #1a73e8;padding-bottom:6px;">Tenant-wise Breakdown</h3><table width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;border-collapse:collapse;"><thead><tr style="background:#f1f3f4;"><th style="padding:8px 10px;text-align:center;color:#5f6368;font-weight:600;border-bottom:1px solid #dadce0;">#</th><th style="padding:8px 10px;text-align:left;color:#5f6368;font-weight:600;border-bottom:1px solid #dadce0;">Tenant ID</th><th style="padding:8px 10px;text-align:left;color:#5f6368;font-weight:600;border-bottom:1px solid #dadce0;">City</th><th style="padding:8px 10px;text-align:left;color:#5f6368;font-weight:600;border-bottom:1px solid #dadce0;">Billing Cycle</th><th style="padding:8px 10px;text-align:right;color:#5f6368;font-weight:600;border-bottom:1px solid #dadce0;">Connections</th><th style="padding:8px 10px;text-align:center;color:#5f6368;font-weight:600;border-bottom:1px solid #dadce0;">Status</th></tr></thead><tbody>{tenantRows}</tbody></table><p style="margin:20px 0 0;font-size:12px;color:#80868b;line-height:1.5;">Demand generation is executing in background. Completion reports will be sent once each tenant finishes processing.</p></td></tr><tr><td style="background:#f8f9fa;padding:14px 30px;text-align:center;font-size:11px;color:#80868b;border-top:1px solid #e0e0e0;">mSeva UPYOG &bull; Water &amp; Sewerage Calculation Engine</td></tr></table></td></tr></table></body></html>',
+    '<h2>Water Demand Generation Scheduled - {cityName} ({tenantId}) | {triggerDate}</h2><!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="margin:0;padding:0;background:#eef2f6;font-family:Segoe UI,Arial,Helvetica,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f6;padding:24px 12px;"><tr><td align="center"><table width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#ffffff;border:1px solid #d5dde7;"><tr><td style="background:#d97706;height:4px;font-size:0;line-height:0;">&nbsp;</td></tr><tr><td style="background:#0b2545;padding:22px 28px;border-bottom:3px solid #1d4ed8;"><p style="margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#fbbf24;">Government of Punjab</p><h1 style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">Department of Local Government</h1><p style="margin:4px 0 0;color:#cbd5e1;font-size:12.5px;">mSeva Punjab &bull; Water Demand Generation Scheduler</p></td></tr><tr><td style="background:#f8fafc;padding:12px 28px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#475569;"><strong style="color:#0b2545;">Subject:</strong> Water Demand Generation Initialized &ndash; {cityName} ({tenantId}) &nbsp;|&nbsp; <strong style="color:#0b2545;">Initiated On:</strong> {triggerDate}</td></tr><tr><td style="padding:24px 28px;"><p style="margin:0 0 12px;font-size:14px;color:#0f172a;">Respected <strong>Municipal Commissioner / Executive Officer</strong>,</p><p style="margin:0 0 20px;font-size:13.5px;line-height:1.6;color:#334155;">This is to formally inform you that the automated <strong>Water Demand Generation Scheduler</strong> on <strong>mSeva Punjab</strong> has been triggered for <strong>{cityName} ({tenantId})</strong>.</p><table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:22px;"><tr><td width="48%" style="background:#f8fafc;border:1px solid #cbd5e1;padding:16px;text-align:center;"><div style="font-size:11px;color:#475569;text-transform:uppercase;font-weight:700;">ULB / Tenant</div><div style="font-size:22px;font-weight:700;color:#0b2545;margin-top:6px;">{cityName}</div><div style="font-size:11.5px;color:#64748b;margin-top:4px;">{tenantId}</div></td><td width="4%"></td><td width="48%" style="background:#eff6ff;border:1px solid #bfdbfe;padding:16px;text-align:center;"><div style="font-size:11px;color:#1e40af;text-transform:uppercase;font-weight:700;">Connections Queued</div><div style="font-size:28px;font-weight:700;color:#1d4ed8;margin-top:4px;">{totalConnections}</div><div style="font-size:11.5px;color:#1e3a8a;margin-top:4px;">Cycle: {billingCycle}</div></td></tr></table><h3 style="margin:0 0 10px;font-size:13px;color:#0b2545;text-transform:uppercase;letter-spacing:0.6px;border-bottom:2px solid #1d4ed8;padding-bottom:6px;">ULB Schedule Summary</h3><table width="100%" cellpadding="0" cellspacing="0" style="font-size:12.5px;border-collapse:collapse;"><thead><tr style="background:#0b2545;"><th style="padding:9px 10px;text-align:center;color:#ffffff;font-weight:600;">#</th><th style="padding:9px 10px;text-align:left;color:#ffffff;font-weight:600;">Tenant ID</th><th style="padding:9px 10px;text-align:left;color:#ffffff;font-weight:600;">ULB / City</th><th style="padding:9px 10px;text-align:left;color:#ffffff;font-weight:600;">Billing Cycle</th><th style="padding:9px 10px;text-align:right;color:#ffffff;font-weight:600;">Connections</th><th style="padding:9px 10px;text-align:center;color:#ffffff;font-weight:600;">Status</th></tr></thead><tbody>{tenantRows}</tbody></table><p style="margin:20px 0 0;font-size:12.5px;color:#475569;line-height:1.5;">Asynchronous water demand calculation is currently running for {cityName} ({tenantId}).</p></td></tr><tr><td style="background:#f1f5f9;padding:14px 28px;text-align:center;font-size:11px;color:#475569;border-top:1px solid #cbd5e1;">Punjab Municipal Infrastructure Development Company (PMIDC) &bull; mSeva Punjab</td></tr></table></td></tr></table></body></html>',
     'pb',
     'rainmaker-ws',
     0,
@@ -31,39 +38,7 @@ VALUES
 
 
 -- ============================================================
--- 2. Demand Generation Completion Email Template
--- ============================================================
-
-INSERT INTO public.message
-(
-    id,
-    locale,
-    code,
-    message,
-    tenantid,
-    module,
-    createdby,
-    createddate,
-    lastmodifiedby,
-    lastmodifieddate
-)
-VALUES
-(
-    gen_random_uuid(),
-    'en_IN',
-    'WS_DEMAND_GEN_COMPLETION_EMAIL_TEMPLATE',
-    '<h2>Water Demand Generation Report - {cityName} ({billingCycle})</h2><!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:20px 0;"><tr><td align="center"><table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;"><tr><td style="background:#1a73e8;padding:20px 30px;"><h1 style="margin:0;color:#ffffff;font-size:18px;font-weight:600;">Water Demand Generation Report</h1><p style="margin:4px 0 0;color:#c5ddf8;font-size:13px;">{cityName} ({tenantId}) &bull; {billingCycle} (FY {financialYear})</p></td></tr><tr><td style="padding:24px 30px;"><table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px;font-size:13px;"><tr><td style="padding:8px 0;color:#5f6368;width:35%;">Status:</td><td style="padding:8px 0;"><span style="background:{statusColor};color:#ffffff;padding:3px 12px;border-radius:3px;font-size:12px;font-weight:600;">{statusLabel}</span></td></tr><tr><td style="padding:8px 0;color:#5f6368;border-top:1px solid #f1f3f4;">Started:</td><td style="padding:8px 0;color:#202124;border-top:1px solid #f1f3f4;">{generatedOn}</td></tr><tr><td style="padding:8px 0;color:#5f6368;border-top:1px solid #f1f3f4;">Completed:</td><td style="padding:8px 0;color:#202124;border-top:1px solid #f1f3f4;">{completedOn}</td></tr><tr><td style="padding:8px 0;color:#5f6368;border-top:1px solid #f1f3f4;">Duration:</td><td style="padding:8px 0;color:#202124;font-weight:600;border-top:1px solid #f1f3f4;">{duration}</td></tr></table><table width="100%" cellpadding="0" cellspacing="8"><tr><td width="50%" style="background:#e8f5e9;border:1px solid #c8e6c9;padding:14px;text-align:center;"><div style="font-size:11px;color:#2e7d32;text-transform:uppercase;font-weight:600;">Demands Generated</div><div style="font-size:26px;font-weight:700;color:#2e7d32;margin-top:4px;">{successCount}</div><div style="font-size:11px;color:#43a047;">of {totalCount} targeted</div></td><td width="50%" style="background:#fce4ec;border:1px solid #f8bbd0;padding:14px;text-align:center;"><div style="font-size:11px;color:#c62828;text-transform:uppercase;font-weight:600;">Failed</div><div style="font-size:26px;font-weight:700;color:#c62828;margin-top:4px;">{failureCount}</div><div style="font-size:11px;color:#e53935;">{successPercentage}% success rate</div></td></tr><tr><td colspan="2" style="background:#e3f2fd;border:1px solid #bbdefb;padding:14px;text-align:center;"><div style="font-size:11px;color:#1565c0;text-transform:uppercase;font-weight:600;">Total Revenue Generated</div><div style="font-size:26px;font-weight:700;color:#1565c0;margin-top:4px;">&#8377; {totalAmount}</div></td></tr></table></td></tr><tr><td style="background:#f8f9fa;padding:14px 30px;text-align:center;font-size:11px;color:#80868b;border-top:1px solid #e0e0e0;">mSeva UPYOG &bull; Water &amp; Sewerage Calculation Engine</td></tr></table></td></tr></table></body></html>',
-    'pb',
-    'rainmaker-ws',
-    0,
-    NOW(),
-    0,
-    NOW()
-);
-
-
--- ============================================================
--- 3. Bill Generation Completion Email Template
+-- 2. Bill Generation Completion Email Template
 -- ============================================================
 
 INSERT INTO public.message

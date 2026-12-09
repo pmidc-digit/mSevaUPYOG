@@ -1556,9 +1556,8 @@ const BpaApplicationDetail = () => {
         employeeDraftSave({ BPA: data?.applicationData }, false, {});
         // return;
       } else if (!action?.redirectionUrl && action?.action != "EDIT PAY 2") {
-      } else if (!action?.redirectionUrl && action?.action != "EDIT PAY 2") {        
         setShowModal(true);
-      }else {
+      } else {
         history.push({
           pathname: action.redirectionUrl?.pathname,
           state: { ...action.redirectionUrl?.state },

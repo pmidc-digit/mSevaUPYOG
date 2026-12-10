@@ -449,7 +449,7 @@ const CheckPage = ({ onSubmit, value }) => {
                   label={t(`BPA_NOC_STATUS`)}
                   text={t(`${noc?.applicationStatus}`)}
                   textStyle={
-                    noc?.applicationStatus == "APPROVED" || noc?.applicationStatus == "AUTO_APPROVED" ? { color: "#00703C" } : { color: "#D4351C" }
+                    Digit?.Utils?.obps?.isAppStatus(noc?.applicationStatus, "APPROVED", "AUTO_APPROVED") ? { color: "#00703C" } : { color: "#D4351C" }
                   }
                 />
                 <Row className="border-none" label={t(`BPA_DOCUMENT_DETAILS_LABEL`)} text={""} />

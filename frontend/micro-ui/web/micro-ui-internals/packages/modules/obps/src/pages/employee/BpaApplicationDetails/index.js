@@ -1076,7 +1076,7 @@ const BpaApplicationDetail = () => {
         onClick: () => getRevocationPDFSearch({ tenantId: data?.applicationData?.tenantId }),
       });
   } else if (data && data?.collectionBillDetails?.length > 0) {
-    if (!data?.applicationData?.additionalDetails?.isSelfCertification && data?.applicationData?.status === "APPROVED") {
+    if (!data?.applicationData?.additionalDetails?.isSelfCertification && Digit?.Utils?.obps?.isAppStatus(data?.applicationData?.status, "APPROVED")) {
       dowloadOptions.push(
         {
           order: 3,
@@ -1089,7 +1089,7 @@ const BpaApplicationDetail = () => {
           onClick: () => getDrawingDownload({ tenantId }, data?.applicationData?.additionalDetails?.drawingFilestoreId),
         }
       );
-    } else if (data?.applicationData?.status === "APPROVED") {
+    } else if (Digit?.Utils?.obps?.isAppStatus(data?.applicationData?.status, "APPROVED")) {
       dowloadOptions.push({
         order: 3,
         label: t("BPA_OC_CERTIFICATE"),
@@ -2908,7 +2908,7 @@ const BpaApplicationDetail = () => {
                                         className="border-none"
                                         label={t(`${detail?.values?.[1]?.title}`)}
                                         textStyle={
-                                          detail?.values?.[1]?.value == "APPROVED" || detail?.values?.[1]?.value == "AUTO_APPROVED"
+                                          Digit?.Utils?.obps?.isAppStatus(detail?.values?.[1]?.value, "APPROVED", "AUTO_APPROVED")
                                             ? { marginLeft: "10px", color: "#00703C" }
                                             : { marginLeft: "10px", color: "#D4351C" }
                                         }
@@ -3260,7 +3260,7 @@ const BpaApplicationDetail = () => {
               <SubmitBar
                 label={t("ESIGN")}
                 onSubmit={
-                  selectedAction?.action === "DRAWING_ESIGN" || data?.applicationStatus?.endsWith("DRAWING_ESIGN_PENDING")
+                  selectedAction?.action === "DRAWING_ESIGN" || Digit?.Utils?.obps?.isAppStatus(data?.applicationStatus, "DRAWING_ESIGN_PENDING")
                     ? printDrawingWithESign
                     : printCertificateWithESign
                 }

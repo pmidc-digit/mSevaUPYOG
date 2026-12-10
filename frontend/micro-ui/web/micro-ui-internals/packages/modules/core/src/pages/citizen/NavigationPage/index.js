@@ -278,7 +278,7 @@ const NavigationApp = ({ stateCode }) => {
   const handleServiceRedirection = (servicePath, serviceName) => {
     //Redirect to the service path:
     const domain = `${window.location.protocol}//${window.location.hostname}:${window.location.port}`;
-    const newURL = `${domain}/citizen/${servicePath}?&servicename=${serviceName}`;
+    const newURL = `${domain}/${servicePath}?&servicename=${serviceName}`;
     window.location.href = newURL;
     showToast(`${REDIRECTING_TO} ${servicePath}`, false);
   };

@@ -1147,7 +1147,7 @@ export const SuccessfulPayment = (props) => {
                 {t("CS_COMMON_PRINT_CERTIFICATE")}
               </div>
             ) : null} */}
-            {data?.[0]?.businessService === "BPA_OC" && (data?.[0]?.status === "APPROVED" || data?.[0]?.status === "PENDING_SANC_FEE_PAYMENT") ? (
+            {data?.[0]?.businessService === "BPA_OC" && Digit?.Utils?.obps?.isAppStatus(data?.[0]?.status, "APPROVED", "PENDING_SANC_FEE_PAYMENT") ? (
               <div
                 className="primary-label-btn d-grid"
                 style={{ marginLeft: "unset" }}
@@ -1170,7 +1170,7 @@ export const SuccessfulPayment = (props) => {
             {data?.[0]?.businessService === "BPA" &&
             data?.[0]?.businessService !== "BPA_LOW" &&
             data?.[0]?.businessService !== "BPA_OC" &&
-            (data?.[0]?.status === "PENDING_SANC_FEE_PAYMENT" || data?.[0]?.status === "APPROVED") ? (
+            Digit?.Utils?.obps?.isAppStatus(data?.[0]?.status, "PENDING_SANC_FEE_PAYMENT", "APPROVED") ? (
               <div
                 className="primary-label-btn d-grid"
                 style={{ marginLeft: "unset" }}

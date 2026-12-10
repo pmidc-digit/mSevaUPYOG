@@ -367,7 +367,7 @@ const CitizenApplicationOverview = () => {
     label: t("Application Form"),
     onClick: handleDownloadPdf,
   });
-  if (applicationDetails?.Noc?.[0]?.applicationStatus === "APPROVED") {
+  if (Digit?.Utils?.obps?.isAppStatus(applicationDetails?.Noc?.[0]?.applicationStatus, "APPROVED")) {
     if (reciept_data && reciept_data?.Payments?.length > 0 && !recieptDataLoading) {
       dowloadOptions.push({
         label: t("CHB_FEE_RECEIPT"),
@@ -376,7 +376,7 @@ const CitizenApplicationOverview = () => {
       });
     }
   }
-  if (applicationDetails?.Noc?.[0]?.applicationStatus?.endsWith("E-SIGNED")) {
+  if (Digit?.Utils?.obps?.isAppStatus(applicationDetails?.Noc?.[0]?.applicationStatus, "E-SIGNED")) {
     if (reciept_data && reciept_data?.Payments?.length > 0 && !recieptDataLoading) {
       dowloadOptions.push({
         label: t("PDF_STATIC_LABEL_WS_CONSOLIDATED_SANCTION_LETTER"),
@@ -407,7 +407,7 @@ const CitizenApplicationOverview = () => {
       });
     }
   }
-  if (applicationDetails?.Noc?.[0]?.applicationStatus === "REJECTED") {
+  if (Digit?.Utils?.obps?.isAppStatus(applicationDetails?.Noc?.[0]?.applicationStatus, "REJECTED")) {
     dowloadOptions.push({
       label: t("DOWNLOAD_NOC_REJECTION_LETTER"),
       onClick: () =>
@@ -993,7 +993,7 @@ const CitizenApplicationOverview = () => {
         </div>
       </Card> */}
 
-      {applicationDetails?.Noc?.[0]?.applicationStatus === "APPROVED" && (
+      {Digit?.Utils?.obps?.isAppStatus(applicationDetails?.Noc?.[0]?.applicationStatus, "APPROVED") && (
         <Card>
           <CardSubHeader>{t("NOC_FEE_DETAILS_LABEL")}</CardSubHeader>
           {applicationDetails?.Noc?.[0]?.nocDetails && (

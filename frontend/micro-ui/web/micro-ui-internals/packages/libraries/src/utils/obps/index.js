@@ -23,4 +23,25 @@ export const calculateRiskType = (riskTypes, plotArea, blocks) => {
     return false;
   })
   return risk?.riskType;
-}
+};
+
+const NON_ROLE_STATUS_PREFIXES = ["AUTO_", "PRE_", "PARTIALLY_", "CONDITIONALLY_", "NOT_", "NON_"];
+
+/**
+ * Matches unprefixed and role-prefixed (e.g. ATP_APPROVED, EO_E-SIGNED) BPA/NOC workflow statuses
+ * while keeping non-role modifier prefixes (such as AUTO_, PRE_, PARTIALLY_) distinct unless explicitly passed.
+ */
+export const isAppStatus = (status, ...expectedBaseStatuses) => {
+  if (!status || typeof status !== "string") return false;
+  const normalized = status.trim().toUpperCase();
+  if (!normalized) return false;
+  return expectedBaseStatuses.some((base) => {
+    if (!base || typeof base !== "string") return false;
+    const target = base.trim().toUpperCase();
+    if (!target) return false;
+    return (
+      normalized === target ||
+      (normalized.endsWith(`_${target}`) && !NON_ROLE_STATUS_PREFIXES.some((prefix) => normalized.startsWith(prefix)))
+    );
+  });
+};

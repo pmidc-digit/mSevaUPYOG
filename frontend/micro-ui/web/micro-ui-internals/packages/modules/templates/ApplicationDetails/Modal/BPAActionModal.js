@@ -263,10 +263,7 @@ const ActionModal = ({ t, action, tenantId, state, id, closeModal, submitAction,
     let NocFlag = true;
     response?.Noc?.map((ob) => {
       if (
-        (ob?.applicationStatus?.toUpperCase() === "APPROVED" ||
-        ob?.applicationStatus?.toUpperCase() === "AUTO_APPROVED" ||
-        ob?.applicationStatus?.toUpperCase() === "REJECTED" ||
-        ob?.applicationStatus?.toUpperCase() === "AUTO_REJECTED" ||
+        (Digit?.Utils?.obps?.isAppStatus(ob?.applicationStatus, "APPROVED", "AUTO_APPROVED", "REJECTED", "AUTO_REJECTED") ||
         ob?.applicationStatus?.toUpperCase() === "VOIDED") && (AirportFlag == true || NocFlag == true)
       ) {
         if(ob?.nocType === "AIRPORT_AUTHORITY")
@@ -280,10 +277,7 @@ const ActionModal = ({ t, action, tenantId, state, id, closeModal, submitAction,
     if (nocDetails) {
       nocDetails.map(noc => {
         if (
-            noc?.Noc?.applicationStatus?.toUpperCase() != "APPROVED" &&
-            noc?.Noc?.applicationStatus?.toUpperCase() != "AUTO_APPROVED" &&
-            noc?.Noc?.applicationStatus?.toUpperCase() != "REJECTED" &&
-            noc?.Noc?.applicationStatus?.toUpperCase() != "AUTO_REJECTED" &&
+            !Digit?.Utils?.obps?.isAppStatus(noc?.Noc?.applicationStatus, "APPROVED", "AUTO_APPROVED", "REJECTED", "AUTO_REJECTED") &&
             noc?.Noc?.applicationStatus?.toUpperCase() != "VOIDED" && (noc?.Noc?.nocType === "AIRPORT_AUTHORITY" && AirportFlag) || (noc?.Noc?.nocType === "FIRE_NOC" && NocFlag)
           ) {
             nocData.push(noc);

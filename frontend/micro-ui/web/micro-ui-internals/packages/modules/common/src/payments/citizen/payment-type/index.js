@@ -101,7 +101,7 @@ export const SelectPaymentType = (props) => {
   const hasPaymentDetails = paymentdetails?.Bill?.length > 0;
   
   const { data: menuList, isLoading } = Digit.Hooks.useCustomMDMS(
-    paymentdetails?.Bill[0]?.tenantId,
+    paymentdetails?.Bill?.[0]?.tenantId || tenantId,
     "PAYMENT",
     [{ name: "PaymentGateway", "filter": `$.*.[?(@.businessService contains '${businessService}')]` }],
     { enabled: hasPaymentDetails }
@@ -111,7 +111,7 @@ export const SelectPaymentType = (props) => {
   if (window.location.href.includes("ISWSCON") || wrkflow === "WNS") consumerCode = decodeURIComponent(consumerCode);
   if (wrkflow === "WNS") consumerCode = stringReplaceAll(consumerCode, "+", "/");
   useEffect(() => {
-    if (paymentdetails?.Bill && paymentdetails.Bill.length == 0) {
+    if (paymentdetails && (!paymentdetails?.Bill || paymentdetails.Bill.length === 0)) {
       setShowToast({ key: true, label: "CS_BILL_NOT_FOUND" });
     }
   }, [paymentdetails]);
@@ -126,7 +126,7 @@ export const SelectPaymentType = (props) => {
   }, []);
   const { name, mobileNumber } = state;
 
-  const billDetails = paymentdetails?.Bill ? paymentdetails?.Bill[0] : {};
+  const billDetails = paymentdetails?.Bill?.[0] || {};
 
   const userOptions = ["OWNER", "OTHER"];
 
@@ -460,7 +460,7 @@ export const SelectPaymentType = (props) => {
           <div className="payment-amount-section">
             <label className="payment-amount-label">{t("PAYMENT_CS_TOTAL_AMOUNT_DUE")}</label>
             <div className="payment-amount-value">
-              ₹ {paymentAmount !== undefined ? Number(paymentAmount).toFixed(2) : Number(billDetails?.totalAmount).toFixed(2)}
+              ₹ {paymentAmount !== undefined ? Number(paymentAmount).toFixed(2) : Number(billDetails?.totalAmount || 0).toFixed(2)}
             </div>
           </div>
 

@@ -393,11 +393,11 @@ public class EnrichmentService {
 	private void generateApprovalNo(BPARequest bpaRequest, String state) {
 		BPA bpa = bpaRequest.getBPA();
 		if ((bpa.getBusinessService().equalsIgnoreCase(BPAConstants.BPA_OC_MODULE_CODE)
-				&& bpa.getStatus().equalsIgnoreCase(BPAConstants.APPROVED_STATE))
+				&& StringUtils.endsWithIgnoreCase(bpa.getStatus(), BPAConstants.APPROVED_STATE))
 				|| (!bpa.getBusinessService().equalsIgnoreCase(BPAConstants.BPA_OC_MODULE_CODE)
 						&& ((!bpa.getRiskType().toString().equalsIgnoreCase(BPAConstants.LOW_RISKTYPE)
-								&& state.equalsIgnoreCase(BPAConstants.APPROVED_STATE))
-								|| (state.equalsIgnoreCase(BPAConstants.APPROVED_STATE) && bpa.getRiskType()
+								&& StringUtils.endsWithIgnoreCase(state, BPAConstants.APPROVED_STATE))
+								|| (StringUtils.endsWithIgnoreCase(state, BPAConstants.APPROVED_STATE) && bpa.getRiskType()
 										.toString().equalsIgnoreCase(BPAConstants.LOW_RISKTYPE))))) {
 			
 			Map<String, Object> additionalDetail = null;

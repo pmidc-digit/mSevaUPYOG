@@ -209,7 +209,7 @@ public class EnrichmentService {
 		nocRequest.getNoc().getAuditDetails().setCreatedBy(searchResult.getAuditDetails().getCreatedBy());
 		nocRequest.getNoc().getAuditDetails().setCreatedTime(searchResult.getAuditDetails().getCreatedTime());
 		
-		if ("E-SIGNED".equalsIgnoreCase(nocRequest.getNoc().getApplicationStatus())
+		if (StringUtils.endsWithIgnoreCase(nocRequest.getNoc().getApplicationStatus(), "E-SIGNED")
 				&& nocRequest.getNoc().getWorkflow() != null
 				&& ("ROLL_BACK_APPROVED".equalsIgnoreCase(nocRequest.getNoc().getWorkflow().getAction()))) {
 			if (nocRequest.getNoc().getNocDetails() != null
@@ -239,8 +239,8 @@ public class EnrichmentService {
 			State stateObj = workflowService.getCurrentState(noc.getApplicationStatus(), businessService);
 			String state = stateObj != null ? stateObj.getState() : StringUtils.EMPTY;
 
-			if (state.equalsIgnoreCase(NOCConstants.APPROVED_STATE)
-					|| state.equalsIgnoreCase(NOCConstants.AUTOAPPROVED_STATE)) {
+			if (StringUtils.endsWithIgnoreCase(state, NOCConstants.APPROVED_STATE)
+					|| StringUtils.endsWithIgnoreCase(state, NOCConstants.AUTOAPPROVED_STATE)) {
 
 				Map<String, Object> additionalDetail = null;
 				if (noc.getNocDetails().getAdditionalDetails() != null) {
@@ -255,7 +255,7 @@ public class EnrichmentService {
 //						.getIdResponses();
 //				noc.setNocNo(idResponses.get(0).getId());
 			}
-			if (state.equalsIgnoreCase("PENDINGPAYMENT") && noc.getWorkflow() != null && noc.getWorkflow().getAction().equalsIgnoreCase(NOCConstants.ACTION_APPROVE)) {
+			if (StringUtils.endsWithIgnoreCase(state, "PENDINGPAYMENT") && noc.getWorkflow() != null && noc.getWorkflow().getAction().equalsIgnoreCase(NOCConstants.ACTION_APPROVE)) {
 				((Map<String, Object>) noc.getNocDetails().getAdditionalDetails()).put("approvalDate", Long.toString(System.currentTimeMillis()));
 			}
 			if (state.equalsIgnoreCase(NOCConstants.VOIDED_STATUS)) {

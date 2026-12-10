@@ -327,7 +327,7 @@ const BpaApplicationDetail = () => {
   const { mutate: eSignCertificate, isLoading: eSignLoading, error: eSignError } = Digit.Hooks.tl.useESign();
 
   const comments = useMemo(() => {
-    if (workflowDetails?.data && !workflowDetails?.isLoading && (data?.applicationStatus === "APPROVED" || data?.applicationStatus === "REJECTED")) {
+    if (workflowDetails?.data && !workflowDetails?.isLoading && Digit?.Utils?.obps?.isAppStatus(data?.applicationStatus, "APPROVED", "REJECTED")) {
       return getApproveRejectComments(workflowDetails , true);
     }
     return null;
@@ -1984,7 +1984,7 @@ const BpaApplicationDetail = () => {
         onClick: () => getRevocationPDFSearch({ tenantId: data?.applicationData?.tenantId }),
       });
   } else if (data && (data?.collectionBillDetails?.length > 0 || data?.applicationData?.additionalDetails?.isMigrationTrue) ) {
-    if (!data?.applicationData?.additionalDetails?.isSelfCertification && data?.applicationData?.status === "APPROVED") {
+    if (!data?.applicationData?.additionalDetails?.isSelfCertification && Digit?.Utils?.obps?.isAppStatus(data?.applicationData?.status, "APPROVED")) {
       dowloadOptions.push(
         {
           order: 3,
@@ -1997,7 +1997,7 @@ const BpaApplicationDetail = () => {
           onClick: () => getDrawingDownload({ tenantId }, data?.applicationData?.additionalDetails?.drawingFilestoreId),
         }
       );
-    } else if (data?.applicationData?.status === "APPROVED") {
+    } else if (Digit?.Utils?.obps?.isAppStatus(data?.applicationData?.status, "APPROVED")) {
       dowloadOptions.push({
         order: 3,
         label: t("BPA_OC_CERTIFICATE"),
@@ -2013,7 +2013,7 @@ const BpaApplicationDetail = () => {
       onClick: () => window.open(data?.comparisionReport?.comparisonReport, "_blank"),
     });
   }
-  if (data?.applicationData?.status === "REJECTED") {
+  if (Digit?.Utils?.obps?.isAppStatus(data?.applicationData?.status, "REJECTED")) {
     dowloadOptions.push({
       order: 5,
       label: t("BPA_REJECTION_LETTER"),
@@ -2406,7 +2406,7 @@ const BpaApplicationDetail = () => {
                                     className="border-none"
                                     label={t(`${detail?.values?.[1]?.title}`)}
                                     textStyle={
-                                      detail?.values?.[1]?.value == "APPROVED" || detail?.values?.[1]?.value == "AUTO_APPROVED"
+                                      Digit?.Utils?.obps?.isAppStatus(detail?.values?.[1]?.value, "APPROVED", "AUTO_APPROVED")
                                         ? { marginLeft: "10px", color: "#00703C" }
                                         : { marginLeft: "10px", color: "#D4351C" }
                                     }
@@ -2660,7 +2660,7 @@ const BpaApplicationDetail = () => {
                     <Card>
                       <Fragment>
                         {(workflowDetails?.data?.actionState?.applicationStatus === "CITIZEN_APPROVAL_INPROCESS" ||
-                          workflowDetails?.data?.actionState?.applicationStatus === "PENDING_SANC_FEE_PAYMENT" ||
+                          Digit?.Utils?.obps?.isAppStatus(workflowDetails?.data?.actionState?.applicationStatus, "PENDING_SANC_FEE_PAYMENT") ||
                           workflowDetails?.data?.actionState?.applicationStatus === "PENDING_APPL_FEE") &&
                           !isArchitect && (
                             <div>
@@ -2810,7 +2810,7 @@ const BpaApplicationDetail = () => {
               <SubmitBar
                 label={t("ESIGN")}
                 onSubmit={
-                  selectedAction === "DRAWING_ESIGN" || data?.applicationStatus?.endsWith("DRAWING_ESIGN_PENDING")
+                  selectedAction === "DRAWING_ESIGN" || Digit?.Utils?.obps?.isAppStatus(data?.applicationStatus, "DRAWING_ESIGN_PENDING")
                     ? printDrawingWithESign
                     : printCertificateWithESign
                 }

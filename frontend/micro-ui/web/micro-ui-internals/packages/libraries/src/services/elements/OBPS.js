@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { MdmsService } from "./MDMS";
 import React from "react";
 import { UploadServices } from "../atoms/UploadServices";
+import { isAppStatus } from "../../utils/obps";
 
 export const OBPSService = {
   scrutinyDetails: (tenantId, params) =>
@@ -785,10 +786,7 @@ const getFormattedULBName = (ulbCode = "") => {
         nocDetails?.nocNo && {
           title: "BPA_APPROVED_REJECTED_ON_LABEL",
           value:
-            nocDetails?.applicationStatus === "APPROVED" ||
-              nocDetails?.applicationStatus === "REJECTED" ||
-              nocDetails?.applicationStatus === "AUTO_APPROVED" ||
-              nocDetails?.applicationStatus === "AUTO_REJECTED"
+            isAppStatus(nocDetails?.applicationStatus, "APPROVED", "REJECTED", "AUTO_APPROVED", "AUTO_REJECTED")
               ? format(new Date(Number(nocDetails?.auditDetails?.lastModifiedTime)), "dd/MM/yyyy")
               : "NA",
           isNotTranslated: true,

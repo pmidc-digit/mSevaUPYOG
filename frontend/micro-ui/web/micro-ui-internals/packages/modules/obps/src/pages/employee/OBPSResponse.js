@@ -42,7 +42,7 @@ const OBPSResponse = (props) => {
     });
 
 
-    if (bpaResponse?.BPA?.[0]?.status == "APPROVED" && fetchBill?.Bill?.[0] && fetchBill?.Bill?.[0]?.totalAmount != 0) setSanctionFee("_SAN_FEE");
+    if (Digit?.Utils?.obps?.isAppStatus(bpaResponse?.BPA?.[0]?.status, "APPROVED") && fetchBill?.Bill?.[0] && fetchBill?.Bill?.[0]?.totalAmount != 0) setSanctionFee("_SAN_FEE");
     setIsLoader(false);
     setApplicationData(bpaResponse?.BPA?.[0]);
     setBillData(fetchBill?.Bill);
@@ -120,7 +120,7 @@ const OBPSResponse = (props) => {
             message={getHeaderMessage()}
             applicationNumber={applicationData?.applicationNo}
             info={getApplicationNoLabel()}
-            successful={applicationData?.status == "PERMIT REVOCATION" || applicationData?.status == "REJECTED" ? false : true}
+            successful={applicationData?.status == "PERMIT REVOCATION" || Digit?.Utils?.obps?.isAppStatus(applicationData?.status, "REJECTED") ? false : true}
             className="obps-pages-employee-obpsresponse--style-1"
             headerStyles={{ fontSize: "32px", wordBreak: "break-word" }}
           />
@@ -142,7 +142,7 @@ const OBPSResponse = (props) => {
             <div>
               {(applicationData?.status == "PENDING_APPL_FEE" ||
                 applicationData?.status == "PENDING_FEE" ||
-                applicationData?.status == "PENDING_SANC_FEE_PAYMENT") &&
+                Digit?.Utils?.obps?.isAppStatus(applicationData?.status, "PENDING_SANC_FEE_PAYMENT")) &&
               billData?.length > 0 &&
               isPayButtonEnable ? (
                 <div className="obps-pages-employee-obpsresponse--style-4">
@@ -164,7 +164,7 @@ const OBPSResponse = (props) => {
               <div>
                 {(applicationData?.status == "PENDING_APPL_FEE" ||
                   applicationData?.status == "PENDING_FEE" ||
-                  applicationData?.status == "PENDING_SANC_FEE_PAYMENT") &&
+                  Digit?.Utils?.obps?.isAppStatus(applicationData?.status, "PENDING_SANC_FEE_PAYMENT")) &&
                 billData?.length > 0 &&
                 isPayButtonEnable ? (
                   <div>

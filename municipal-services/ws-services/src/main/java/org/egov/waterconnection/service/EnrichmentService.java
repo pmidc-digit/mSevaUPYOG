@@ -199,6 +199,9 @@ public class EnrichmentService {
 					.convertValue(waterConnectionRequest.getWaterConnection().getAdditionalDetails(), HashMap.class);
 		}
 		additionalDetail.put(WCConstants.APP_CREATED_DATE, BigDecimal.valueOf(System.currentTimeMillis()));
+		boolean isCombined = Boolean.TRUE.equals(waterConnectionRequest.getWaterConnection().getWater())
+				&& Boolean.TRUE.equals(waterConnectionRequest.getWaterConnection().getSewerage());
+		additionalDetail.put(WCConstants.IS_COMBINED_APPLICATION, isCombined);
 		enrichGuardianAndMobileDetails(waterConnectionRequest, additionalDetail, null);
 		waterConnectionRequest.getWaterConnection().setAdditionalDetails(additionalDetail);
 	    //Setting ApplicationType

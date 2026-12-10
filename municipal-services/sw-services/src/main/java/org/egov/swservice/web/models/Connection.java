@@ -157,6 +157,12 @@ public class Connection {
 	@JsonProperty("disconnectionExecutionDate")
 	private Long disconnectionExecutionDate = null;
 
+	@JsonProperty("water")
+	private Boolean water = null;
+
+	@JsonProperty("sewerage")
+	private Boolean sewerage = null;
+
 	public Connection id(String id) {
 		this.id = id;
 		return this;

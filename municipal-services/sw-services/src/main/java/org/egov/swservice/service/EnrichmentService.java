@@ -183,6 +183,9 @@ public class EnrichmentService {
 		}
 		// Application created date
 		additionalDetail.put(SWConstants.APP_CREATED_DATE, BigDecimal.valueOf(System.currentTimeMillis()));
+		boolean isCombined = Boolean.TRUE.equals(sewerageConnectionRequest.getSewerageConnection().getWater())
+				&& Boolean.TRUE.equals(sewerageConnectionRequest.getSewerageConnection().getSewerage());
+		additionalDetail.put(SWConstants.IS_COMBINED_APPLICATION, isCombined);
 		enrichGuardianAndMobileDetails(sewerageConnectionRequest, additionalDetail, null);
 		sewerageConnectionRequest.getSewerageConnection().setAdditionalDetails(additionalDetail);
 		// Setting ApplicationType

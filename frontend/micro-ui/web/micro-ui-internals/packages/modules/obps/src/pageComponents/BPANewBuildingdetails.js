@@ -116,7 +116,7 @@ useEffect(async () => {
   if(NocNumber){
     try{
       const response = await Digit.OBPSService.NOCSearch(tenantId, { applicationNo: NocNumber });
-      if(response && response?.Noc?.length>0 && response?.Noc?.[0]?.applicationStatus === "E-SIGNED"){
+      if(response && response?.Noc?.length>0 && Digit?.Utils?.obps?.isAppStatus(response?.Noc?.[0]?.applicationStatus, "E-SIGNED")){
         const nocObject = response?.Noc?.[0];
         setIsNOCFetched({ 
           status: true,
@@ -902,7 +902,7 @@ if (anyYes && !ecbcCertificateFile) {
     try{
       const response = await Digit.OBPSService.NOCSearch(tenantId, { applicationNo: NocNumber });
       setLoader(false);
-      if(response && response?.Noc?.length>0 && response?.Noc?.[0]?.applicationStatus === "E-SIGNED"){
+      if(response && response?.Noc?.length>0 && Digit?.Utils?.obps?.isAppStatus(response?.Noc?.[0]?.applicationStatus, "E-SIGNED")){
         const nocObject = response?.Noc?.[0];
         if(nocObject?.owners?.[0]?.name){
           setApplicantOwnerOrFirmName(nocObject?.owners?.[0]?.name)
@@ -943,7 +943,7 @@ if (anyYes && !ecbcCertificateFile) {
         // }
         setLoader(false);
         return;
-      }else if(response && response?.Noc?.length>0 && response?.Noc?.[0]?.applicationStatus !== "APPROVED"){
+      }else if(response && response?.Noc?.length>0 && !Digit?.Utils?.obps?.isAppStatus(response?.Noc?.[0]?.applicationStatus, "APPROVED")){
         alert(t("NOC NOT APPROVED"));
         return;
       }

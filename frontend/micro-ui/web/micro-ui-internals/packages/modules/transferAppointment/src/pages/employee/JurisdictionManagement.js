@@ -12,13 +12,14 @@ import { getLocalizedError } from "../../constants";
  * Allows searching employees by ULB and other criteria per TRD JUR-01 through JUR-05.
  * Clicking any employee row or 'Manage' opens their dedicated details route.
  */
-const JurisdictionManagement = () => {
+const JurisdictionManagement = ({ isPowerDelegation = false }) => {
   const { t } = useTranslation();
   const history = useHistory();
   const { data: allTenants = [] } = Digit.Hooks.useTenants();
 
+  const cacheKey = isPowerDelegation ? "PD_SEARCH_CACHE" : "JUR_SEARCH_CACHE";
   // Restore cached search results from SessionStorage if user navigated back
-  const cachedSearch = Digit.SessionStorage.get("JUR_SEARCH_CACHE");
+  const cachedSearch = Digit.SessionStorage.get(cacheKey);
   const [employees, setEmployees] = useState(cachedSearch?.employees || []);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(cachedSearch?.hasSearched || false);
@@ -52,7 +53,7 @@ const JurisdictionManagement = () => {
       setEmployees(resultsList);
 
       // Cache search results so navigating back restores the table instantly
-      Digit.SessionStorage.set("JUR_SEARCH_CACHE", {
+      Digit.SessionStorage.set(cacheKey, {
         employees: resultsList,
         hasSearched: true,
         currentSearchUlb: filterPayload.selectedULB,
@@ -67,16 +68,16 @@ const JurisdictionManagement = () => {
     } finally {
       setIsSearching(false);
     }
-  }, []);
+  }, [cacheKey]);
 
   const handleReset = useCallback(() => {
-    Digit.SessionStorage.del("JUR_SEARCH_CACHE");
+    Digit.SessionStorage.del(cacheKey);
     setEmployees([]);
     setHasSearched(false);
     setCurrentSearchUlb(null);
-  }, []);
+  }, [cacheKey]);
 
-  // Navigate to dedicated employee jurisdiction details route
+  // Navigate to dedicated employee jurisdiction / power delegation details route
   const handleSelectEmployee = useCallback((emp) => {
     const targetTenant =
       emp.tenantId ||
@@ -85,11 +86,15 @@ const JurisdictionManagement = () => {
       emp?.jurisdictions?.[0]?.tenantId ||
       Digit.ULBService.getCurrentTenantId();
 
+    const baseRoute = isPowerDelegation
+      ? "/digit-ui/employee/transferAppointment/powerDelegation"
+      : "/digit-ui/employee/transferAppointment/jurisdiction";
+
     history.push({
-      pathname: `/digit-ui/employee/transferAppointment/jurisdiction/details/${targetTenant}/${emp.code}`,
+      pathname: `${baseRoute}/details/${targetTenant}/${emp.code}`,
       state: { employee: emp },
     });
-  }, [history, currentSearchUlb]);
+  }, [history, currentSearchUlb, isPowerDelegation]);
 
   return (
     <div
@@ -112,7 +117,13 @@ const JurisdictionManagement = () => {
           box-sizing: border-box !important;
         }
       `}</style>
-      <Header>{t("JUR_PAGE_HEADER") || "Transfer & Appointment: Jurisdiction Management"}</Header>
+      <Header>
+        {isPowerDelegation
+          ? t("TA_POWER_DELEGATION_HEADER") !== "TA_POWER_DELEGATION_HEADER"
+            ? t("TA_POWER_DELEGATION_HEADER")
+            : "Transfer & Appointment: Power Delegation"
+          : t("JUR_PAGE_HEADER") || "Transfer & Appointment: Jurisdiction Management"}
+      </Header>
 
       {/* Search Filter Card (JUR-01, JUR-02, JUR-03) */}
       <JurisdictionFilter

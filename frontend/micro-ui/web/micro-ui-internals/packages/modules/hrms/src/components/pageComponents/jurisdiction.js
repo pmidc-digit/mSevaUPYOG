@@ -8,6 +8,10 @@ const Jurisdictions = ({ t, config, onSelect, userType, formData }) => {
   const tenantId = Digit.ULBService.getCurrentTenantId();
   const [inactiveJurisdictions, setInactiveJurisdictions] = useState([]);
   const { data: data = {}, isLoading } = Digit.Hooks.hrms.useHrmsMDMS(tenantId, "egov-hrms", "HRMSRolesandDesignation") || {};
+  const { data: parentRoleGroups = [] } = Digit.Hooks.useCustomMDMS(tenantId, "ACCESSCONTROL-ROLES", [
+    { name: "roleGroups" },
+    { name: "obpasExcludedRoles" },
+  ]);
 
 
   const [jurisdictions, setjurisdictions] = useState(
@@ -132,9 +136,14 @@ const Jurisdictions = ({ t, config, onSelect, userType, formData }) => {
   }
 
   function getroledata() {
-    return data?.MdmsRes?.["ACCESSCONTROL-ROLES"].roles.map((role) => {
-      return { code: role.code, name: role?.name ? role?.name : " ", labelKey: "ACCESSCONTROL_ROLES_ROLES_" + role.code };
-    });
+    const excludedCodes = new Set(
+      (parentRoleGroups?.["ACCESSCONTROL-ROLES"]?.obpasExcludedRoles || []).map((r) => r?.code).filter(Boolean)
+    );
+    return (data?.MdmsRes?.["ACCESSCONTROL-ROLES"]?.roles || [])
+      .filter((role) => !excludedCodes.has(role?.code))
+      .map((role) => {
+        return { code: role.code, name: role?.name ? role?.name : " ", labelKey: "ACCESSCONTROL_ROLES_ROLES_" + role.code };
+      });
   }
 
   // Helper function to get hierarchy value for dropdown
@@ -309,6 +318,7 @@ function Jurisdiction({
 
   const { data: roleGroups = [], isLoading: roleGroupsLoading } = Digit.Hooks.useCustomMDMS(tenantId, "ACCESSCONTROL-ROLES", [
     { name: "roleGroups" },
+    { name: "obpasExcludedRoles" },
   ]);
 
 
@@ -348,7 +358,7 @@ function Jurisdiction({
     if (jurisdiction?.service && data?.MdmsRes?.["ACCESSCONTROL-ROLES"]?.roles) {
       handleService(jurisdiction.service);
     }
-  }, [jurisdiction?.service, data?.MdmsRes]);
+  }, [jurisdiction?.service, data?.MdmsRes, roleGroups?.["ACCESSCONTROL-ROLES"]?.obpasExcludedRoles]);
 
   const selectHierarchy = (value) => {
     const currentKey = jurisdiction.key;
@@ -398,9 +408,11 @@ function Jurisdiction({
     const groupId = value?.groupId;
 
     const rolesData = data?.MdmsRes?.["ACCESSCONTROL-ROLES"].roles;
+    const excludedCodes = new Set(
+      (roleGroups?.["ACCESSCONTROL-ROLES"]?.obpasExcludedRoles || []).map((r) => r?.code).filter(Boolean)
+    );
 
-
-    const filterData = rolesData?.filter((item) => item?.groupId == groupId);
+    const filterData = rolesData?.filter((item) => item?.groupId == groupId && !excludedCodes.has(item?.code));
 
 
     const mapRoles = filterData?.map((roles) => {
@@ -691,6 +703,7 @@ function JurisdictionOBPAS({
 
   const { data: roleGroups = [], isLoading: roleGroupsLoading } = Digit.Hooks.useCustomMDMS(tenantId, "ACCESSCONTROL-ROLES", [
     { name: "roleGroups" },
+    { name: "obpasExcludedRoles" },
   ]);
 
 
@@ -730,7 +743,7 @@ function JurisdictionOBPAS({
     if (jurisdiction?.service && data?.MdmsRes?.["ACCESSCONTROL-ROLES"]?.roles) {
       handleService(jurisdiction.service);
     }
-  }, [jurisdiction?.service, data?.MdmsRes]);
+  }, [jurisdiction?.service, data?.MdmsRes, roleGroups?.["ACCESSCONTROL-ROLES"]?.obpasExcludedRoles]);
 
   const selectHierarchy = (value) => {
     const currentKey = jurisdiction.key;
@@ -785,9 +798,11 @@ function JurisdictionOBPAS({
     const groupId = value?.groupId;
 
     const rolesData = data?.MdmsRes?.["ACCESSCONTROL-ROLES"].roles;
+    const excludedCodes = new Set(
+      (roleGroups?.["ACCESSCONTROL-ROLES"]?.obpasExcludedRoles || []).map((r) => r?.code).filter(Boolean)
+    );
 
-
-    const filterData = rolesData?.filter((item) => item?.groupId == groupId);
+    const filterData = rolesData?.filter((item) => item?.groupId == groupId && !excludedCodes.has(item?.code));
 
 
     const mapRoles = filterData?.map((roles) => {

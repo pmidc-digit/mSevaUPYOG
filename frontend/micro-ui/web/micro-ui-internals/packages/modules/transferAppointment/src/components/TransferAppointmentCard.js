@@ -17,6 +17,10 @@ const TransferAppointmentCard = () => {
         label: t("JUR_MANAGEMENT_TITLE") || "Jurisdiction Management",
         link: "/digit-ui/employee/transferAppointment/jurisdiction",
       },
+      {
+        label: t("HR_POWER_DELEGATION") !== "HR_POWER_DELEGATION" ? t("HR_POWER_DELEGATION") : "Power Delegation",
+        link: "/digit-ui/employee/transferAppointment/powerDelegation",
+      },
     ],
   };
 

@@ -12,6 +12,7 @@ export const SEARCH_ADAPTERS = {
     search: (tenantId, applicationNo) => Digit.OBPSService.BPASearchPublic(tenantId, { applicationNo }),
     pick: (response) => (Array.isArray(response?.BPA) ? response.BPA[0] : response?.BPA),
     status: (record) => record?.status,
+    isApproved: (status) => Digit?.Utils?.obps?.isAppStatus(status, "APPROVED"),
     signedFileId: (record) => record?.additionalDetails?.sanctionLetterFilestoreId,
     applicant: (record) => firstOwnerName(record?.additionalDetails?.owners),
   },
@@ -28,7 +29,7 @@ export const SEARCH_ADAPTERS = {
     search: (tenantId, applicationNo) => Digit.OBPSService.NOCSearchPublic(tenantId, { applicationNo }),
     pick: (response) => (Array.isArray(response?.Noc) ? response.Noc[0] : response?.Noc),
     status: (record) => record?.applicationStatus || record?.status,
-    isApproved: (status) => status === "E-SIGNED",
+    isApproved: (status) => Digit?.Utils?.obps?.isAppStatus(status, "E-SIGNED"),
     signedFileId: (record) => record?.nocDetails?.additionalDetails?.sanctionLetterFilestoreId,
     applicant: (record) =>
       firstOwnerName(record?.owners) ||

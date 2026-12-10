@@ -74,8 +74,8 @@ const NOCResponseCitizen = (props) => {
           //message={t("NOC_APPLICATION_SUCCESS_HEADER")}
           message={t(`NOC_APPLICATION_${nocData?.workflow?.action}_SUCCESS_HEADER`)}
           applicationNumber={nocCode}
-          info={nocData?.applicationStatus == "REJECTED" ? "" : t(`${stringReplaceAll(nocData?.nocType, ".", "_")}_APPLICATION_NUMBER`)}
-          successful={nocData?.applicationStatus == "REJECTED" ? false : true}
+          info={Digit?.Utils?.obps?.isAppStatus(nocData?.applicationStatus, "REJECTED") ? "" : t(`${stringReplaceAll(nocData?.nocType, ".", "_")}_APPLICATION_NUMBER`)}
+          successful={Digit?.Utils?.obps?.isAppStatus(nocData?.applicationStatus, "REJECTED") ? false : true}
           className="noc-pages-citizen-nocresponse-citizen--style-1"
           headerStyles={{ fontSize: "32px", wordBreak: "break-word" }}
         />

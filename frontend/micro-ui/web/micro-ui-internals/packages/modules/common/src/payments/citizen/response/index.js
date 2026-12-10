@@ -1407,7 +1407,7 @@ const WrapPaymentComponent = (props) => {
         </div>
       ) : null} */}
       {/*for pett */}
-      {bpaData?.[0]?.businessService === "BPA_OC" && (bpaData?.[0]?.status === "APPROVED" || bpaData?.[0]?.status === "PENDING_SANC_FEE_PAYMENT") ? (
+      {bpaData?.[0]?.businessService === "BPA_OC" && Digit?.Utils?.obps?.isAppStatus(bpaData?.[0]?.status, "APPROVED", "PENDING_SANC_FEE_PAYMENT") ? (
         <div
           className="primary-label-btn d-grid"
           style={{ marginLeft: "unset" }}
@@ -1430,7 +1430,7 @@ const WrapPaymentComponent = (props) => {
         {bpaData?.[0]?.businessService === "BPA" &&
         bpaData?.[0]?.businessService !== "BPA_LOW" &&
         bpaData?.[0]?.businessService !== "BPA_OC" &&
-        (bpaData?.[0]?.status === "PENDING_SANC_FEE_PAYMENT" || bpaData?.[0]?.status === "APPROVED") ? (
+        Digit?.Utils?.obps?.isAppStatus(bpaData?.[0]?.status, "PENDING_SANC_FEE_PAYMENT", "APPROVED") ? (
           <div className="primary-label-btn d-grid" style={{ marginLeft: "unset" }} onClick={(r) => getPermitOccupancyOrderSearch("buildingpermit")}>
             <DownloadPrefixIcon />
             {t("BPA_PERMIT_ORDER")}
@@ -2513,7 +2513,7 @@ const WrapPaymentZeroComponent = (props) => {
         </div>
       ) : null} */}
       {/*for pett */}
-      {bpaData?.[0]?.businessService === "BPA_OC" && (bpaData?.[0]?.status === "APPROVED" || bpaData?.[0]?.status === "PENDING_SANC_FEE_PAYMENT") ? (
+      {bpaData?.[0]?.businessService === "BPA_OC" && Digit?.Utils?.obps?.isAppStatus(bpaData?.[0]?.status, "APPROVED", "PENDING_SANC_FEE_PAYMENT") ? (
         <div
           className="primary-label-btn d-grid"
           style={{ marginLeft: "unset" }}
@@ -2536,7 +2536,7 @@ const WrapPaymentZeroComponent = (props) => {
       {bpaData?.[0]?.businessService === "BPA" &&
       bpaData?.[0]?.businessService !== "BPA_LOW" &&
       bpaData?.[0]?.businessService !== "BPA_OC" &&
-      (bpaData?.[0]?.status === "PENDING_SANC_FEE_PAYMENT" || bpaData?.[0]?.status === "APPROVED") ? (
+      Digit?.Utils?.obps?.isAppStatus(bpaData?.[0]?.status, "PENDING_SANC_FEE_PAYMENT", "APPROVED") ? (
         <div className="primary-label-btn d-grid" style={{ marginLeft: "unset" }} onClick={(r) => getPermitOccupancyOrderSearch("buildingpermit")}>
           <DownloadPrefixIcon />
           {t("BPA_PERMIT_ORDER")}

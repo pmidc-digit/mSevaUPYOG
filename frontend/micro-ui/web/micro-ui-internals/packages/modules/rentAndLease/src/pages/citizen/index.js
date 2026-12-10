@@ -1,5 +1,5 @@
 import React from "react";
-import { BreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
 import { Redirect, Switch, useRouteMatch, useLocation } from "react-router-dom";
 import ApplicationDetails from "./RALApplicationDetails";
 import { useTranslation } from "react-i18next";
@@ -23,7 +23,7 @@ const RNDLBreadCrumbs = ({ location }) => {
     show: location.pathname.includes("ptr/petservice/test") ? true : false
   }];
 
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const App = () => {

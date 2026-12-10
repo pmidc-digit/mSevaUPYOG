@@ -1,5 +1,5 @@
 import {
-  BreadCrumb,
+  ModuleBreadCrumb,
   ShippingTruck,
   EmployeeModuleCard,
   PrivateRoute,
@@ -120,7 +120,7 @@ export const FsmBreadCrumb = ({ location }) => {
     },
   ];
 
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const EmployeeApp = ({ path, url, userType }) => {

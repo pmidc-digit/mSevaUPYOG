@@ -1,6 +1,6 @@
 import React from "react";
 import { Switch, Route, useRouteMatch, useLocation } from "react-router-dom";
-import { BreadCrumb, AppContainer, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, AppContainer, PrivateRoute } from "@mseva/digit-ui-react-components";
 import PayersDetails from "./payers-details";
 import { useTranslation } from "react-i18next";
 import { MyBills } from "./bills";
@@ -21,7 +21,7 @@ const NDCBreadCrumbs = ({ location }) => {
       show: location.pathname.includes("citizen/payment/") ? true : false,
     },
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const CitizenPayment = ({ stateCode, cityCode, moduleCode }) => {

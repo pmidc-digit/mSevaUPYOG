@@ -1,4 +1,4 @@
-import { BreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { Route, Switch, useRouteMatch, useLocation } from "react-router-dom";
 // import TradeLicense from "../../pageComponents/TradeLicense";
@@ -31,7 +31,7 @@ const TLBreadCrumbs = ({ location }) => {
       show: location.pathname.includes("ptr/petservice/test") ? true : false,
     },
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const App = () => {

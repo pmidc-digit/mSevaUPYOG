@@ -1,4 +1,4 @@
-import { PrivateRoute,BreadCrumb,AppContainer,BackButton } from "@mseva/digit-ui-react-components";
+import { PrivateRoute,ModuleBreadCrumb,AppContainer,BackButton } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
@@ -41,7 +41,7 @@ const EmployeeApp = ({ path, url, userType }) => {
         show: location.pathname.includes("asset/assetservice/inbox") ? false : false,
       },
     ];
-    return <BreadCrumb style={isMobile?{display:"flex"}:{margin: "0 0 4px", color:"#000000" }}  spanStyle={{maxWidth:"min-content"}} crumbs={crumbs} />;
+    return <ModuleBreadCrumb style={isMobile?{display:"flex"}:{margin: "0 0 4px", color:"#000000" }}  spanStyle={{maxWidth:"min-content"}} crumbs={crumbs} />;
   }
 
   

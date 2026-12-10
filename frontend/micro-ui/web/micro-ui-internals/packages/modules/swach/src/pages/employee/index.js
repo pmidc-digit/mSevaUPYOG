@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Switch, Route, useRouteMatch, useLocation } from "react-router-dom";
-import { ActionBar, Menu, SubmitBar, BreadCrumb, BackButton } from "@mseva/digit-ui-react-components";
+import { ActionBar, Menu, SubmitBar, ModuleBreadCrumb, BackButton } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
 // import { ComplaintDetails } from "./ComplaintDetails";
 // import { CreateComplaint } from "./CreateComplaint";
@@ -32,7 +32,7 @@ const SWACHBreadCrumbs = ({ location, t }) => {
     },
   ];
 
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const Complaint = () => {

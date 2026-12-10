@@ -26,11 +26,11 @@ export const GarbageCollectionModule = ({ stateCode, userType, tenants }) => {
   const moduleCode = "UC";
   const language = Digit.StoreData.getCurrentLanguage();
   const { isLoading, data: store } = Digit.Services.useStore({ stateCode, moduleCode, language });
+  const { path, url } = useRouteMatch();
   Digit.SessionStorage.set("ChallanGeneration_TENANTS", tenants);
   if (isLoading) {
     return <Loader />;
   }
-  const { path, url } = useRouteMatch();
 
   if (userType === "employee") {
     return <EmployeeApp path={path} url={url} userType={userType} />;

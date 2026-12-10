@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Switch, useLocation } from "react-router-dom";
-import { PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { PrivateRoute, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 
 import WSResponse from "./WSResponse";
 import Response from "./Response";
@@ -250,7 +250,7 @@ const BILLSBreadCrumbs = ({ location }) => {
           : {}
       }
     >
-      <BreadCrumb crumbs={crumbs} spanStyle={{ maxWidth: "min-content" }} />
+      <ModuleBreadCrumb crumbs={crumbs} spanStyle={{ maxWidth: "min-content" }} />
     </div>
   );
 };

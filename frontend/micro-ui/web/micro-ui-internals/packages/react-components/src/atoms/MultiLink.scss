@@ -1,0 +1,167 @@
+// Common dropdown button (download / share) used across all modules.
+.digit-multilink {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  z-index: 20;
+
+  &__trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #1d4ed8;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+    &:hover {
+      background: #eff6ff;
+      border-color: #93c5fd;
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2);
+    }
+
+    &.is-open {
+      background: #eff6ff;
+      border-color: #1d4ed8;
+
+      .digit-multilink__chevron {
+        transform: rotate(180deg);
+      }
+    }
+  }
+
+  &__trigger-icon {
+    display: inline-flex;
+    align-items: center;
+
+    svg {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+    }
+
+    // keep coloured legacy icons readable, recolour plain ones
+    svg path[fill="#505A5F"],
+    svg path[fill="#0B0C0C"] {
+      fill: currentColor;
+    }
+  }
+
+  &__chevron {
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
+  }
+
+  &__menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    min-width: 220px;
+    max-width: 320px;
+    padding: 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+    box-sizing: border-box;
+    animation: digit-multilink-in 0.14s ease-out;
+
+    &--right {
+      right: 0;
+    }
+
+    &--left {
+      left: 0;
+    }
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+
+    &:hover,
+    &:focus-visible {
+      outline: none;
+      background: #eff6ff;
+      color: #1d4ed8;
+
+      .digit-multilink__item-icon {
+        color: #1d4ed8;
+        background: #dbeafe;
+      }
+    }
+  }
+
+  &__item-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    color: #475569;
+    background: #f1f5f9;
+    transition: background-color 0.12s ease, color 0.12s ease;
+
+    svg {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+    }
+  }
+
+  &__item-label {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 640px) {
+    &__trigger {
+      height: 36px;
+      padding: 0 10px;
+      font-size: 13px;
+    }
+
+    &__menu {
+      min-width: 200px;
+    }
+  }
+}
+
+@keyframes digit-multilink-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

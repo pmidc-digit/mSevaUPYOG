@@ -1,4 +1,4 @@
-import { AppContainer, BackButton, PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { AppContainer, BackButton, PrivateRoute, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
@@ -41,7 +41,7 @@ const GCBreadCrumbs = ({ location, t }) => {
     },
   ];
 
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const EmployeeApp = ({ path, url, userType }) => {

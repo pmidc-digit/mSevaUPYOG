@@ -1,4 +1,4 @@
-import { PrivateRoute,BreadCrumb } from "@mseva/digit-ui-react-components";
+import { PrivateRoute,ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
@@ -55,7 +55,7 @@ const BILLSBreadCrumbs = ({ location }) => {
 
   ];
 
-  return <BreadCrumb crumbs={crumbs} spanStyle={{ maxWidth: "min-content" }} />;
+  return <ModuleBreadCrumb crumbs={crumbs} spanStyle={{ maxWidth: "min-content" }} />;
 };
 
 

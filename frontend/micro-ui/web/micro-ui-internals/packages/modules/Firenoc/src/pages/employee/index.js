@@ -1,4 +1,4 @@
-import { BreadCrumb, PrivateRoute, SubmitBar } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, PrivateRoute, SubmitBar } from "@mseva/digit-ui-react-components";
 import React, { Fragment, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import SearchApplication from "./SearchApplication";
@@ -27,57 +27,15 @@ const NOCBreadCrumbs = ({ location, path }) => {
     const searchCrumb = {
       path: `${path}/search`,
       content: t("ES_COMMON_APPLICATION_SEARCH"),
-      show: true,
-    };
-
-    // Application Overview - checked first as it is nested under both inbox and search
-    if (pathname.includes("/application-overview")) {
-      if (pathname.includes("/search/")) {
-        baseCrumbs.push(searchCrumb);
-      }
-      baseCrumbs.push({
-        path: pathname,
-        content: t("NOC_APPLICATION_OVERVIEW_HEADER"),
-        show: true,
-        isclickable: false,
-      });
-    }
-    // Search
-    else if (pathname.includes("/search")) {
-      baseCrumbs.push({ ...searchCrumb, isclickable: false });
-    }
-    // New Application
-    else if (pathname.includes("/new-application")) {
-      baseCrumbs.push({
-        path: pathname,
-        content: t("NOC_NEW_APPLICATION"),
-        show: true,
-        isclickable: false,
-      });
-    }
-    // Edit Application
-    else if (pathname.includes("/edit-application")) {
-      baseCrumbs.push({
-        path: pathname,
-        content: t("NOC_EDIT_APPLICATION", "Edit Application"),
-        show: true,
-        isclickable: false,
-      });
-    }
-    // eSign
-    else if (pathname.includes("/esign/")) {
-      baseCrumbs.push({
-        path: pathname,
-        content: t("NOC_ESIGN", "eSign"),
-        show: true,
-        isclickable: false,
-      });
-    }
-
-    return baseCrumbs;
-  };
-
-  return <BreadCrumb crumbs={getBreadcrumbs()} sticky={true} />;
+      show: (location.pathname.includes("/digit-ui/employee/firenoc/search") && !location.pathname.endsWith("/search/application")) ? true : false,
+    },
+    {
+      path: "/digit-ui/employee/firenoc/search/application-overview/:id",
+      content: t("NOC_APP_OVER_VIEW_HEADER"),
+      show: (location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview") || location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview")) ? true : false,
+    },
+  ];
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const EmployeeApp = ({ path }) => {

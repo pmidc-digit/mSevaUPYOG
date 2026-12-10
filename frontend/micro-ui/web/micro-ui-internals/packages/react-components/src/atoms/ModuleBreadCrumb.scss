@@ -1,0 +1,67 @@
+// Common module breadcrumb – same look as the HRMS breadcrumb
+// (.hrms-breadcrumb-wrapper + .digit-inbox-breadcrumb-wrap).
+.digit-module-breadcrumb {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 1rem;
+  margin-bottom: 14px;
+  padding: 12px 20px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  font-size: 16px;
+
+  .inbox-sticky-breadcrumbs:not(.is-pinned) {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .inbox-sticky-breadcrumbs.is-pinned {
+    padding: 10px 24px !important;
+    z-index: 20 !important;
+    background: #f8fafc !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+  }
+
+  .bread-crumb,
+  .bread-crumb li {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .bread-crumb {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    white-space: nowrap !important;
+  }
+
+  .bread-crumb li {
+    display: inline-flex !important;
+    align-items: center !important;
+    width: auto !important;
+
+    span {
+      font-weight: 500;
+    }
+  }
+
+  @media (max-width: 768px) {
+    padding: 10px 14px;
+    overflow-x: auto;
+  }
+}

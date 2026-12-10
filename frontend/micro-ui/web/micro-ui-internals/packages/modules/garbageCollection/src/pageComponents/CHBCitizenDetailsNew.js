@@ -1,5 +1,15 @@
-import React, { useEffect, useState } from "react";
-import { TextInput, CardLabel, MobileNumber, TextArea, ActionBar, SubmitBar, LabelFieldPair } from "@mseva/digit-ui-react-components";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  TextInput,
+  CardLabel,
+  MobileNumber,
+  TextArea,
+  ActionBar,
+  SubmitBar,
+  LabelFieldPair,
+  ProfileSelectPopup,
+  getDefaultProfile,
+} from "@mseva/digit-ui-react-components";
 import { Controller, useForm } from "react-hook-form";
 import { useDispatch } from "react-redux";
 import { useHistory } from "react-router-dom";
@@ -17,6 +27,11 @@ const CHBCitizenDetailsNew = ({ t, goNext, currentStepData, onGoBack }) => {
 
   const history = useHistory();
   const [loader, setLoader] = useState(false);
+  const [profiles, setProfiles] = useState([]);
+  const [selectedProfile, setSelectedProfile] = useState(null);
+  const [defaultProfileId, setDefaultProfileId] = useState(null);
+  const [profileMobile, setProfileMobile] = useState("");
+  const [showProfilePopup, setShowProfilePopup] = useState(false);
 
   const pathname = history?.location?.pathname || "";
   const applicationNumber = pathname?.split("/").pop(); // ✅ Extracts the last segment
@@ -85,16 +100,31 @@ const CHBCitizenDetailsNew = ({ t, goNext, currentStepData, onGoBack }) => {
     }
   }, [currentStepData, setValue]);
 
+  const fillFromProfile = (profile) => {
+    if (!profile) return;
+    setValue("name", profile.name || "");
+    setValue("emailId", profile.emailId || "");
+    setValue("address", profile.permanentAddress || "");
+    clearErrors(["name", "emailId", "address"]);
+  };
+
   const handleMobileChange = async (value) => {
     setLoader(true);
     try {
-      const userData = await Digit.UserService.userSearch(tenantId, { userName: value, mobileNumber: value, userType: "CITIZEN" }, {});
+      // Search by mobile number only, so every profile linked to it is returned
+      const userData = await Digit.UserService.userSearch(tenantId, { mobileNumber: value, userType: "CITIZEN" }, {});
+      const users = userData?.user || [];
 
-      if (userData?.user?.[0]) {
-        setValue("name", userData.user[0].name);
-        setValue("emailId", userData.user[0].emailId);
-        setValue("address", userData.user[0].permanentAddress);
-        clearErrors(["name", "emailId"]);
+      if (users.length === 1) {
+        fillFromProfile(users[0]);
+      } else if (users.length > 1) {
+        // Default = the profile whose userName is the mobile number; show it first
+        const defaultProfile = getDefaultProfile(users, value);
+        setProfiles(defaultProfile ? [defaultProfile, ...users.filter((u) => u !== defaultProfile)] : users);
+        setSelectedProfile(defaultProfile);
+        setDefaultProfileId(defaultProfile?.uuid || null);
+        setProfileMobile(value);
+        setShowProfilePopup(true);
       }
       setLoader(false);
     } catch (error) {
@@ -102,12 +132,19 @@ const CHBCitizenDetailsNew = ({ t, goNext, currentStepData, onGoBack }) => {
     }
   };
 
+  const closeProfilePopup = useCallback(() => setShowProfilePopup(false), []);
+
+  const onProfileContinue = () => {
+    fillFromProfile(selectedProfile);
+    setShowProfilePopup(false);
+  };
+
   // const isCitizen = window.location.href.includes("citizen");
 
   return (
     <React.Fragment>
       <form className="employeeCard" onSubmit={handleSubmit(onSubmit)}>
-        <div className="card gc-citizen-details-form">
+        <div className="gc-citizen-details-form">
           {/* Mobile Number */}
           <LabelFieldPair>
             <CardLabel className="card-label-smaller">
@@ -126,6 +163,7 @@ const CHBCitizenDetailsNew = ({ t, goNext, currentStepData, onGoBack }) => {
                 }}
                 render={(props) => (
                   <MobileNumber
+                    fullWidth
                     value={props.value}
                     onChange={(e) => {
                       props.onChange(e);
@@ -243,6 +281,19 @@ const CHBCitizenDetailsNew = ({ t, goNext, currentStepData, onGoBack }) => {
           <SubmitBar label="Next" submit="submit" />
         </ActionBar>
       </form>
+      {showProfilePopup && (
+        <ProfileSelectPopup
+          profiles={profiles}
+          mobileNumber={profileMobile}
+          selectedProfile={selectedProfile}
+          defaultProfileId={defaultProfileId}
+          onSelect={setSelectedProfile}
+          onContinue={onProfileContinue}
+          onClose={closeProfilePopup}
+          title="Select profile"
+          continueLabel="Use this profile"
+        />
+      )}
       {loader && <Loader page={true} />}
     </React.Fragment>
   );

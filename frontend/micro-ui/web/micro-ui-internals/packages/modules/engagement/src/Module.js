@@ -1,4 +1,4 @@
-import { Loader, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { Loader, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import React, { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch, useLocation, useRouteMatch, Route, useHistory } from "react-router-dom";
@@ -231,7 +231,7 @@ const EventsBreadCrumb = ({ location }) => {
 
   return (
     <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px" }}>
-      <BreadCrumb crumbs={crumbs} />
+      <ModuleBreadCrumb crumbs={crumbs} />
       {/* <p className="breadcrumb">
         <button
           onClick={() => {

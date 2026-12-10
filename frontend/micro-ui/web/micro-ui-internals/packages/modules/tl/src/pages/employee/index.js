@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Switch, useLocation, Link } from "react-router-dom";
-import { PrivateRoute, BreadCrumb, BackButton } from "@mseva/digit-ui-react-components";
+import { PrivateRoute, ModuleBreadCrumb, BackButton } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
 import Inbox from "./Inbox";
 // import NewApplication from "./NewApplication";
@@ -141,7 +141,7 @@ const TLBreadCrumb = ({ location }) => {
     }
   ];
 
-  return <BreadCrumb style={isMobile?{display:"flex"}:{}}  crumbs={crumbs} />;
+  return <ModuleBreadCrumb style={isMobile?{display:"flex"}:{}}  crumbs={crumbs} />;
 };
 
 

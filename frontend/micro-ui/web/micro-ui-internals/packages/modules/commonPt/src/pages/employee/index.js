@@ -1,4 +1,4 @@
-import { BreadCrumb, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, PrivateRoute } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
@@ -80,7 +80,7 @@ const EmployeeApp = ({ path, url, userType }) => {
             / <span>{getBreadCrumb()}</span>
           </p> */}
           <div style={locationCheck ? { marginLeft: "12px" } : {}}>
-            <BreadCrumb crumbs={crumbs} />
+            <ModuleBreadCrumb crumbs={crumbs} />
           </div>
           <PrivateRoute exact path={`${path}/`} component={() => <CommonPTLinks matchPath={path} userType={userType} />} />
           <PrivateRoute path={`${path}/new-application`} component={() => <NewApplication parentUrl={url} />} />

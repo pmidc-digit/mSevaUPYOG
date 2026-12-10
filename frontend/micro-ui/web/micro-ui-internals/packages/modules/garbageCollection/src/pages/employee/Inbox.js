@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useReducer } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { InboxPagination, InboxWrapper } from "../../../../templates/Inbox/components";
 import GCInboxFilters from "./GCInboxFilters";
 import GCInboxSearch from "./GCInboxSearch";
@@ -164,9 +165,19 @@ const Inbox = ({ parentRoute }) => {
     onSortingByData,
   });
 
+  const createApplicationAction = (
+    <Link to="/digit-ui/employee/garbagecollection/create-application" className="digit-inbox-primary-action-btn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 5V19M5 12H19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+      <span>{t("GC_CREATE_APPLICATION") !== "GC_CREATE_APPLICATION" ? t("GC_CREATE_APPLICATION") : "Create Application"}</span>
+    </Link>
+  );
+
   return (
     <InboxWrapper
       title={t("ES_COMMON_INBOX")}
+      headerAction={createApplicationAction}
       totalCount={totalCount}
       isLoading={isInboxLoading}
       tableData={table}

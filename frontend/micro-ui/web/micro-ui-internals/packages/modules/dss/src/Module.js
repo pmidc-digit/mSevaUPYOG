@@ -1,7 +1,7 @@
 import React, { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 // import { useRouteMatch } from "react-router";
-import { BackButton, Loader, PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { BackButton, Loader, PrivateRoute, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import DashBoard from "./pages";
 import NewDashBoard from "./pages/NewDashboard";
 import Home from "./pages/Home";
@@ -49,7 +49,7 @@ const DssBreadCrumb = ({ location }) => {
     } 
   ];
 
-  return <BreadCrumb crumbs={crumbs?.filter(ele=>ele.show)} />;
+  return <ModuleBreadCrumb crumbs={crumbs?.filter(ele=>ele.show)} />;
 };
 
 const Routes = ({ path, stateCode }) => {

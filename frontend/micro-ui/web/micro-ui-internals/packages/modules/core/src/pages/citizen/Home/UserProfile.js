@@ -7,7 +7,7 @@ import {
   TextInput,
   Toast,
   CardLabelError,
-  BreadCrumb,
+  ModuleBreadCrumb,
   BackButton,
   Loader,
   DatePicker,
@@ -518,7 +518,7 @@ const UserProfile = ({ stateCode, userType, cityDetails }) => {
         {userType === "citizen" ? (
           <CustomBackButton></CustomBackButton>
         ) : (
-          <BreadCrumb
+          <ModuleBreadCrumb
             crumbs={[
               {
                 path: "/digit-ui/employee",
@@ -531,7 +531,7 @@ const UserProfile = ({ stateCode, userType, cityDetails }) => {
                 show: url.includes("/user/profile"),
               },
             ]}
-          ></BreadCrumb>
+          ></ModuleBreadCrumb>
         )}
       </section>
       <div className={`user-profile-main-container ${userType === "employee" ? "employee" : ""}`}>

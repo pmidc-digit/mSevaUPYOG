@@ -79,10 +79,10 @@ const SelfCertificationResponse = (props) => {
       <Card>
         <Banner
           // message={t(`NDC_${stringReplaceAll(nocData?.nocType, ".", "_")}_${stringReplaceAll(nocData?.applicationStatus, ".", "_")}_HEADER`)}
-          message={bpaData?.status == "REJECTED" ? t("BPA_Application_Rejected") : bpaData?.status == "INITIATED" ? t("Application_Saved_As_Draft_Successfully") :t(`WF_BPA_LOW_${workflowAction||""}_BY_ARCHITECT_DONE`)}
+          message={Digit?.Utils?.obps?.isAppStatus(bpaData?.status, "REJECTED") ? t("BPA_Application_Rejected") : bpaData?.status == "INITIATED" ? t("Application_Saved_As_Draft_Successfully") :t(`WF_BPA_LOW_${workflowAction||""}_BY_ARCHITECT_DONE`)}
           applicationNumber={selfCertificationCode}
-          info={bpaData?.status == "REJECTED" ? "" : t(`BPA_APPROVAL_NUMBER`)}
-          successful={bpaData?.status == "REJECTED" ? false : true}
+          info={Digit?.Utils?.obps?.isAppStatus(bpaData?.status, "REJECTED") ? "" : t(`BPA_APPROVAL_NUMBER`)}
+          successful={Digit?.Utils?.obps?.isAppStatus(bpaData?.status, "REJECTED") ? false : true}
           className="obps-pages-citizen-self-certification-stepper-self-certification-response--style-1"
           headerStyles={{ fontSize: "32px", wordBreak: "break-word" }}
         />
@@ -95,7 +95,7 @@ const SelfCertificationResponse = (props) => {
           <SubmitBar label={t("CORE_COMMON_GO_TO_HOME")} onSubmit={onSubmit} />
           {/* <SubmitBar label={t("WF_BPA_PAY")} style={{ marginRight: "10px" }} /> */}
           {/* <SubmitBar label={t("CORE_COMMON_GO_TO_NDC")} onSubmit={onGoToNDC} /> */}
-          {((bpaData?.status === "PENDING_APPL_FEE") || (bpaData?.status === "PENDING_SANC_FEE_PAYMENT")) &&<SubmitBar label={t("CS_APPLICATION_DETAILS_MAKE_PAYMENT")} onSubmit={handlePayment} />}
+          {((bpaData?.status === "PENDING_APPL_FEE") || Digit?.Utils?.obps?.isAppStatus(bpaData?.status, "PENDING_SANC_FEE_PAYMENT")) &&<SubmitBar label={t("CS_APPLICATION_DETAILS_MAKE_PAYMENT")} onSubmit={handlePayment} />}
         </ActionBar>
       </Card>
     </div>

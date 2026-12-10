@@ -1066,7 +1066,7 @@ export const convertEpochToDate = (dateEpoch) => {
 export const getBusinessServices = (businessService, status, applicationType) => {
 
   let billBusinessService = "BPA.NC_APP_FEE";
-  if (businessService === "BPA_LOW" && status === "PENDING_SANC_FEE_PAYMENT") {
+  if (businessService === "BPA_LOW" && Digit?.Utils?.obps?.isAppStatus(status, "PENDING_SANC_FEE_PAYMENT")) {
     billBusinessService = "BPA.NC_SAN_FEE";
   } else if (businessService === "BPA") {
     billBusinessService = status == "PENDING_APPL_FEE" ? "BPA.NC_APP_FEE" : "BPA.NC_SAN_FEE";
@@ -1232,7 +1232,7 @@ export const scrutinyDetailsData = async (edcrNumber, tenantId) => {
   } else if (
     bpaDetails?.BPA?.length > 0 &&
     (bpaDetails?.BPA?.[0]?.status == "INITIATED" ||
-      bpaDetails?.BPA?.[0]?.status == "REJECTED" ||
+      Digit?.Utils?.obps?.isAppStatus(bpaDetails?.BPA?.[0]?.status, "REJECTED") ||
       bpaDetails?.BPA?.[0]?.status == "PERMIT REVOCATION" ||
       bpaDetails?.BPA?.[0]?.status == "PROFESSIONAL_ACTION_REQUIRED" ||
       bpaDetails?.BPA?.[0]?.status == "BLOCKED")

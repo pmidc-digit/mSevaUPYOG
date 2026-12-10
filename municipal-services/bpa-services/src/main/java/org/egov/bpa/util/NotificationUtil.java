@@ -95,7 +95,7 @@ public class NotificationUtil {
 					applicationType + "_" + serviceType + "_" + BPAConstants.STATUS_CREATE, localizationMessage);
 			message = getInitiatedMsg(bpa, messageTemplate, serviceType);
 		}
-		else if (bpa.getStatus().toString().toUpperCase().equals(BPAConstants.STATUS_REJECTED)) {
+		else if (StringUtils.endsWithIgnoreCase(bpa.getStatus(), BPAConstants.STATUS_REJECTED)) {
 			messageTemplate = getMessageTemplate(
 					applicationType + "_" + serviceType + "_" + BPAConstants.STATUS_REJECTED, localizationMessage);
 			message = getInitiatedMsg(bpa, messageTemplate, serviceType);
@@ -127,7 +127,7 @@ public class NotificationUtil {
 		String applicationType = edcrResponse.get(BPAConstants.APPLICATIONTYPE);
 		String serviceType = edcrResponse.get(BPAConstants.SERVICETYPE);
 		
-		if (bpa.getStatus().toString().toUpperCase().equals(BPAConstants.STATUS_REJECTED)) {
+		if (StringUtils.endsWithIgnoreCase(bpa.getStatus(), BPAConstants.STATUS_REJECTED)) {
 			messageTemplate = getMessageTemplate(BPAConstants.M_APP_REJECTED, localizationMessage);
 			message = getInitiatedMsg(bpa, messageTemplate, serviceType);
 		} else {
@@ -346,7 +346,7 @@ public class NotificationUtil {
 		String applicationType = edcrResponse.get(BPAConstants.APPLICATIONTYPE);
 		String serviceType = edcrResponse.get(BPAConstants.SERVICETYPE);
 
-		if (bpa.getStatus().toString().toUpperCase().equals(BPAConstants.STATUS_REJECTED)) {
+		if (StringUtils.endsWithIgnoreCase(bpa.getStatus(), BPAConstants.STATUS_REJECTED)) {
 			messageTemplate = getMessageTemplate(
 					applicationType + "_" + serviceType + "_" + BPAConstants.STATUS_REJECTED + "_" + "EMAIL", localizationMessage);
 			message = getReplacedMessage(bpa, messageTemplate,serviceType);

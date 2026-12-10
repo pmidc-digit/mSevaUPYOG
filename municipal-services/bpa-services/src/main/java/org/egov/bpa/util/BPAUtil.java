@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
 import org.egov.bpa.config.BPAConfiguration;
 import org.egov.bpa.repository.ServiceRequestRepository;
 import org.egov.bpa.web.model.AuditDetails;
@@ -280,11 +281,17 @@ public class BPAUtil {
 	public String getFeeBusinessSrvCode(BPA bpa) {
 		Map<String, Map<String, String>> wfStBSrvMap = config.getWorkflowStatusFeeBusinessSrvMap();
 		String businessSrvCode = null;
-		Map<String, String> statusBusSrvMap = wfStBSrvMap.get(bpa.getBusinessService());
-		if (!CollectionUtils.isEmpty(statusBusSrvMap)) {
-			if (bpa.getStatus() != null) {
-				businessSrvCode = statusBusSrvMap.get(bpa.getStatus());
-			} 
+		Map<String, String> statusBusSrvMap = wfStBSrvMap != null ? wfStBSrvMap.get(bpa.getBusinessService()) : null;
+		if (!CollectionUtils.isEmpty(statusBusSrvMap) && bpa.getStatus() != null) {
+			businessSrvCode = statusBusSrvMap.get(bpa.getStatus());
+			if (businessSrvCode == null) {
+				for (Map.Entry<String, String> entry : statusBusSrvMap.entrySet()) {
+					if (StringUtils.endsWithIgnoreCase(bpa.getStatus(), entry.getKey())) {
+						businessSrvCode = entry.getValue();
+						break;
+					}
+				}
+			}
 		}
 		return businessSrvCode;
 		

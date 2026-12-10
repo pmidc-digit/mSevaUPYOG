@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Switch, useLocation, Route } from "react-router-dom";
-import { BreadCrumb, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
 import DocumentCategories from "./Documents/DocumentCategories";
 import ViewDocument from "./Documents/ViewDocument";
 import Response from "./CitizenSurvey/Response";
@@ -23,7 +23,7 @@ const SurveyBreadCrumbs = ({ location }) => {
       show: location.pathname.includes("/engagement") ? true : false,
     },
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const CitizenApp = ({ path, url, userType, tenants }) => {

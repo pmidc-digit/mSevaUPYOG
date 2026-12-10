@@ -1,12 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
 import {
-  Card,
-  CardSubHeader,
-  CardSectionHeader,
   Header,
-  Row,
-  StatusTable,
   MultiLink,
+  Modal,
   // CheckPoint,
   Toast,
   // ConnectingCheckPoints,
@@ -72,6 +68,27 @@ import NewApplicationTimeline from "../../../../templates/ApplicationDetails/com
 //   );
 // };
 
+const getInitials = (name) => {
+  if (!name || typeof name !== "string") return "GC";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "GC";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+const translateWithFallback = (t, key, fallback) => (t(key) !== key ? t(key) : fallback);
+
+// Map an application status to the pill colour
+const ACTIVE_STATUSES = ["CONNECTION_ACTIVATED", "APPROVED", "APPROVED_FOR_CONNECTION"];
+const INACTIVE_STATUSES = ["REJECTED", "DISCONNECTED", "CANCELLED", "INACTIVE"];
+const getStatusTone = (status) => {
+  if (!status) return "pending";
+  if (ACTIVE_STATUSES.includes(status)) return "active";
+  if (INACTIVE_STATUSES.includes(status) || status.includes("REJECT") || status.includes("DISCONNECT")) return "inactive";
+  return "pending";
+};
+const PENDING_PILL_STYLE = { background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a" };
+
 const ChallanApplicationDetails = () => {
   const { t } = useTranslation();
   const history = useHistory();
@@ -93,6 +110,7 @@ const ChallanApplicationDetails = () => {
   const [errorOne, setErrorOne] = useState(null);
   const menuRef = useRef();
   const [showOptions, setShowOptions] = useState(false);
+  const [showDiscontinueConfirm, setShowDiscontinueConfirm] = useState(false);
   const { data: storeData } = Digit.Hooks.useStore.getInitData();
   const { tenants } = storeData || {};
 
@@ -372,13 +390,27 @@ const ChallanApplicationDetails = () => {
 
 
 
+  const owner = getChallanData?.connectionHolders?.[0] || {};
+  const applicationStatus = getChallanData?.applicationStatus;
+  const statusTone = getStatusTone(applicationStatus);
+  const documents = getChallanData?.documents || [];
+  const canEdit = applicationStatus == "INITIATED";
+  const canDiscontinue = applicationStatus == "CONNECTION_ACTIVATED" && getChallanData?.status == "Active";
+
+  const renderKV = (label, value, full = false) => (
+    <div className={`digit-details-kv-item ${full ? "digit-details-kv-item--full" : ""}`}>
+      <span className="digit-details-kv-label">{label}</span>
+      <span className="digit-details-kv-value">{value || t("CS_NA")}</span>
+    </div>
+  );
+
   return (
     <React.Fragment>
-      <div>
-        <div className="cardHeaderWithOptions ral-app-details-header">
+      <div className="fullwidth">
+        <div className="cardHeaderWithOptions ral-app-details-header" style={{maxWidth:"100%"}}>
           <Header className="ral-header-32">{t("Application Details")}</Header>
           {isCemp &&
-            (getChallanData?.applicationStatus === "APPROVED" || getChallanData?.applicationStatus === "CONNECTION_ACTIVATED") &&
+            (applicationStatus === "APPROVED" || applicationStatus === "CONNECTION_ACTIVATED") &&
             dowloadOptions &&
             dowloadOptions.length > 0 && (
               <MultiLink
@@ -389,85 +421,145 @@ const ChallanApplicationDetails = () => {
               />
             )}
         </div>
-        <Card>
-          <CardSubHeader className="gc-style-594a8aeda5">{t("GC_OWNER_DETAILS")}</CardSubHeader>
-          <StatusTable>
-            <Row className="border-none" label={t("CORE_COMMON_NAME")} text={getChallanData?.connectionHolders?.[0]?.name || t("CS_NA")} />
-            <Row
-              className="border-none"
-              label={t("CORE_COMMON_PROFILE_MOBILE_NUMBER")}
-              text={getChallanData?.connectionHolders?.[0]?.mobileNumber || t("CS_NA")}
-            />
-            <Row className="border-none" label={t("CORE_EMAIL_ID")} text={getChallanData?.connectionHolders?.[0]?.emailId || t("CS_NA")} />
-            {getChallanData?.connectionHolders?.[0]?.permanentAddress && (
-              <Row className="border-none" label={t("PTR_ADDRESS")} text={getChallanData?.connectionHolders?.[0]?.permanentAddress || t("CS_NA")} />
-            )}
-          </StatusTable>
 
-          <CardSubHeader className="gc-style-594a8aeda5">{t("GC_CONNECTION_DETAILS")}</CardSubHeader>
-          <StatusTable>
-            <Row className="border-none" label={t("APPLICATION_NUMBER")} text={t(getChallanData?.applicationNo) || t("CS_NA")} />
-            <Row className="border-none" label={t("Connection Number")} text={t(getChallanData?.connectionNo) || t("CS_NA")} />
-            <Row className="border-none" label={t("ACTION_TEST_APPLICATION_STATUS")} text={t(getChallanData?.applicationStatus) || t("CS_NA")} />
-            {/* <Row className="border-none" label={t("GC_CONNECTION_TYPE")} text={getChallanData?.connectionCategory || t("CS_NA")} /> */}
-            <Row className="border-none" label={t("GC_FREQUENCY")} text={getChallanData?.frequency || t("CS_NA")} />
-            <Row className="border-none" label={t("GC_WASTE_TYPE")} text={getChallanData?.typeOfWaste || t("CS_NA")} />
-          </StatusTable>
+        {getChallanData && (
+          <div className="digit-details-page">
+            {/* Hero Summary Card */}
+            <div className="digit-details-hero">
+              <div className="digit-details-hero-left">
+                <div className="digit-details-avatar">{getInitials(owner?.name)}</div>
+                <div className="digit-details-hero-meta">
+                  <div className="digit-details-name-row">
+                    <h2 className="digit-details-name">{owner?.name || t("CS_NA")}</h2>
+                    {applicationStatus && (
+                      <span
+                        className={`digit-details-status-pill ${
+                          statusTone === "active"
+                            ? "digit-details-status-pill--active"
+                            : statusTone === "inactive"
+                            ? "digit-details-status-pill--inactive"
+                            : ""
+                        }`}
+                        style={statusTone === "pending" ? PENDING_PILL_STYLE : undefined}
+                      >
+                        <span className="digit-details-status-dot" />
+                        {t(applicationStatus)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="digit-details-sub-row">
+                    <span className="digit-details-id-chip">
+                      {t("APPLICATION_NUMBER")}: {getChallanData?.applicationNo || t("CS_NA")}
+                    </span>
+                    {getChallanData?.connectionNo && (
+                      <span className="digit-details-id-chip">
+                        {translateWithFallback(t, "GC_CONNECTION_NUMBER", "Connection No")}: {getChallanData.connectionNo}
+                      </span>
+                    )}
+                    {owner?.mobileNumber && (
+                      <span>
+                        {t("CORE_COMMON_PROFILE_MOBILE_NUMBER")}: +91 {owner.mobileNumber}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
 
-          <CardSubHeader className="gc-style-594a8aeda5">{t("PT_DETAILS")}</CardSubHeader>
-          <StatusTable>
-            <Row className="border-none" label={t("NDC_MSG_PROPERTY_LABEL")} text={getChallanData?.propertyId || t("CS_NA")} />
-            <Row className="border-none" label={t("NDC_MSG_PROPERTY_TYPE_LABEL")} text={getChallanData?.propertyType || t("CS_NA")} />
-            <Row
-              className="border-none"
-              label={t("PDF_STATIC_LABEL_WS_CONSOLIDATED_ACKNOWELDGMENT_PLOT_SIZE")}
-              text={getChallanData?.plotSize || t("CS_NA")}
-            />
-            <Row className="border-none" label={t("GC_LOCATION")} text={getChallanData?.location || t("CS_NA")} />
-            <Row className="border-none" label={t("Rented")} text={getChallanData?.additionalDetails?.isRented ? "Yes" : "No"} />
-            <Row className="border-none" label={t("Amount")} text={getChallanData?.additionalDetails?.defAmount || t("CS_NA")} />
-          </StatusTable>
-
-          <CardSubHeader className="gc-style-10e0b3f06d">{t("CS_COMMON_DOCUMENTS")}</CardSubHeader>
-          <StatusTable>
-            <Card className="gc-style-79bc56d8a7">
-              {getChallanData?.documents?.length > 0 ? (
-                getChallanData?.documents?.map((doc, index) => (
-                  <React.Fragment key={index}>
-                    <div>
-                      <CHBDocument value={getChallanData?.documents} Code={doc?.documentType} index={index} />
-                      <CardSectionHeader className="gc-style-131b576839">{t(doc?.documentType)}</CardSectionHeader>
-                    </div>
-                  </React.Fragment>
-                ))
-              ) : (
-                <h5>{t("CS_NO_DOCUMENTS_UPLOADED")}</h5>
+              {(canEdit || canDiscontinue) && (
+                <div className="digit-details-hero-actions">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="digit-details-btn digit-details-btn--primary"
+                      onClick={() => history.push(`/digit-ui/employee/garbagecollection/create-application/${getChallanData?.applicationNo}`)}
+                    >
+                      {t("COMMON_EDIT")}
+                    </button>
+                  )}
+                  {canDiscontinue && (
+                    <button
+                      type="button"
+                      className="digit-details-btn digit-details-btn--danger"
+                      onClick={() => setShowDiscontinueConfirm(true)}
+                      disabled={loader}
+                    >
+                      {t("GC_DISCONTINUE_SERVICE")}
+                    </button>
+                  )}
+                </div>
               )}
-            </Card>
-          </StatusTable>
-        </Card>
-        {/* {workflowDetails?.data?.timeline && (
-          <Card style={{ marginTop: "20px" }}>
-            <CardSubHeader style={{ fontSize: "24px" }}>{t("CS_APPLICATION_DETAILS_APPLICATION_TIMELINE")}</CardSubHeader>
-            {workflowDetails?.data?.timeline.length === 1 ? (
-              <CheckPoint isCompleted={true} label={t(workflowDetails?.data?.timeline[0]?.status)} />
-            ) : (
-              <ConnectingCheckPoints>
-                {workflowDetails?.data?.timeline.map((checkpoint, index, arr) => (
-                  <CheckPoint
-                    keyValue={index}
-                    isCompleted={index === 0}
-                    label={t(checkpoint.status)}
-                    customChild={getTimelineCaptions(checkpoint, index, arr, t)}
-                  />
-                ))}
-              </ConnectingCheckPoints>
-            )}
-          </Card>
-        )} */}
+            </div>
+
+            {/* Owner & Connection Details */}
+            <div className="digit-details-grid-two">
+              <div className="digit-details-card">
+                <div className="digit-details-card-header">
+                  <h3 className="digit-details-card-title">{t("GC_OWNER_DETAILS")}</h3>
+                </div>
+                <div className="digit-details-kv-grid">
+                  {renderKV(t("CORE_COMMON_NAME"), owner?.name)}
+                  {renderKV(t("CORE_COMMON_PROFILE_MOBILE_NUMBER"), owner?.mobileNumber)}
+                  {renderKV(t("CORE_EMAIL_ID"), owner?.emailId)}
+                  {renderKV(t("PTR_ADDRESS"), owner?.permanentAddress, true)}
+                </div>
+              </div>
+
+              <div className="digit-details-card">
+                <div className="digit-details-card-header">
+                  <h3 className="digit-details-card-title">{t("GC_CONNECTION_DETAILS")}</h3>
+                </div>
+                <div className="digit-details-kv-grid">
+                  {renderKV(t("APPLICATION_NUMBER"), getChallanData?.applicationNo)}
+                  {renderKV(t("Connection Number"), getChallanData?.connectionNo)}
+                  {renderKV(t("ACTION_TEST_APPLICATION_STATUS"), applicationStatus && t(applicationStatus))}
+                  {renderKV(t("GC_FREQUENCY"), getChallanData?.frequency)}
+                  {renderKV(t("GC_WASTE_TYPE"), getChallanData?.typeOfWaste)}
+                </div>
+              </div>
+            </div>
+
+            {/* Property Details */}
+            <div className="digit-details-card">
+              <div className="digit-details-card-header">
+                <h3 className="digit-details-card-title">{t("PT_DETAILS")}</h3>
+              </div>
+              <div className="digit-details-kv-grid digit-details-kv-grid--three">
+                {renderKV(t("NDC_MSG_PROPERTY_LABEL"), getChallanData?.propertyId)}
+                {renderKV(t("NDC_MSG_PROPERTY_TYPE_LABEL"), getChallanData?.propertyType)}
+                {renderKV(t("PDF_STATIC_LABEL_WS_CONSOLIDATED_ACKNOWELDGMENT_PLOT_SIZE"), getChallanData?.plotSize)}
+                {renderKV(t("Rented"), getChallanData?.additionalDetails?.isRented ? "Yes" : "No")}
+                {renderKV(t("Amount"), getChallanData?.additionalDetails?.defAmount)}
+                {renderKV(t("GC_LOCATION"), getChallanData?.location, true)}
+              </div>
+            </div>
+
+            {/* Documents */}
+            <div className="digit-details-card">
+              <div className="digit-details-card-header">
+                <h3 className="digit-details-card-title">{t("CS_COMMON_DOCUMENTS")}</h3>
+                {documents.length > 0 && <span className="digit-details-count-badge">{documents.length}</span>}
+              </div>
+              {documents.length > 0 ? (
+                <div className="digit-details-docs">
+                  {documents.map((doc, index) => (
+                    <div className="digit-details-doc-card" key={index}>
+                      <CHBDocument value={documents} Code={doc?.documentType} index={index} />
+                      <p className="digit-details-doc-name">{t(doc?.documentType)}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="digit-details-kv-value" style={{ color: "#64748b" }}>
+                  {t("CS_NO_DOCUMENTS_UPLOADED")}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <NewApplicationTimeline workflowDetails={workflowDetails} t={t} />
 
-        {!hideStatuses.includes(getChallanData?.applicationStatus) && actions && (
+        {!hideStatuses.includes(applicationStatus) && actions && (
           <ActionBar>
             {displayMenu && (workflowDetails?.data?.actionState?.nextActions || workflowDetails?.data?.nextActions) ? (
               <Menu localeKeyPrefix={`WF_GC`} options={actions} optionKey={"action"} t={t} onSelect={onActionSelect} />
@@ -475,30 +567,38 @@ const ChallanApplicationDetails = () => {
             <SubmitBar ref={menuRef} label={t("WF_TAKE_ACTION")} onSubmit={() => setDisplayMenu(!displayMenu)} />
           </ActionBar>
         )}
-
-        {getChallanData?.applicationStatus == "INITIATED" && (
-          <ActionBar>
-            <SubmitBar
-              label={t("COMMON_EDIT")}
-              onSubmit={() => {
-                const id = getChallanData?.applicationNo;
-                history.push(`/digit-ui/employee/garbagecollection/create-application/${id}`);
-              }}
-            />
-          </ActionBar>
-        )}
-
-        {getChallanData?.applicationStatus == "CONNECTION_ACTIVATED" && getChallanData?.status == "Active" && (
-          <ActionBar>
-            <SubmitBar
-              className="gc-style-ec060bac5e"
-              label={t("GC_DISCONTINUE_SERVICE")}
-              onSubmit={() => handleDiscontinue(getChallanData)}
-              disabled={loader}
-            />
-          </ActionBar>
-        )}
       </div>
+
+      {showDiscontinueConfirm && (
+        <Modal
+          headerBarMain={<h1 className="heading-m">{translateWithFallback(t, "GC_DISCONTINUE_SERVICE", "Discontinue Service")}</h1>}
+          headerBarEnd={
+            <div className="icon-bg-secondary" onClick={() => setShowDiscontinueConfirm(false)} style={{ cursor: "pointer" }}>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFFFFF" width="24" height="24">
+                <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z" />
+              </svg>
+            </div>
+          }
+          actionCancelLabel={translateWithFallback(t, "CS_COMMON_CANCEL", "Cancel")}
+          actionCancelOnSubmit={() => setShowDiscontinueConfirm(false)}
+          actionSaveLabel={translateWithFallback(t, "CS_COMMON_CONFIRM", "Confirm")}
+          actionSaveOnSubmit={() => {
+            setShowDiscontinueConfirm(false);
+            handleDiscontinue(getChallanData);
+          }}
+          isDisabled={loader}
+        >
+          <div style={{ padding: "16px 0", fontSize: "16px", lineHeight: 1.5 }}>
+            {translateWithFallback(
+              t,
+              "GC_DISCONTINUE_CONFIRM_MESSAGE",
+              `Are you sure you want to discontinue the garbage collection connection${
+                getChallanData?.connectionNo ? ` ${getChallanData.connectionNo}` : ""
+              }? This action cannot be undone.`
+            )}
+          </div>
+        </Modal>
+      )}
 
       {showModal ? (
         <NDCModal

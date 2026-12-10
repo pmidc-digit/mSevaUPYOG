@@ -7,6 +7,8 @@ import BackButton from "./atoms/BackButton";
 import Banner from "./atoms/Banner";
 import Body from "./atoms/Body";
 import BreadCrumb from "./atoms/BreadCrumb";
+import ModuleBreadCrumb from "./atoms/ModuleBreadCrumb";
+import ProfileSelectPopup, { isProfessionalProfile, getDefaultProfile } from "./molecules/ProfileSelectPopup";
 import BreakLine from "./atoms/BreakLine";
 import ButtonSelector from "./atoms/ButtonSelector";
 import Card from "./atoms/Card";
@@ -305,6 +307,10 @@ export {
   RoundedLabel,
   LabelFieldPair,
   BreadCrumb,
+  ModuleBreadCrumb,
+  ProfileSelectPopup,
+  isProfessionalProfile,
+  getDefaultProfile,
   DatePicker,
   InfoBanner,
   MobileNumber,

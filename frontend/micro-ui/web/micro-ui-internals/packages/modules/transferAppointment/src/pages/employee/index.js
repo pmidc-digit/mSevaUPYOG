@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Switch, useLocation, useRouteMatch } from "react-router-dom";
-import { PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { PrivateRoute, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import JurisdictionManagement from "./JurisdictionManagement";
 import JurisdictionDetails from "./JurisdictionDetails";
 
@@ -58,7 +58,7 @@ const App = ({ path: propPath, url: propUrl }) => {
   return (
     <div className="ground-container">
       <div style={{ padding: "0 1.5rem" }}>
-        <BreadCrumb crumbs={crumbs} />
+        <ModuleBreadCrumb crumbs={crumbs} />
       </div>
       <Switch>
         <PrivateRoute

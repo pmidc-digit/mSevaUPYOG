@@ -1,4 +1,4 @@
-import { AppContainer, BackButton, BreadCrumb, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { AppContainer, BackButton, ModuleBreadCrumb, PrivateRoute } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { Route, Switch, useRouteMatch } from "react-router-dom";
 import { shouldHideBackButton } from "../../utils";
@@ -45,7 +45,7 @@ const NOCBreadCrumbs = ({ location }) => {
       show: location.pathname.includes("firenoc/application-overview") ? true : false,
     },
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const App = () => {

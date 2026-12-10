@@ -3,7 +3,7 @@ import { ReopenComplaint } from "./ReopenComplaint/index";
 import SelectRating from "./Rating/SelectRating";
 import { PgrRoutes, getRoute } from "../../constants/Routes";
 import { useRouteMatch, Switch, useLocation, Route } from "react-router-dom";
-import { BreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
 
 import { CreateComplaint } from "./Create";
 import { ComplaintsList } from "./ComplaintsList";
@@ -30,7 +30,7 @@ const PGRBreadCrumbs = ({ location }) => {
       show: location.pathname.includes("ptr/petservice/test") ? true : false,
     },
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const App = () => {

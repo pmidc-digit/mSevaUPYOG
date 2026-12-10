@@ -16,6 +16,7 @@ import {
 import { Controller, useForm } from "react-hook-form";
 import { useHistory } from "react-router-dom";
 import { Loader } from "../components/Loader";
+import PropertyDetailsCard from "../components/PropertyDetailsCard";
 
 const Close = () => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFFFFF">
@@ -74,7 +75,21 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     },
   });
 
+  // Plot size and property type are not form fields; they come from the selected property
+  // (or from the saved application when editing).
+  const getAutoPropertyValues = () => {
+    const backStepData = currentStepData?.venueDetails || currentStepData?.apiResponseData;
+    const usageCategory = selectedProperty?.usageCategory || backStepData?.propertyType;
+    const pTypeOptions = GCData?.["gc-services-calculation"]?.PropertyUsageType || [];
+    const pType = pTypeOptions.find((item) => item?.name === usageCategory || item?.code === usageCategory);
+    return {
+      propertyType: pType?.name || backStepData?.propertyType,
+      plotSize: selectedProperty?.landArea || backStepData?.plotSize,
+    };
+  };
+
   const onSubmit = async (data) => {
+    const autoValues = getAutoPropertyValues();
     if (currentStepData?.venueDetails?.applicationNo || currentStepData?.apiResponseData?.applicationNo) {
       const ownerData = currentStepData?.ownerDetails;
       const updatedDatacheck = currentStepData?.venueDetails || currentStepData?.apiResponseData;
@@ -85,8 +100,8 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
           propertyId: data?.propertyId || selectedProperty?.propertyId,
           frequency: data?.frequency?.name,
           typeOfWaste: data?.typeOfWaste?.name,
-          propertyType: data?.propertyType?.name,
-          plotSize: data?.plotSize,
+          propertyType: autoValues.propertyType,
+          plotSize: autoValues.plotSize,
           location: data?.location,
           connectionCategory: "Permanent",
           // connectionCategory: data?.connectionCategory?.name,
@@ -135,9 +150,9 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
           propertyId: data?.propertyId || selectedProperty?.propertyId,
           frequency: data?.frequency?.name,
           typeOfWaste: data?.typeOfWaste?.name,
-          propertyType: data?.propertyType?.name,
+          propertyType: autoValues.propertyType,
           connectionType: "Non Metered",
-          plotSize: data?.plotSize,
+          plotSize: autoValues.plotSize,
           location: data?.location,
           applicationType: "NEW_GARBAGE_CONNECTION",
           connectionCategory: "Permanent",
@@ -199,6 +214,12 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
       } else {
         setShowToast(true);
         setError(responseData?.message);
+        // A connection can't be created for this unit: clear the connection details so the user starts again
+        setValue("frequency", null);
+        setValue("typeOfWaste", null);
+        setValue("floorNo", null);
+        setValue("unitId", null);
+        setValue("defAmount", "");
       }
     } catch (error) {
       setLoader(false);
@@ -259,20 +280,15 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
         selectedProperty?.owners?.[0]?.permanentAddress ||
         backStepData?.location ||
         selectedProperty?.address?.locality?.name;
-      const plotSize = selectedProperty?.landArea || backStepData?.plotSize;
-      const propertyType = selectedProperty?.usageCategory || backStepData?.propertyType;
 
       if (selectedProperty?.propertyId) setValue("propertyId", selectedProperty.propertyId);
       else if (backStepData?.propertyId) setValue("propertyId", backStepData?.propertyId);
       setValue("location", location);
-      setValue("plotSize", plotSize);
-      const pTypeOptions = GCData?.["gc-services-calculation"]?.PropertyUsageType || [];
 
       const freqTypeOptions = FreqType?.["gc-services-masters"]?.GarbageCollectionFrequency || [];
       const wasteTypeOptions = WasteType?.["gc-services-masters"]?.TypeOfWaste || [];
       const frequency = backStepData?.frequency;
       const typeOfWaste = backStepData?.typeOfWaste;
-      const pType = pTypeOptions?.find((item) => item?.name === propertyType || item?.code === propertyType);
       const freType = freqTypeOptions?.find((item) => item.name == frequency);
       const wasteType = wasteTypeOptions?.find((item) => item.name == typeOfWaste);
       const units = selectedProperty?.units || [];
@@ -283,7 +299,6 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
       });
       const floors = Array.from(floorsMap.values()).sort((a, b) => a.floorNo - b.floorNo);
       const getFloors = floors?.find((item) => item?.floorNo == backStepData?.additionalDetails?.floorNo);
-      setValue("propertyType", pType || null);
       setValue("frequency", freType || null);
       setValue("typeOfWaste", wasteType || null);
       setValue("unitId", checkUnitid || null);
@@ -294,11 +309,39 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     }
   }, [selectedProperty, GCData, FreqType, WasteType, setValue, currentStepData]);
 
+  const translateOr = (key, fallback) => (t(key) !== key ? t(key) : fallback);
+
+  // Plot size and property type are auto-filled and locked, so the property must provide them.
+  // Returns an error message, or null when the property can be used.
+  const getPropertyError = (property) => {
+    if (!Array.isArray(property.units) || property.units.length === 0) {
+      return translateOr("GC_PROPERTY_HAS_NO_UNITS", "This property does not have any unit");
+    }
+    if (property.landArea === null || property.landArea === undefined || String(property.landArea).trim() === "") {
+      return translateOr("GC_PROPERTY_HAS_NO_LAND_AREA", "This property does not have land area (plot size)");
+    }
+    const usageCategory = property.usageCategory;
+    const pTypeOptions = GCData?.["gc-services-calculation"]?.PropertyUsageType || [];
+    const hasMatchingType = pTypeOptions.some((item) => item?.name === usageCategory || item?.code === usageCategory);
+    if (!usageCategory || (pTypeOptions.length > 0 && !hasMatchingType)) {
+      return translateOr("GC_PROPERTY_HAS_NO_PROPERTY_TYPE", "This property does not have a valid property type");
+    }
+    return null;
+  };
+
+  // Returns true when the property was applied
   const applySelectedProperty = (property) => {
-    if (!property) return;
+    if (!property) return false;
+    const propertyError = getPropertyError(property);
+    if (propertyError) {
+      setShowToast(true);
+      setError(propertyError);
+      return false;
+    }
     setNoPropertyFound(false);
     setSelectedProperty(property);
     setValue("propertyId", property.propertyId || "");
+    return true;
   };
 
   const searchProperty = async () => {
@@ -328,7 +371,10 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
         tenantId,
         filters: isMobileMode ? { mobileNumber: query } : { propertyIds: query },
       });
-      const properties = fetchedData?.Properties || [];
+      // Vacant land can't have a garbage connection, so leave those properties out
+      const properties = (fetchedData?.Properties || []).filter(
+        (property) => String(property?.propertyType || "").toUpperCase() !== "VACANT"
+      );
       setLoader(false);
 
       if (properties.length === 0) {
@@ -369,8 +415,6 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
   };
 
   const handleReset = () => {
-    setValue("propertyType", null);
-    setValue("plotSize", "");
     setValue("location", "");
     setValue("frequency", null);
     setValue("typeOfWaste", null);
@@ -398,7 +442,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
   return (
     <React.Fragment>
       <form className="employeeCard gc-style-ca65dc4865" onSubmit={handleSubmit(onSubmit)}>
-        <div className="card">
+        {/* <div className="card"> */}
           {/* search by Property ID or Mobile Number */}
           <LabelFieldPair className="gc-style-045aac899d" style={{ alignItems: "center" }}>
             <CardLabel className="card-label-smaller" style={{ marginBottom: 0 }}>
@@ -531,6 +575,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
               {errors?.propertyId && searchBy?.code !== "MOBILE_NUMBER" && <p className="gc-style-ed9ef6a95c">{errors.propertyId.message}</p>}
             </div>
           </LabelFieldPair>
+          {selectedProperty && <PropertyDetailsCard property={selectedProperty} t={t} />}
           {selectedProperty && (
             <div>
               {/* is rented */}
@@ -557,60 +602,6 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
                 </label>
               </div>
               {/* {errors.termsAccepted && <p style={{ color: "red" }}>{errors.termsAccepted.message}</p>} */}
-
-              {/* property type  */}
-              <LabelFieldPair className="gc-style-045aac899d">
-                <CardLabel className="card-label-smaller">
-                  {`${t("NDC_MSG_PROPERTY_TYPE_LABEL")}`} <span className="gc-style-31981a7d51">*</span>
-                </CardLabel>
-                <div className="form-field">
-                  <Controller
-                    control={control}
-                    name={"propertyType"}
-                    rules={{ required: t("GC_PROPERTY_TYPE_REQUIRED") }}
-                    render={(props) => (
-                      <Dropdown
-
-                        className="form-field gc-style-648149cea2"
-                        select={(e) => {
-                          props.onChange(e);
-                        }}
-                        selected={props.value}
-                        option={GCData?.["gc-services-calculation"]?.PropertyUsageType}
-                        optionKey="name"
-                      />
-                    )}
-                  />
-                  {errors?.propertyType && <p className="gc-style-ed9ef6a95c">{errors.propertyType.message}</p>}
-                </div>
-              </LabelFieldPair>
-
-              {/* plot size */}
-              <LabelFieldPair className="gc-style-045aac899d">
-                <CardLabel className="card-label-smaller">
-                  {`${t("PDF_STATIC_LABEL_WS_CONSOLIDATED_ACKNOWELDGMENT_PLOT_SIZE")}`} <span className="gc-style-31981a7d51">*</span>
-                </CardLabel>
-                <div className="form-field">
-                  <Controller
-                    control={control}
-                    name="plotSize"
-                    rules={{
-                      required: `${t("GC_PLOT_SIZE_REQUIRED")}`,
-                    }}
-                    render={(props) => (
-                      <TextInput
-                        className="gc-style-648149cea2"
-                        value={props.value}
-                        onChange={(e) => {
-                          props.onChange(e.target.value);
-                        }}
-                        t={t}
-                      />
-                    )}
-                  />
-                  {errors?.plotSize && <p className="gc-style-ed9ef6a95c">{errors.plotSize.message}</p>}
-                </div>
-              </LabelFieldPair>
 
               {/* location */}
               <LabelFieldPair className="gc-style-045aac899d">
@@ -805,7 +796,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
               </LabelFieldPair>
             </div>
           )}
-        </div>
+        {/* </div> */}
         <ActionBar>
           <SubmitBar className="gc-style-84b5441470" label="Back" onSubmit={onGoBack} />
           <SubmitBar label="Next" submit="submit" disabled={getActiveStatus || !selectedProperty} />
@@ -875,8 +866,8 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
                         label={t("ES_COMMON_SELECT") !== "ES_COMMON_SELECT" ? t("ES_COMMON_SELECT") : "Select"}
                         style={{ width: "auto", minWidth: "84px", height: "34px", padding: "0 14px", margin: 0 }}
                         onSubmit={() => {
-                          applySelectedProperty(row.original);
-                          setShowPropertyModal(false);
+                          // Keep the list open if the property can't be used (e.g. it has no units)
+                          if (applySelectedProperty(row.original)) setShowPropertyModal(false);
                         }}
                       />
                     </div>
@@ -892,7 +883,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
           </div>
         </Modal>
       )}
-      {showToast && <Toast isDleteBtn={true} error={true} label={error} onClose={closeToast} />}
+      {showToast && <Toast isDleteBtn={true} error={true} label={error} onClose={closeToast} style={{ zIndex: 10001 }} />}
 
       {(amountDataLoading || loader || isLoading || GCLoading || WasteTypeLoading || FreqTypeLoading) && <Loader page={true} />}
     </React.Fragment>

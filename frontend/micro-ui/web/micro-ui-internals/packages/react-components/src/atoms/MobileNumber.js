@@ -15,7 +15,12 @@ const MobileNumber = (props) => {
   return (
     <React.Fragment>
       <div className="form-field">
-        <div className={`text-input ${user_type === "EMPLOYEE"? "" : "text-mobile-input-width"} ${props.className}`} style={{ position: "relative" }}>
+        {/* userType is stored lowercase ("employee"), so compare case-insensitively.
+            Citizen screens keep the 540px cap unless fullWidth is passed. */}
+        <div
+          className={`text-input ${String(user_type || "").toUpperCase() === "EMPLOYEE" || props.fullWidth ? "" : "text-mobile-input-width"} ${props.className || ""}`}
+          style={{ position: "relative" }}
+        >
           {!props.hideSpan && (
             <span className="mobile-number-prefix">
               +91
@@ -51,6 +56,7 @@ const MobileNumber = (props) => {
 
 MobileNumber.propTypes = {
   userType: PropTypes.string,
+  fullWidth: PropTypes.bool,
   isMandatory: PropTypes.bool,
   name: PropTypes.string,
   placeholder: PropTypes.string,

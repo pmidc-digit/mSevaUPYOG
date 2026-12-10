@@ -111,9 +111,10 @@ const NewADSStepperForm = () => {
 
   return (
     <React.Fragment>
-      <CardHeader styles={{ fontSize: "28px", fontWeight: "400", color: "#1C1D1F" }} divider={true}>
-        {t("GARBAGE_COLLECTION")}
-      </CardHeader>
+       <div className="card">
+            <CardHeader styles={{ fontSize: "28px", fontWeight: "400", color: "#1C1D1F" }} divider={true}>
+              {t("NOC_REGISTRATION_APPLICATION")}
+            </CardHeader>
       <Stepper stepsList={updatedCreateEmployeeconfig} onSubmit={handleSubmit} step={step} setStep={setStep} />
       {showToast && (
         <Toast
@@ -125,6 +126,7 @@ const NewADSStepperForm = () => {
           isDleteBtn={"true"}
         />
       )}
+    </div>
     </React.Fragment>
   );
 };

@@ -2,7 +2,7 @@ import React from "react";
 import { RentAndLeaseModule } from "../../Module";
 import Inbox from "./Inbox";
 import { Switch, useLocation, Link } from "react-router-dom";
-import { PrivateRoute, BackButton, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { PrivateRoute, BackButton, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
 import RALApplicationDetails from "./RALApplicationDetails";
 import BillGenie from "./BillGenie";
@@ -38,7 +38,7 @@ const RALBreadCrumbs = ({ location, t }) => {
     },
   ];
 
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const EmployeeApp = ({ path, url, userType }) => {

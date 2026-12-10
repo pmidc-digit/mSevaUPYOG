@@ -1,4 +1,4 @@
-import { BreadCrumb, PrivateRoute, SubmitBar } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, PrivateRoute, SubmitBar } from "@mseva/digit-ui-react-components";
 import React, { Fragment, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import SearchApplication from "./SearchApplication";
@@ -46,7 +46,7 @@ const NOCBreadCrumbs = ({ location }) => {
       show: (location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview") || location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview")) ? true : false,
     },
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const EmployeeApp = ({ path }) => {

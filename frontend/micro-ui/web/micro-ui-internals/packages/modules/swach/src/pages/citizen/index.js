@@ -3,7 +3,7 @@ import { ReopenComplaint } from "./ReopenComplaint/index";
 import SelectRating from "./Rating/SelectRating";
 import { SwachRoutes, getRoute } from "../../constants/Routes";
 import { useRouteMatch, Switch, useLocation, Route } from "react-router-dom";
-import { AppContainer, BreadCrumb, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { AppContainer, ModuleBreadCrumb, PrivateRoute } from "@mseva/digit-ui-react-components";
 
 import { CreateComplaint } from "./Create";
 import { ComplaintsList } from "./ComplaintsList";
@@ -26,7 +26,7 @@ const SWBreadCrumbs = ({ location }) => {
     },
     { path: "/digit-ui/citizen/swach/my-applications",      show: false },  
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const App = () => {

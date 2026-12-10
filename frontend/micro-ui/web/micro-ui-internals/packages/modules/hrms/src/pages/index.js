@@ -1,4 +1,4 @@
-import { PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { PrivateRoute, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
@@ -138,12 +138,7 @@ const EmployeeApp = ({ path, url, userType }) => {
     <Switch>
       <React.Fragment>
         <div className="ground-container">
-          <div className="hrms-breadcrumb-wrapper digit-inbox-breadcrumb-wrap">
-            <BreadCrumb 
-              crumbs={crumbs}
-              className="hrms-breadcrumb"
-            />
-          </div>
+          <ModuleBreadCrumb crumbs={crumbs} />
           <PrivateRoute
             path={`${path}/inbox`}
             component={() => (

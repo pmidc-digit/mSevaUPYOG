@@ -1,4 +1,4 @@
-import { BreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
+import { ModuleBreadCrumb, AppContainer, BackButton, PrivateRoute } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { Route, Switch, useRouteMatch, useLocation } from "react-router-dom";
 import { shouldHideBackButton } from "../../utils";
@@ -35,7 +35,7 @@ const CHBBreadCrumbs = ({ location }) => {
       show: location.pathname.includes("chb/test") ? true : false,
     },
   ];
-  return <BreadCrumb crumbs={crumbs} />;
+  return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 
 const App = () => {

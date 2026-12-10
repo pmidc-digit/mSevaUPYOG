@@ -1,5 +1,5 @@
 import EmployeeModuleMappings from "./EmployeeModuleMappings";
-import { PrivateRoute, BreadCrumb, BackButton } from "@mseva/digit-ui-react-components";
+import { PrivateRoute, ModuleBreadCrumb, BackButton } from "@mseva/digit-ui-react-components";
 import React, { Fragment } from "react";
 import { Switch, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -82,7 +82,7 @@ const OBPSBreadCrumbs = ({ location }) => {
     },
   ];
 
-  return <BreadCrumb crumbs={crumbs.filter((crumb) => crumb.show)} />;
+  return <ModuleBreadCrumb crumbs={crumbs.filter((crumb) => crumb.show)} />;
 }
 
 const EmployeeApp = ({ path }) => {

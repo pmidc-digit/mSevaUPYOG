@@ -1,4 +1,4 @@
-import { PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
+import { PrivateRoute, ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Switch, useLocation } from "react-router-dom";
@@ -162,7 +162,7 @@ const EmployeeApp = ({ path, url, userType }) => {
       },
     ];
 
-    return <BreadCrumb style={isMobile ? { display: "flex" } : {}} spanStyle={{ maxWidth: "min-content" }} crumbs={crumbs} />;
+    return <ModuleBreadCrumb style={isMobile ? { display: "flex" } : {}} spanStyle={{ maxWidth: "min-content" }} crumbs={crumbs} />;
   };
 
   // const NewApplication = Digit?.ComponentRegistryService?.getComponent("PTNewApplication");

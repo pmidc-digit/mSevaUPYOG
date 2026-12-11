@@ -117,6 +117,7 @@ public class PaymentResettleService {
 
 		PaymentDetail primaryDetail = payment.getPaymentDetails().get(0);
 		String originalBillId = primaryDetail.getBillId();
+		String receiptNumber = primaryDetail.getReceiptNumber();
 		if (StringUtils.isEmpty(originalBillId)) {
 			throw new CustomException("INVALID_BILL_ID", "Payment detail does not have an associated bill ID");
 		}
@@ -196,6 +197,7 @@ public class PaymentResettleService {
 				.id(UUID.randomUUID().toString())
 				.batchId(manualBatchId)
 				.paymentId(payment.getId())
+				.receiptNumber(receiptNumber)
 				.consumerCode(consumerCode)
 				.businessService(businessService)
 				.billId(originalBillId)
@@ -210,6 +212,7 @@ public class PaymentResettleService {
 		// 6. Build and return response
 		ResponseInfo responseInfo = ResponseInfoFactory.createResponseInfoFromRequestInfo(resettleRequest.getRequestInfo(), true);
 		String message = "Payment resettlement initiated successfully for Payment ID: " + payment.getId()
+				+ (receiptNumber != null ? ", Receipt Number: " + receiptNumber : "")
 				+ ", Original Bill ID: " + originalBillId
 				+ (cancelledActiveBillId != null ? ", Cancelled Phantom Active Bill ID: " + cancelledActiveBillId : "")
 				+ ". Demand and bill settlement event produced to Kafka.";
@@ -281,6 +284,7 @@ public class PaymentResettleService {
 		int skipped = 0;
 		int failed = 0;
 		List<String> resettledIds = new ArrayList<>();
+		List<String> resettledReceiptNumbers = new ArrayList<>();
 		List<String> failedIds = new ArrayList<>();
 		List<String> messages = new ArrayList<>();
 
@@ -291,17 +295,11 @@ public class PaymentResettleService {
 		List<PaymentResettleDetailAudit> detailAudits = new ArrayList<>();
 
 		if (totalFound > 0) {
-			PaymentSearchCriteria searchCriteria = PaymentSearchCriteria.builder()
-					.ids(new HashSet<>(candidateIds))
-					.tenantId(criteria.getTenantId())
-					.offset(0)
-					.limit(totalFound)
-					.build();
-
-			List<Payment> payments = paymentRepository.fetchPayments(searchCriteria);
+			List<Payment> payments = paymentRepository.fetchPaymentsByIds(candidateIds, criteria.getTenantId());
 
 			for (Payment payment : payments) {
 				String paymentId = payment.getId();
+				String receiptNumber = null;
 				String originalBillId = null;
 				String consumerCode = null;
 				String businessService = null;
@@ -331,6 +329,7 @@ public class PaymentResettleService {
 								continue;
 							}
 							originalBillId = billId;
+							receiptNumber = detail.getReceiptNumber();
 							businessService = detail.getBusinessService();
 							if (detail.getBill() != null) {
 								consumerCode = detail.getBill().getConsumerCode();
@@ -365,6 +364,7 @@ public class PaymentResettleService {
 								.id(UUID.randomUUID().toString())
 								.batchId(batchId)
 								.paymentId(paymentId)
+								.receiptNumber(receiptNumber)
 								.consumerCode(consumerCode)
 								.businessService(businessService)
 								.billId(originalBillId)
@@ -419,8 +419,12 @@ public class PaymentResettleService {
 
 					resettled++;
 					resettledIds.add(paymentId);
+					if (receiptNumber != null) {
+						resettledReceiptNumbers.add(receiptNumber);
+					}
 					String msg = "Successfully resettled payment " + paymentId
-							+ " (originalBillId: " + originalBillId
+							+ (receiptNumber != null ? " (receiptNumber: " + receiptNumber + ", originalBillId: " : " (originalBillId: ")
+							+ originalBillId
 							+ (cancelledActiveBillId != null ? ", cancelledActiveBillId: " + cancelledActiveBillId : "")
 							+ ")";
 					messages.add(msg);
@@ -430,6 +434,7 @@ public class PaymentResettleService {
 							.id(UUID.randomUUID().toString())
 							.batchId(batchId)
 							.paymentId(paymentId)
+							.receiptNumber(receiptNumber)
 							.consumerCode(consumerCode)
 							.businessService(businessService)
 							.billId(originalBillId)
@@ -451,6 +456,7 @@ public class PaymentResettleService {
 							.id(UUID.randomUUID().toString())
 							.batchId(batchId)
 							.paymentId(paymentId)
+							.receiptNumber(receiptNumber)
 							.consumerCode(consumerCode)
 							.businessService(businessService)
 							.billId(originalBillId)
@@ -493,6 +499,7 @@ public class PaymentResettleService {
 				.skipped(skipped)
 				.failed(failed)
 				.resettledPaymentIds(resettledIds)
+				.resettledReceiptNumbers(resettledReceiptNumbers)
 				.failedPaymentIds(failedIds)
 				.messages(messages)
 				.build();

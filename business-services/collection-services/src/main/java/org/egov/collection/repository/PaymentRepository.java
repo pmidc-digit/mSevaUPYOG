@@ -150,6 +150,51 @@ public class PaymentRepository {
 
         return payments;
     }  
+
+    public List<Payment> fetchPaymentsByIds(List<String> ids, String tenantId) {
+        if (CollectionUtils.isEmpty(ids)) {
+            return new LinkedList<>();
+        }
+        Map<String, Object> preparedStatementValues = new HashMap<>();
+        String query = paymentQueryBuilder.getPaymentSearchQuery(ids, preparedStatementValues);
+        log.info("fetchPaymentsByIds Query: " + query);
+        List<Payment> payments = namedParameterJdbcTemplate.query(query, preparedStatementValues, paymentRowMapper);
+        if (CollectionUtils.isEmpty(payments)) {
+            return new LinkedList<>();
+        }
+
+        if (StringUtils.isNotBlank(tenantId)) {
+            boolean exactMatch = tenantId.split("\\.").length > 1;
+            payments = payments.stream()
+                    .filter(p -> p.getTenantId() != null && (exactMatch
+                            ? p.getTenantId().equalsIgnoreCase(tenantId)
+                            : p.getTenantId().startsWith(tenantId)))
+                    .collect(Collectors.toList());
+        }
+
+        if (!CollectionUtils.isEmpty(payments)) {
+            Set<String> billIds = new HashSet<>();
+            for (Payment payment : payments) {
+                if (!CollectionUtils.isEmpty(payment.getPaymentDetails())) {
+                    billIds.addAll(payment.getPaymentDetails().stream()
+                            .map(PaymentDetail::getBillId)
+                            .filter(StringUtils::isNotBlank)
+                            .collect(Collectors.toSet()));
+                }
+            }
+            if (!CollectionUtils.isEmpty(billIds)) {
+                Map<String, Bill> billMap = getBills(billIds);
+                for (Payment payment : payments) {
+                    if (!CollectionUtils.isEmpty(payment.getPaymentDetails())) {
+                        payment.getPaymentDetails().forEach(detail -> detail.setBill(billMap.get(detail.getBillId())));
+                    }
+                }
+            }
+            payments.sort(reverseOrder(Comparator.comparingLong(Payment::getTransactionDate)));
+        }
+
+        return payments;
+    }
     
     public Long getPaymentsCount (String tenantId, String businessService) {
     	
@@ -1315,9 +1360,9 @@ public List<String> fetchConsumerCodeByReceiptNumber(String receiptnumber) {
 			+ ":totalFound, :totalSettled, :totalSkipped, :totalFailed, :status, :createdTime, :createdBy);";
 
 	private static final String INSERT_RESETTLE_DETAIL_SQL = "INSERT INTO egcl_resettle_detail("
-			+ "id, batch_id, paymentid, consumercode, businessservice, billid, tenantid, "
+			+ "id, batch_id, paymentid, receiptnumber, consumercode, businessservice, billid, tenantid, "
 			+ "resettle_status, failure_reason, createdtime, createdby) "
-			+ "VALUES (:id, :batchId, :paymentId, :consumerCode, :businessService, :billId, :tenantId, "
+			+ "VALUES (:id, :batchId, :paymentId, :receiptNumber, :consumerCode, :businessService, :billId, :tenantId, "
 			+ ":resettleStatus, :failureReason, :createdTime, :createdBy);";
 
 	public void saveResettleBatchAudit(PaymentResettleBatchAudit batchAudit) {
@@ -1354,6 +1399,7 @@ public List<String> fetchConsumerCodeByReceiptNumber(String receiptnumber) {
 				source.addValue("id", detail.getId());
 				source.addValue("batchId", detail.getBatchId());
 				source.addValue("paymentId", detail.getPaymentId());
+				source.addValue("receiptNumber", detail.getReceiptNumber());
 				source.addValue("consumerCode", detail.getConsumerCode());
 				source.addValue("businessService", detail.getBusinessService());
 				source.addValue("billId", detail.getBillId());
@@ -1390,6 +1436,7 @@ public List<String> fetchConsumerCodeByReceiptNumber(String receiptnumber) {
 
 	public List<PaymentResettleDetailAudit> fetchResettleDetailAudits(String batchId, String paymentId, String status, Integer limit) {
 		StringBuilder query = new StringBuilder("SELECT id, batch_id as batchId, paymentid as paymentId, "
+				+ "receiptnumber as receiptNumber, "
 				+ "consumercode as consumerCode, businessservice as businessService, billid as billId, "
 				+ "tenantid as tenantId, resettle_status as resettleStatus, failure_reason as failureReason, "
 				+ "createdtime as createdTime, createdby as createdBy "

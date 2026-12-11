@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.egov.pg.models.Transaction;
 import org.egov.pg.web.models.TransactionCriteria;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -46,6 +47,13 @@ public class TransactionRepository {
     public List<Transaction> fetchTransactionsByTimeRangeWithStatus(TransactionCriteria transactionCriteria, Long startTime, Long endTime) {
         List<Object> params = new ArrayList<>();
         String query = TransactionQueryBuilder.getPaymentSearchQueryByCreatedTimeRangeWithStatus(transactionCriteria, startTime, endTime, params);
+        log.debug(query);
+        return jdbcTemplate.query(query, params.toArray(), rowMapper);
+    }
+
+    public List<Transaction> fetchTransactionsByTimeRangeWithBillStatus(TransactionCriteria transactionCriteria, Long startTime, Long endTime) {
+        List<Object> params = new ArrayList<>();
+        String query = TransactionQueryBuilder.getPaymentSearchQueryByCreatedTimeRangeWithBillStatus(transactionCriteria, startTime, endTime, params);
         log.debug(query);
         return jdbcTemplate.query(query, params.toArray(), rowMapper);
     }

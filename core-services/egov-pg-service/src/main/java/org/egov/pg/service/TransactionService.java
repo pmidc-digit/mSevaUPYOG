@@ -17,8 +17,10 @@ import org.egov.pg.repository.TransactionRepository;
 import org.egov.pg.validator.TransactionValidator;
 import org.egov.pg.web.models.TransactionCriteria;
 import org.egov.pg.web.models.TransactionRequest;
+import org.egov.pg.web.models.UpdateBillStatusReq;
 import org.egov.tracer.model.CustomException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -40,6 +42,9 @@ public class TransactionService {
     private TransactionRepository transactionRepository;
     private PaymentsService paymentsService;
     private BillingRepository billingRepository;
+
+    @Value("${egov.updatebillstatus.topic}")
+    private String updateBillStatusTopic;
 
     public TransactionService(TransactionValidator validator, GatewayService gatewayService, Producer producer,
                        TransactionRepository
@@ -310,5 +315,14 @@ public class TransactionService {
 			log.error("Failed to reconcile bill via billing-service for txnId: {}", currentTxnStatus.getTxnId(), e);
 		}
 	}
+
+    public void updateOldBillStatus(UpdateBillStatusReq updateBillStatusReq) {
+        String key = updateBillStatusReq.getConsumer();
+        try{
+            producer.push(updateBillStatusTopic, key, updateBillStatusReq);
+        }catch (Exception e){
+            log.info("Exception",e);
+        }
+    }
 	
 }

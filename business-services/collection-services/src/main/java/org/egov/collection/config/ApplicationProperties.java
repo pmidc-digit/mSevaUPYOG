@@ -131,6 +131,9 @@ public class ApplicationProperties {
     @Value("${egov.services.billing_service.reactivatebill}")
     private String billingServiceReactivateBill;
 
+    @Value("${egov.services.billing_service.failedbackupdates:/billing-service/bill/v2/_failedbackupdates}")
+    private String billingServiceFailedBackUpdates;
+
     @Value("${kafka.topics.update.receipt.workflowdetails}")
     private String kafkaUpdateWorkFlowDetailsTopic;
 

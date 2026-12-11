@@ -73,6 +73,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.DocumentContext;
 
@@ -171,14 +172,15 @@ public class DemandValidatorV1 {
 						taxHeadsNotFound.add(detail.getTaxHeadMasterCode());
 				});
 
-			if(demandRequest.getDemands().get(0).getBusinessService().equalsIgnoreCase("WS") && demandRequest.getDemands().get(0).getAdditionalDetails() !=null && demandRequest.getDemands().get(0).getAdditionalDetails().toString().contains("connectionType")
-			|| (demandRequest.getDemands().get(0).getBusinessService().equalsIgnoreCase("SW") && demandRequest.getDemands().get(0).getAdditionalDetails() !=null && demandRequest.getDemands().get(0).getTenantId().equalsIgnoreCase("pb.amritsar")  && demandRequest.getDemands().get(0).getAdditionalDetails().toString().contains("connectionType")))
-			{
+			if (("WS".equalsIgnoreCase(demand.getBusinessService()) && demand.getAdditionalDetails() != null
+					&& demand.getAdditionalDetails().toString().contains("connectionType"))
+					|| ("SW".equalsIgnoreCase(demand.getBusinessService()) && demand.getAdditionalDetails() != null
+							&& "pb.amritsar".equalsIgnoreCase(demand.getTenantId())
+							&& demand.getAdditionalDetails().toString().contains("connectionType"))) {
 				log.info("Demand settled for WS metered connection Or SW commercial connection in amrit");
-			}
-			else {
-			validateTaxPeriod(taxPeriodBusinessMap, demand, errorMap, businessServicesWithNoTaxPeriods);
-			log.info("Demand settled for WS non metered connection and all");
+			} else {
+				validateTaxPeriod(taxPeriodBusinessMap, demand, errorMap, businessServicesWithNoTaxPeriods);
+				log.info("Demand settled for WS non metered connection and all");
 			}
 			// by default demands are being set to active during create but validation should be done for inactive/ cancelled demand in another logic
 			if(demand.getStatus() == null) 
@@ -252,18 +254,19 @@ public class DemandValidatorV1 {
 
 	        TaxPeriod taxPeriod = null;
 
-	        // Extract connectionType safely from additionalDetails
+	        // Extract connectionType safely from additionalDetails (supports both Map and JsonNode)
 	        String connectionType = null;
+	        Object additionalDetailsObj = demand.getAdditionalDetails();
 
-	        if (demand.getAdditionalDetails() instanceof Map) {
-
-	            Map<String, Object> additionalDetails =
-	                    (Map<String, Object>) demand.getAdditionalDetails();
-
-	            Object typeObj = additionalDetails.get("connectionType");
-
+	        if (additionalDetailsObj instanceof Map) {
+	            Object typeObj = ((Map<?, ?>) additionalDetailsObj).get("connectionType");
 	            if (typeObj != null) {
 	                connectionType = typeObj.toString();
+	            }
+	        } else if (additionalDetailsObj instanceof JsonNode) {
+	            JsonNode typeNode = ((JsonNode) additionalDetailsObj).get("connectionType");
+	            if (typeNode != null && !typeNode.isNull()) {
+	                connectionType = typeNode.asText();
 	            }
 	        }
 

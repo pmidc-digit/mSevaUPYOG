@@ -33,4 +33,7 @@ public class PaymentAutoResettleCriteria {
 
 	@JsonProperty("limit")
 	private Integer limit;
+
+	@JsonProperty("maxRetries")
+	private Integer maxRetries;
 }

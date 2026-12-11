@@ -372,6 +372,10 @@ public class DemandService {
 		demandRepository.update(demandRequest, paymentBackUpdateAudit);
 	}
 
+	public List<String> getFailedBackUpdatePaymentIds(Integer limit, Integer maxRetries, Long fromTime, Long toTime) {
+		return demandRepository.fetchFailedBackUpdatePaymentIds(limit, maxRetries, fromTime, toTime);
+	}
+
 	/**
 	 * Calls the demand apportion API if any advance amoount is available for that
 	 * comsumer code

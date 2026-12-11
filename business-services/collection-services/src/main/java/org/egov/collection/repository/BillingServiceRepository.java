@@ -21,6 +21,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.egov.collection.web.contract.BillList;
 import org.egov.collection.web.contract.CancelBillCriteria;
@@ -157,5 +158,39 @@ public class BillingServiceRepository {
         } catch (Exception e) {
             log.error("Error while reactivating bill {} in billing-service", billId, e);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<String> fetchFailedBackUpdatePaymentIds(RequestInfo requestInfo, Integer limit, Integer maxRetries,
+            Long fromTime, Long toTime) {
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromHttpUrl(applicationProperties.getBillingServiceHostName())
+                .path(applicationProperties.getBillingServiceFailedBackUpdates());
+
+        if (limit != null) {
+            builder.queryParam("limit", limit);
+        }
+        if (maxRetries != null) {
+            builder.queryParam("maxRetries", maxRetries);
+        }
+        if (fromTime != null) {
+            builder.queryParam("fromTime", fromTime);
+        }
+        if (toTime != null) {
+            builder.queryParam("toTime", toTime);
+        }
+
+        String uri = builder.build().toUriString();
+        RequestInfoWrapper wrapper = new RequestInfoWrapper(requestInfo);
+
+        try {
+            Map<String, Object> response = restTemplate.postForObject(uri, wrapper, Map.class);
+            if (response != null && response.get("paymentIds") instanceof List) {
+                return (List<String>) response.get("paymentIds");
+            }
+        } catch (Exception e) {
+            log.warn("Error fetching failed backupdate paymentIds from billing-service: {}", e.getMessage());
+        }
+        return Collections.emptyList();
     }
 }

@@ -3,6 +3,7 @@ package org.egov.collection.service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -249,11 +250,31 @@ public class PaymentResettleService {
 		int limit = (criteria.getLimit() != null && criteria.getLimit() > 0)
 				? criteria.getLimit() : 50;
 
-		log.info("Starting auto-resettlement check for payments created between {} and {}, limit={}",
-				fromTime, toTime, limit);
+		log.info("Starting auto-resettlement check: lookback={} to {}, limit={}, maxRetries={}",
+				fromTime, toTime, limit, criteria.getMaxRetries());
 
-		List<String> candidateIds = paymentRepository.fetchCandidatePaymentIdsForAutoResettle(
+		List<String> failedBackUpdateIds = billingServiceRepository.fetchFailedBackUpdatePaymentIds(
+				requestInfo, limit, criteria.getMaxRetries(), criteria.getFromTime(), criteria.getToTime());
+		List<String> recentCandidateIds = paymentRepository.fetchCandidatePaymentIdsForAutoResettle(
 				fromTime, toTime, criteria.getTenantId(), criteria.getBusinessService(), limit);
+
+		Set<String> mergedIds = new LinkedHashSet<>();
+		if (!CollectionUtils.isEmpty(failedBackUpdateIds)) {
+			mergedIds.addAll(failedBackUpdateIds);
+		}
+		if (!CollectionUtils.isEmpty(recentCandidateIds) && mergedIds.size() < limit) {
+			for (String id : recentCandidateIds) {
+				mergedIds.add(id);
+				if (mergedIds.size() >= limit) {
+					break;
+				}
+			}
+		}
+
+		List<String> candidateIds = new ArrayList<>(mergedIds);
+		if (candidateIds.size() > limit) {
+			candidateIds = candidateIds.subList(0, limit);
+		}
 
 		int totalFound = (candidateIds != null) ? candidateIds.size() : 0;
 		int resettled = 0;
@@ -285,6 +306,22 @@ public class PaymentResettleService {
 				String consumerCode = null;
 				String businessService = null;
 				try {
+					if (payment.getPaymentStatus() != null
+							&& ("CANCELLED".equalsIgnoreCase(payment.getPaymentStatus().toString())
+									|| "DISHONOURED".equalsIgnoreCase(payment.getPaymentStatus().toString()))) {
+						skipped++;
+						continue;
+					}
+
+					if (!StringUtils.isEmpty(criteria.getBusinessService())
+							&& !CollectionUtils.isEmpty(payment.getPaymentDetails())) {
+						String primaryBs = payment.getPaymentDetails().get(0).getBusinessService();
+						if (!criteria.getBusinessService().equalsIgnoreCase(primaryBs)) {
+							skipped++;
+							continue;
+						}
+					}
+
 					boolean needsResettle = false;
 
 					if (!CollectionUtils.isEmpty(payment.getPaymentDetails())) {

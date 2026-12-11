@@ -102,11 +102,17 @@ public class WorkflowConfig {
     @Value("${kafka.topics.notification.email:org.egov.core.notification.email}")
     private String emailNotifTopic;
 
-    @Value("${notification.sms.enabled:true}")
+    @Value("${notification.sms.enabled:false}")
     private Boolean isSmsNotificationEnabled;
 
-    @Value("${notification.email.enabled:true}")
+    @Value("${notification.email.enabled:false}")
     private Boolean isEmailNotificationEnabled;
+
+    @Value("${notification.assignment.sms.enabled:false}")
+    private Boolean isAssignmentSmsEnabled;
+
+    @Value("${notification.assignment.email.enabled:false}")
+    private Boolean isAssignmentEmailEnabled;
 
     @Value("${notification.employee.portal.url:https://mseva-dev.lgpunjab.gov.in/digit-ui/employee/user/login}")
     private String employeePortalUrl;
@@ -140,8 +146,14 @@ public class WorkflowConfig {
     private String localizationModule;
 
     // Daily Reminder Notification Configuration & Load Protection
-    @Value("${egov.wf.reminder.enabled:true}")
+    @Value("${egov.wf.reminder.enabled:false}")
     private Boolean isReminderEnabled;
+
+    @Value("${egov.wf.reminder.sms.enabled:false}")
+    private Boolean isReminderSmsEnabled;
+
+    @Value("${egov.wf.reminder.email.enabled:false}")
+    private Boolean isReminderEmailEnabled;
 
     @Value("${egov.wf.reminder.batch.size:50}")
     private Integer reminderBatchSize;

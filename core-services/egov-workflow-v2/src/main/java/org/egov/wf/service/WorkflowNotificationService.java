@@ -49,6 +49,48 @@ public class WorkflowNotificationService {
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy hh:mm a");
     private static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
 
+    private boolean isChannelEnabled(Boolean globalFlag, Boolean featureFlag) {
+        return config != null
+                && Boolean.TRUE.equals(globalFlag)
+                && Boolean.TRUE.equals(featureFlag);
+    }
+
+    /**
+     * Checks whether SMS notifications are enabled for workflow assignment/transition events.
+     */
+    public boolean isAssignmentSmsEnabled() {
+        return isChannelEnabled(
+                config != null ? config.getIsSmsNotificationEnabled() : null,
+                config != null ? config.getIsAssignmentSmsEnabled() : null);
+    }
+
+    /**
+     * Checks whether Email notifications are enabled for workflow assignment/transition events.
+     */
+    public boolean isAssignmentEmailEnabled() {
+        return isChannelEnabled(
+                config != null ? config.getIsEmailNotificationEnabled() : null,
+                config != null ? config.getIsAssignmentEmailEnabled() : null);
+    }
+
+    /**
+     * Checks whether SMS notifications are enabled for workflow daily reminder/digest jobs.
+     */
+    public boolean isReminderSmsEnabled() {
+        return isChannelEnabled(
+                config != null ? config.getIsSmsNotificationEnabled() : null,
+                config != null ? config.getIsReminderSmsEnabled() : null);
+    }
+
+    /**
+     * Checks whether Email notifications are enabled for workflow daily reminder/digest jobs.
+     */
+    public boolean isReminderEmailEnabled() {
+        return isChannelEnabled(
+                config != null ? config.getIsEmailNotificationEnabled() : null,
+                config != null ? config.getIsReminderEmailEnabled() : null);
+    }
+
     /**
      * Sends SMS and Email notifications to assigned users (employees or citizens) upon workflow process transition.
      * Messages are strictly extracted from the localization service. If a template is not present
@@ -59,6 +101,12 @@ public class WorkflowNotificationService {
      */
     public void sendWorkflowTransitionNotification(RequestInfo requestInfo, List<ProcessStateAndAction> processStateAndActions) {
         if (CollectionUtils.isEmpty(processStateAndActions)) {
+            return;
+        }
+
+        boolean smsEnabled = isAssignmentSmsEnabled();
+        boolean emailEnabled = isAssignmentEmailEnabled();
+        if (!smsEnabled && !emailEnabled) {
             return;
         }
 
@@ -80,52 +128,26 @@ public class WorkflowNotificationService {
                     continue;
                 }
 
-                // Look up SMS and Email templates directly using configured template IDs
+                // Look up enabled SMS and Email templates directly using configured template IDs
                 String smsTemplateId = config != null ? config.getSmsTemplateId() : "EG_WF_ASSIGNEE_MSG";
                 String emailTemplateId = config != null ? config.getEmailTemplateId() : "EG_WF_ASSIGNEE_EMAIL";
 
-                String smsTemplate = getMessageTemplate(smsTemplateId, localizationMessages);
-                String emailTemplate = getMessageTemplate(emailTemplateId, localizationMessages);
+                String smsTemplate = smsEnabled ? getMessageTemplate(smsTemplateId, localizationMessages) : null;
+                String emailTemplate = emailEnabled ? getMessageTemplate(emailTemplateId, localizationMessages) : null;
 
-                // If neither template exists in localization, nothing to send
+                // If neither enabled template exists in localization, nothing to send
                 if (StringUtils.isBlank(smsTemplate) && StringUtils.isBlank(emailTemplate)) {
-                    log.debug("Neither SMS ('{}') nor Email ('{}') template configured in localization. Skipping.",
+                    log.debug("Neither enabled SMS ('{}') nor Email ('{}') template configured in localization. Skipping.",
                             smsTemplateId, emailTemplateId);
                     continue;
                 }
 
-                String businessId = StringUtils.defaultString(pi.getBusinessId());
-                String moduleName = getDisplayServiceName(pi.getModuleName(), pi.getBusinessService());
                 String status = (pi.getState() != null && StringUtils.isNotBlank(pi.getState().getState()))
                         ? pi.getState().getState()
                         : (psa.getResultantState() != null ? StringUtils.defaultString(psa.getResultantState().getState(), "PENDING") : "PENDING");
 
-                String assignerName = getAssignerName(pi, requestInfo);
                 String assignmentDate = ZonedDateTime.now(IST_ZONE).format(DATE_FORMATTER);
-                String comment = pi.getComment();
-
-                for (User assignee : pi.getAssignes()) {
-                    if (assignee == null) {
-                        continue;
-                    }
-
-                    String assigneeName = getAssigneeName(assignee);
-                    String portalUrl = getPortalUrl(assignee);
-
-                    // 1. Send SMS if SMS template is present in localization and user has a mobile number
-                    if (config != null && Boolean.TRUE.equals(config.getIsSmsNotificationEnabled())
-                            && StringUtils.isNotBlank(smsTemplate)
-                            && StringUtils.isNotBlank(assignee.getMobileNumber())) {
-                        sendSms(smsTemplate, assignee.getMobileNumber().trim(), assigneeName, businessId, moduleName, assignerName, status, pi.getTenantId());
-                    }
-
-                    // 2. Send Email only if user has a valid email and email template is present in localization
-                    if (config != null && Boolean.TRUE.equals(config.getIsEmailNotificationEnabled())
-                            && StringUtils.isNotBlank(emailTemplate)
-                            && hasValidEmail(assignee)) {
-                        sendEmail(requestInfo, emailTemplate, assignee.getEmailId().trim(), assigneeName, businessId, moduleName, assignerName, status, assignmentDate, portalUrl, comment);
-                    }
-                }
+                dispatchNotificationsToAssignees(requestInfo, pi, status, assignmentDate, smsTemplate, emailTemplate, smsEnabled, emailEnabled);
             }
         } catch (Exception e) {
             log.error("Error occurred while dispatching workflow transition notifications: ", e);
@@ -142,47 +164,54 @@ public class WorkflowNotificationService {
             return;
         }
 
-        try {
-            // If neither template is provided, nothing to send
-            if (StringUtils.isBlank(smsTemplate) && StringUtils.isBlank(emailTemplate)) {
-                return;
-            }
+        boolean smsEnabled = isReminderSmsEnabled();
+        boolean emailEnabled = isReminderEmailEnabled();
+        if ((!smsEnabled || StringUtils.isBlank(smsTemplate)) && (!emailEnabled || StringUtils.isBlank(emailTemplate))) {
+            return;
+        }
 
-            String businessId = StringUtils.defaultString(pi.getBusinessId());
-            String moduleName = getDisplayServiceName(pi.getModuleName(), pi.getBusinessService());
+        try {
             String status = (pi.getState() != null && StringUtils.isNotBlank(pi.getState().getState()))
                     ? pi.getState().getState()
                     : (pi.getState() != null && StringUtils.isNotBlank(pi.getState().getApplicationStatus())
                     ? pi.getState().getApplicationStatus() : "PENDING");
 
-            String assignerName = getAssignerName(pi, requestInfo);
             String assignmentDate = getAssignmentDate(pi);
-            String comment = pi.getComment();
-
-            for (User assignee : pi.getAssignes()) {
-                if (assignee == null) {
-                    continue;
-                }
-
-                String assigneeName = getAssigneeName(assignee);
-                String portalUrl = getPortalUrl(assignee);
-
-                // 1. Send SMS if SMS template is present and user has mobile
-                if (config != null && Boolean.TRUE.equals(config.getIsSmsNotificationEnabled())
-                        && StringUtils.isNotBlank(smsTemplate)
-                        && StringUtils.isNotBlank(assignee.getMobileNumber())) {
-                    sendSms(smsTemplate, assignee.getMobileNumber().trim(), assigneeName, businessId, moduleName, assignerName, status, pi.getTenantId());
-                }
-
-                // 2. Send Email if Email template is present and user has valid email
-                if (config != null && Boolean.TRUE.equals(config.getIsEmailNotificationEnabled())
-                        && StringUtils.isNotBlank(emailTemplate)
-                        && hasValidEmail(assignee)) {
-                    sendEmail(requestInfo, emailTemplate, assignee.getEmailId().trim(), assigneeName, businessId, moduleName, assignerName, status, assignmentDate, portalUrl, comment);
-                }
-            }
+            dispatchNotificationsToAssignees(requestInfo, pi, status, assignmentDate, smsTemplate, emailTemplate, smsEnabled, emailEnabled);
         } catch (Exception e) {
             log.error("Failed to send workflow reminder notification for application: {}", pi.getBusinessId(), e);
+        }
+    }
+
+    private void dispatchNotificationsToAssignees(RequestInfo requestInfo, ProcessInstance pi, String status,
+                                                  String assignmentDate, String smsTemplate, String emailTemplate,
+                                                  boolean smsEnabled, boolean emailEnabled) {
+        String businessId = StringUtils.defaultString(pi.getBusinessId());
+        String moduleName = getDisplayServiceName(pi.getModuleName(), pi.getBusinessService());
+        String assignerName = getAssignerName(pi, requestInfo);
+        String comment = pi.getComment();
+
+        for (User assignee : pi.getAssignes()) {
+            if (assignee == null) {
+                continue;
+            }
+
+            String assigneeName = getAssigneeName(assignee);
+            String portalUrl = getPortalUrl(assignee);
+
+            // 1. Send SMS if enabled, template is present, and user has a mobile number
+            if (smsEnabled
+                    && StringUtils.isNotBlank(smsTemplate)
+                    && StringUtils.isNotBlank(assignee.getMobileNumber())) {
+                sendSms(smsTemplate, assignee.getMobileNumber().trim(), assigneeName, businessId, moduleName, assignerName, status, pi.getTenantId());
+            }
+
+            // 2. Send Email if enabled, template is present, and user has a valid email
+            if (emailEnabled
+                    && StringUtils.isNotBlank(emailTemplate)
+                    && hasValidEmail(assignee)) {
+                sendEmail(requestInfo, emailTemplate, assignee.getEmailId().trim(), assigneeName, businessId, moduleName, assignerName, status, assignmentDate, portalUrl, comment);
+            }
         }
     }
 
@@ -209,6 +238,12 @@ public class WorkflowNotificationService {
             return;
         }
 
+        boolean smsEnabled = isReminderSmsEnabled();
+        boolean emailEnabled = isReminderEmailEnabled();
+        if (!smsEnabled && !emailEnabled) {
+            return;
+        }
+
         try {
             boolean isCitizenUser = isCitizen(user);
             String assigneeName = getAssigneeName(user);
@@ -217,16 +252,16 @@ public class WorkflowNotificationService {
             String servicesCount = String.valueOf(digest.getServiceWiseCounts().size());
             String currentDate = ZonedDateTime.now(IST_ZONE).format(DATE_FORMATTER);
 
-            // 1. Send SMS if enabled and mobile is present
-            if (config != null && Boolean.TRUE.equals(config.getIsSmsNotificationEnabled())
+            // 1. Send SMS if reminder SMS is enabled and mobile is present
+            if (smsEnabled
                     && StringUtils.isNotBlank(smsDigestTemplate)
                     && StringUtils.isNotBlank(user.getMobileNumber())) {
                 String effectiveTenantId = digest.getEffectiveTenantId(config.getStateLevelTenantId());
                 sendDigestSms(smsDigestTemplate, user.getMobileNumber().trim(), assigneeName, totalCount, servicesCount, effectiveTenantId);
             }
 
-            // 2. Send Email if enabled and valid email is present
-            if (config != null && Boolean.TRUE.equals(config.getIsEmailNotificationEnabled())
+            // 2. Send Email if reminder Email is enabled and valid email is present
+            if (emailEnabled
                     && StringUtils.isNotBlank(emailDigestTemplate)
                     && hasValidEmail(user)) {
                 sendDigestEmail(requestInfo, emailDigestTemplate, user.getEmailId().trim(), assigneeName, totalCount, servicesCount, digest, currentDate, portalUrl, isCitizenUser);

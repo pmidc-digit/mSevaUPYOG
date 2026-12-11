@@ -14,6 +14,14 @@ class TransactionQueryBuilder {
             "FROM eg_pg_transactions pg "+
             "join egbs_bill_v1 as bill on pg.bill_id=bill.id  ";
 
+    private static final String SEARCH_TXN_BILLSTATUS_SQL = "SELECT pg.txn_id, pg.txn_amount, pg.txn_status, pg.txn_status_msg, " +
+            "pg.gateway, pg.module, pg.consumer_code, pg.bill_id, pg.product_info, pg.user_uuid, pg.user_name, pg" +
+            ".mobile_number, pg.email_id, pg.name, pg.user_tenant_id, pg.tenant_id, pg.gateway_txn_id, pg.gateway_payment_mode, " +
+            "pg.gateway_status_code, pg.gateway_status_msg, pg.receipt, pg.additional_details, bill.status as bill_status, pg.created_by, pg" +
+            ".created_time, pg.last_modified_by, pg.last_modified_time " +
+            "FROM eg_pg_transactions pg "+
+            "join egbs_bill_v1 as bill on pg.bill_id=bill.id  ";
+
     private TransactionQueryBuilder() {
     }
 
@@ -51,8 +59,35 @@ class TransactionQueryBuilder {
         return builder.toString();
     }
 
+    private static String buildQueryForTimeRangeWithBillStatus(TransactionCriteria transactionCriteria, Long startTime, Long endTime, List<Object> preparedStmtList) {
+        String preparedQuery = buildQueryforscheduler(transactionCriteria, preparedStmtList);
+        StringBuilder builder = new StringBuilder(TransactionQueryBuilder.SEARCH_TXN_BILLSTATUS_SQL);
+        // StringBuilder builder = new StringBuilder(preparedQuery);
+
+        if (!preparedQuery.contains("WHERE"))
+            builder.append(" WHERE ");
+        else
+            builder.append(" AND ");
+
+        builder.append(" pg.created_time >= ? ");
+        preparedStmtList.add(startTime);
+
+
+        builder.append(" AND pg.created_time <= ? ");
+        preparedStmtList.add(endTime);
+
+
+        builder.append(" AND pg.txn_status = 'PENDING' ");
+
+        return builder.toString();
+    }
+
     static String getPaymentSearchQueryByCreatedTimeRangeWithStatus(TransactionCriteria transactionCriteria, Long startTime, Long endTime, List<Object> preparedStmtList) {
         return buildQueryForTimeRangeWithStatus(transactionCriteria, startTime, endTime, preparedStmtList);
+    }
+
+    static String getPaymentSearchQueryByCreatedTimeRangeWithBillStatus(TransactionCriteria transactionCriteria, Long startTime, Long endTime, List<Object> preparedStmtList) {
+        return buildQueryForTimeRangeWithBillStatus(transactionCriteria, startTime, endTime, preparedStmtList);
     }
 
     private static String buildQueryForTimeRangeWithStatus(TransactionCriteria transactionCriteria, Long startTime, Long endTime, List<Object> preparedStmtList) {

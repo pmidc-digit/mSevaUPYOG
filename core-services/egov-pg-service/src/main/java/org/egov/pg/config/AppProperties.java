@@ -104,7 +104,9 @@ public class AppProperties {
     
     private final String mdmsHost;
 
-    private final String mdmsSearchEndpoint; 
+    private final String mdmsSearchEndpoint;
+
+    private final String demandSearchEndpoint;
 
     @Autowired
     public AppProperties(Environment environment){
@@ -154,6 +156,7 @@ public class AppProperties {
         this.internalMicroserviceUserType = environment.getRequiredProperty("internal.microservice.user.type");
         this.mdmsHost = environment.getRequiredProperty("egov.mdms.host");
         this.mdmsSearchEndpoint = environment.getRequiredProperty("egov.mdms.search.endpoint");
+        this.demandSearchEndpoint = environment.getRequiredProperty("egov.demand.search.endpoint");
     }
 
 }

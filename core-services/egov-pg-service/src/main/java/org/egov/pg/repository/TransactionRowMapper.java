@@ -66,6 +66,7 @@ public class TransactionRowMapper implements RowMapper<Transaction> {
                 .txnStatusMsg(resultSet.getString("txn_status_msg"))
                 .gateway(resultSet.getString("gateway"))
                 .billId(resultSet.getString("bill_id"))
+                .billStatus(getStringIfColumnExists(resultSet, "bill_status"))
                 .productInfo(resultSet.getString("product_info"))
                 .user(user)
                 .tenantId(resultSet.getString("tenant_id"))
@@ -79,5 +80,14 @@ public class TransactionRowMapper implements RowMapper<Transaction> {
                 .taxAndPayments(taxAndPayments)
                 .auditDetails(auditDetails)
                 .build();
+    }
+
+    private String getStringIfColumnExists(ResultSet rs, String columnName) {
+        try {
+            rs.findColumn(columnName);
+            return rs.getString(columnName);
+        } catch (SQLException e) {
+            return null;
+        }
     }
 }

@@ -176,6 +176,8 @@ public class Transaction {
     @JsonProperty("additionalDetails")
     private JsonNode additionalDetails;
 
+    private String billStatus;
+
     /**
      * Entire RAW payment gateway response
      */

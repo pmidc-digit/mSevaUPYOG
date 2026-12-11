@@ -7,6 +7,13 @@ const PROFESSIONAL_ROLES = ["BPA_ARCHITECT", "BPA_TOWNPLANNER", "BPA_SUPERVISOR"
 export const isProfessionalProfile = (profile) =>
   Boolean(profile?.roles?.some((role) => PROFESSIONAL_ROLES.includes(role?.code || role)));
 
+// Primary profile = the one whose userName matches the citizen's mobile number
+export const isPrimaryProfile = (profile, mobileNumber) => {
+  const userName = String(profile?.userName ?? profile?.username ?? "").trim();
+  const profileMobile = String(profile?.mobileNumber ?? mobileNumber ?? "").trim();
+  return Boolean(userName && userName === profileMobile);
+};
+
 const styles = `
 .psp-overlay {
   position: fixed;
@@ -106,20 +113,23 @@ const styles = `
   text-transform: uppercase;
   color: var(--mseva-text-muted, #3d709f);
 }
-.psp-list {
+.psp-body {
   flex: 1;
+  padding: 8px 24px 20px;
+  overflow-y: auto;
+}
+.psp-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   align-content: start;
   gap: 14px;
-  padding: 8px 24px 20px;
-  overflow-y: auto;
 }
 .psp-card {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-width: 0;
   padding: 20px 14px 16px;
   border: 1.5px solid var(--mseva-border, #cbd5e1);
   border-radius: 14px;
@@ -187,6 +197,8 @@ const styles = `
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
+  min-width: 0;
   gap: 6px;
   margin-top: 6px;
   font-size: 13px;
@@ -234,6 +246,67 @@ const styles = `
   padding: 32px 0;
   text-align: center;
   font-size: 14px;
+  color: var(--mseva-text-muted, #3d709f);
+}
+.psp-other-section {
+  margin-top: 16px;
+}
+.psp-other-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--mseva-border, #cbd5e1);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mseva-blue-900, #074b98);
+  background: #f8fbff;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.psp-other-toggle:hover,
+.psp-other-toggle:focus-visible {
+  border-color: var(--mseva-blue-600, #1675d1);
+  background: var(--mseva-blue-100, #e9f2fc);
+  outline: none;
+}
+.psp-other-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.psp-other-selected-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mseva-green-700, #287f1d);
+  background: var(--mseva-green-100, #eef8eb);
+}
+.psp-other-toggle-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mseva-text-muted, #3d709f);
+}
+.psp-chevron {
+  transition: transform 0.18s ease;
+}
+.psp-chevron.is-open {
+  transform: rotate(180deg);
+}
+.psp-other-list {
+  margin-top: 12px;
+}
+.psp-other-search-label {
+  margin: 16px 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--mseva-text-muted, #3d709f);
 }
 .psp-footer {
@@ -293,7 +366,7 @@ const styles = `
   .psp-header,
   .psp-search,
   .psp-count,
-  .psp-list,
+  .psp-body,
   .psp-footer {
     padding-left: 16px;
     padding-right: 16px;
@@ -312,6 +385,7 @@ const getInitials = (name = "") =>
 
 const ProfileSelectPopup = ({ profiles = [], mobileNumber, selectedProfile, onSelect, onContinue, onClose, onCancel, isLoading = false }) => {
   const [search, setSearch] = useState("");
+  const [showOtherProfiles, setShowOtherProfiles] = useState(false);
 
   useEffect(() => {
     document.body.style.overflowY = "hidden";
@@ -323,15 +397,76 @@ const ProfileSelectPopup = ({ profiles = [], mobileNumber, selectedProfile, onSe
     };
   }, [onClose]);
 
-  const filteredProfiles = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return profiles;
-    return profiles.filter((profile) =>
-      [profile.name, profile.fatherOrHusbandName].some((value) => value?.toLowerCase().includes(query))
+  const { priorityProfiles, otherProfiles } = useMemo(() => {
+    const primary = profiles.filter((profile) => isPrimaryProfile(profile, mobileNumber));
+    const professional = profiles.filter(
+      (profile) => !isPrimaryProfile(profile, mobileNumber) && isProfessionalProfile(profile)
     );
-  }, [profiles, search]);
+    const priority = [...primary, ...professional];
+    // Fall back to showing all profiles directly if neither a primary nor a professional profile exists
+    if (priority.length === 0) {
+      return { priorityProfiles: profiles, otherProfiles: [] };
+    }
+    const prioritySet = new Set(priority);
+    return {
+      priorityProfiles: priority,
+      otherProfiles: profiles.filter((profile) => !prioritySet.has(profile)),
+    };
+  }, [profiles, mobileNumber]);
+
+  const query = search.trim().toLowerCase();
+  const hasSearch = Boolean(query);
+
+  const matchesSearch = (profile) =>
+    !query || [profile.name, profile.fatherOrHusbandName].some((value) => value?.toLowerCase().includes(query));
+
+  const filteredPriority = useMemo(() => priorityProfiles.filter(matchesSearch), [priorityProfiles, query]);
+  const filteredOther = useMemo(() => otherProfiles.filter(matchesSearch), [otherProfiles, query]);
+
+  const isOtherVisible = hasSearch ? filteredOther.length > 0 : showOtherProfiles;
+  const visibleCount = filteredPriority.length + (isOtherVisible ? filteredOther.length : 0);
+  const isOtherSelected = otherProfiles.some((profile) => profile.uuid === selectedProfile?.uuid);
 
   const maskedMobile = mobileNumber ? `+91 ${mobileNumber.substring(0, 2)}******${mobileNumber.substring(mobileNumber.length - 2)}` : "";
+
+  const renderProfileCard = (profile) => {
+    const isSelected = selectedProfile?.uuid === profile.uuid;
+    return (
+      <label key={profile.uuid} className={`psp-card ${isSelected ? "is-selected" : ""}`}>
+        <input
+          type="radio"
+          name="citizen-profile"
+          value={profile.uuid}
+          checked={isSelected}
+          onChange={() => onSelect(profile)}
+        />
+        <span className="psp-avatar" aria-hidden="true">
+          {getInitials(profile.name)}
+        </span>
+        <span className="psp-info">
+          <span className="psp-name" title={profile.name}>
+            {profile.name?.toLowerCase()}
+          </span>
+          <span className="psp-meta">
+            {isProfessionalProfile(profile) && <span className="psp-chip psp-chip-professional">Professional</span>}
+            {profile.fatherOrHusbandName && (
+              <span className="psp-guardian" title={profile.fatherOrHusbandName}>
+                {profile.relationship || "Guardian"}: {profile.fatherOrHusbandName}
+              </span>
+            )}
+            {profile.gender && <span className="psp-chip">{profile.gender.toLowerCase()}</span>}
+          </span>
+        </span>
+        <span className="psp-radio" aria-hidden="true">
+          {isSelected && (
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12l5 5L20 7" />
+            </svg>
+          )}
+        </span>
+      </label>
+    );
+  };
 
   return (
     <div className="psp-overlay" onClick={onClose}>
@@ -368,49 +503,55 @@ const ProfileSelectPopup = ({ profiles = [], mobileNumber, selectedProfile, onSe
         )}
 
         <div className="psp-count">
-          {filteredProfiles.length} of {profiles.length} profiles
+          {visibleCount} of {profiles.length} profiles
         </div>
 
-        <div className="psp-list" role="radiogroup" aria-labelledby="psp-title">
-          {filteredProfiles.length === 0 && <div className="psp-empty">No profiles match “{search}”.</div>}
-          {filteredProfiles.map((profile) => {
-            const isSelected = selectedProfile?.uuid === profile.uuid;
-            return (
-              <label key={profile.uuid} className={`psp-card ${isSelected ? "is-selected" : ""}`}>
-                <input
-                  type="radio"
-                  name="citizen-profile"
-                  value={profile.uuid}
-                  checked={isSelected}
-                  onChange={() => onSelect(profile)}
-                />
-                <span className="psp-avatar" aria-hidden="true">
-                  {getInitials(profile.name)}
+        <div className="psp-body" role="radiogroup" aria-labelledby="psp-title">
+          {filteredPriority.length === 0 && (!hasSearch || filteredOther.length === 0) && (
+            <div className="psp-empty">No profiles match “{search}”.</div>
+          )}
+          {filteredPriority.length > 0 && <div className="psp-list">{filteredPriority.map(renderProfileCard)}</div>}
+
+          {otherProfiles.length > 0 && !hasSearch && (
+            <div className="psp-other-section">
+              <button
+                type="button"
+                className="psp-other-toggle"
+                aria-expanded={showOtherProfiles}
+                onClick={() => setShowOtherProfiles((prev) => !prev)}
+              >
+                <span className="psp-other-toggle-left">
+                  <span>Other profiles ({otherProfiles.length})</span>
+                  {!showOtherProfiles && isOtherSelected && <span className="psp-other-selected-pill">Selected</span>}
                 </span>
-                <span className="psp-info">
-                  <span className="psp-name" title={profile.name}>
-                    {profile.name?.toLowerCase()}
-                  </span>
-                  <span className="psp-meta">
-                    {isProfessionalProfile(profile) && <span className="psp-chip psp-chip-professional">Professional</span>}
-                    {profile.fatherOrHusbandName && (
-                      <span className="psp-guardian" title={profile.fatherOrHusbandName}>
-                        {profile.relationship || "Guardian"}: {profile.fatherOrHusbandName}
-                      </span>
-                    )}
-                    {profile.gender && <span className="psp-chip">{profile.gender.toLowerCase()}</span>}
-                  </span>
+                <span className="psp-other-toggle-right">
+                  <span>{showOtherProfiles ? "Hide" : "Show"}</span>
+                  <svg
+                    className={`psp-chevron ${showOtherProfiles ? "is-open" : ""}`}
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
                 </span>
-                <span className="psp-radio" aria-hidden="true">
-                  {isSelected && (
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M5 12l5 5L20 7" />
-                    </svg>
-                  )}
-                </span>
-              </label>
-            );
-          })}
+              </button>
+              {showOtherProfiles && <div className="psp-list psp-other-list">{filteredOther.map(renderProfileCard)}</div>}
+            </div>
+          )}
+
+          {hasSearch && filteredOther.length > 0 && (
+            <>
+              {filteredPriority.length > 0 && <div className="psp-other-search-label">Other profiles ({filteredOther.length})</div>}
+              <div className="psp-list">{filteredOther.map(renderProfileCard)}</div>
+            </>
+          )}
         </div>
 
         <div className="psp-footer">

@@ -29,7 +29,22 @@ const OBPSBreadCrumbs = ({ location }) => {
     {
       path: "/digit-ui/employee/obps/layout/inbox",
       content: t("Layout Inbox"),
-      show: location.pathname.includes("layout/inbox") ? true : false,
+      show:
+        location.pathname.includes("layout/inbox") ||
+        location.pathname.includes("layout/application-overview/") ||
+        location.pathname.includes("layout/edit-application/")
+          ? true
+          : false,
+    },
+    {
+      path: "/digit-ui/employee/obps/layout/inbox/application-overview/:id",
+      content: t("Application Overview"),
+      show:
+        location.pathname.includes("layout/inbox/application-overview/") ||
+        location.pathname.includes("layout/application-overview/") ||
+        location.pathname.includes("layout/edit-application/")
+          ? true
+          : false,
     },
     {
       path: "/digit-ui/employee/obps/clu/inbox",
@@ -46,11 +61,11 @@ const OBPSBreadCrumbs = ({ location }) => {
       content: t("ES_COMMON_STAKEHOLDER_INBOX_LABEL"),
       show: location.pathname.includes("obps/stakeholder-inbox") ? true : false,
     },
-    // {
-    //   path: "/digit-ui/employee/obps/inbox/bpa/:id",
-    //   content: t("ES_OBPS_SEARCH_BPA"),
-    //   show: location.pathname.includes("obps/inbox/bpa") ? true : false,
-    // },
+    {
+      path: "/digit-ui/employee/obps/inbox/bpa/:id",
+      content: t("ES_OBPS_SEARCH_BPA"),
+      show: location.pathname.includes("obps/inbox/bpa") || location.pathname.includes("obps/inbox/editApplication/bpa") ? true : false,
+    },
     // {
     //   path: "/digit-ui/employee/obps/inbox",
     //   content: t("ES_COMMON_OBPS_INBOX_TITLE"),
@@ -66,11 +81,15 @@ const OBPSBreadCrumbs = ({ location }) => {
       content: t("ES_COMMON_OBPS_INBOX_TITLE"),
       show: location.pathname.includes("/obps/search/application") ? true : false,
     },
-    // {
-    //   path: "/digit-ui/employee/obps/search/application/bpa/:id",
-    //   content: t("ES_OBPS_SEARCH_BPA"),
-    //   show: location.pathname.includes("/obps/search/application/bpa") ? true : false,
-    // },
+    {
+      path: "/digit-ui/employee/obps/search/application/bpa/:id",
+      content: t("ES_OBPS_SEARCH_BPA"),
+      show:
+        location.pathname.includes("/obps/search/application/bpa") ||
+        location.pathname.includes("/obps/search/application/editApplication/bpa")
+          ? true
+          : false,
+    },
     {
       path: "/digit-ui/employee/obps/search/application/stakeholder/:id",
       content: t("ES_OBPS_SEARCH_BPA"),

@@ -452,7 +452,7 @@ public class ExtractService {
 		} else if (e instanceof NumberFormatException) {
 			return "Dimension text for " + featureLabel + " not defined correctly into the plan.";
 		} else if (e.getMessage() != null && !e.getMessage().trim().isEmpty() && !e.getMessage().equalsIgnoreCase("null")) {
-			return e.getMessage().trim();
+			return "Error in " + featureLabel;
 		} else {
 			return featureLabel + " not defined into the plan.";
 		}

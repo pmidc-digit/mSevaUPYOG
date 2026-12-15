@@ -153,7 +153,12 @@ public class Util {
         LAYER_RULES.add(new LayerRule(".*TOILET_k$", 91));
         //LAYER_RULES.add(new LayerRule(".*TOILET_VENTILATION$", 92));
         // --- TOILET VENTILATION ---
-        LAYER_RULES.add(new LayerRule("^BLK_\\d+_FLR_-?\\d+_TOILET(?:_\\d+)?_VENTILATION$",92));
+        //LAYER_RULES.add(new LayerRule("^BLK_\\d+_FLR_-?\\d+_TOILET(?:_\\d+)?_VENTILATION$",92));
+     // --- TOILET VENTILATION ---
+        LAYER_RULES.add(new LayerRule(
+            "^BLK_\\d+_FLR_-?\\d+_TOILET_\\d+_VENTILATION$",
+            92
+        ));
         LAYER_RULES.add(new LayerRule(".*CINEMA_k$", 150));
 
         // --- BASEMENT & PARKING ---

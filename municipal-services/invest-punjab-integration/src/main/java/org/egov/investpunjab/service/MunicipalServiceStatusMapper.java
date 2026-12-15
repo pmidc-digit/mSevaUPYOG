@@ -24,7 +24,7 @@ public class MunicipalServiceStatusMapper {
         // Trade License (TL) Status Mapping
         Map<String, Integer> tlMap = new HashMap<>();
         tlMap.put("INITIATED", InvestPunjabConstants.STATUS_DRAFT);
-        tlMap.put("APPLIED", InvestPunjabConstants.STATUS_SUBMIT_PRE_SCRUTINY);
+        tlMap.put("APPLIED", InvestPunjabConstants.STATUS_PRE_SCRUTINY_COMPLETE_SUBMITTED);
         tlMap.put("DOCVERIFY", InvestPunjabConstants.STATUS_FILE_IN_PROCESS);
         tlMap.put("PENDINGDOCVERIFY", InvestPunjabConstants.STATUS_FILE_IN_PROCESS);
         tlMap.put("FIELDINSPECTION", InvestPunjabConstants.STATUS_FILE_IN_PROCESS);

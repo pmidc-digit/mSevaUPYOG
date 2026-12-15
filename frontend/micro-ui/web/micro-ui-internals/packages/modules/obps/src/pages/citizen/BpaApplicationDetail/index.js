@@ -622,6 +622,10 @@ const BpaApplicationDetail = () => {
   //   }
   // }, [bpaDocs, data])
 
+  useEffect(() => {
+    setAdjustedAmounts([]);
+  }, [id]);
+
   // When data is loaded, update all states
   useEffect(() => {
     if (data?.applicationData?.additionalDetails) {
@@ -639,7 +643,8 @@ const BpaApplicationDetail = () => {
 
       setOtherChargesDisc(otherDetails.otherFeesDiscription || "");
       setUploadedFileLess(otherDetails.uploadedFileLess || []);
-      setAdjustedAmounts(data.applicationData.additionalDetails.adjustedAmounts || []);
+      const savedAdjusted = data.applicationData.additionalDetails.adjustedAmounts;
+      setAdjustedAmounts((prev = []) => (Array.isArray(savedAdjusted) && savedAdjusted.length > 0 ? savedAdjusted : Array.isArray(prev) && prev.length > 0 ? prev : []));
     }
   }, [data]);
 

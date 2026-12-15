@@ -304,6 +304,10 @@ const BpaApplicationDetail = () => {
   const currentZoneCode = data?.applicationData?.additionalDetails?.zonenumber;
 
   useEffect(() => {
+    setAdjustedAmounts([]);
+  }, [id]);
+
+  useEffect(() => {
     if (!isLoading && data?.applicationData?.additionalDetails) {
       const charges = data.applicationData.additionalDetails.selfCertificationCharges || {};
 
@@ -315,7 +319,8 @@ const BpaApplicationDetail = () => {
       setGaushalaFees(charges.BPA_GAUSHALA_CHARGES_CESS || "");
       setMalbafees(charges.BPA_MALBA_CHARGES || "");
       setWaterCharges(charges.BPA_WATER_CHARGES || "");
-      setAdjustedAmounts(data.applicationData.additionalDetails.adjustedAmounts || []);
+      const savedAdjusted = data.applicationData.additionalDetails.adjustedAmounts;
+      setAdjustedAmounts((prev = []) => (Array.isArray(savedAdjusted) && savedAdjusted.length > 0 ? savedAdjusted : Array.isArray(prev) && prev.length > 0 ? prev : []));
       setFieldInspectionPending(data.applicationData.additionalDetails.fieldinspection_pending || []);
       setDraftComment(data.applicationData.additionalDetails.draftComment || "");
 

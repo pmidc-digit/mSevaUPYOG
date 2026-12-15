@@ -118,7 +118,8 @@ const FeeEstimation = ({
                 }
             }]
         },
-        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "ApplicationFee"]
+        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "ApplicationFee"],
+        enabled: Boolean(currentStepData?.createdResponse?.applicationNo && currentStepData?.createdResponse?.tenantId),
     });
 
     const {
@@ -158,7 +159,8 @@ const FeeEstimation = ({
                 }
             }]
         },
-        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "SanctionFee"]
+        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "SanctionFee"],
+        enabled: Boolean(currentStepData?.createdResponse?.applicationNo && currentStepData?.createdResponse?.tenantId),
     });
 
     const getOriginals = (taxHeadCode) => {
@@ -231,7 +233,10 @@ const FeeEstimation = ({
 
     useEffect(() => {
             if (!dataSan || !dataSan?.Calculations?.[0]?.taxHeadEstimates || dataSan?.Calculations?.[0].taxHeadEstimates.length === 0) {
-                setAdjustedAmounts([]);
+                const savedAdjusted = currentStepData?.createdResponse?.additionalDetails?.adjustedAmounts;
+                if (Array.isArray(savedAdjusted) && savedAdjusted.length > 0) {
+                    setAdjustedAmounts((prev = []) => (Array.isArray(prev) && prev.length > 0 ? prev : savedAdjusted));
+                }
                 return;
             }
 

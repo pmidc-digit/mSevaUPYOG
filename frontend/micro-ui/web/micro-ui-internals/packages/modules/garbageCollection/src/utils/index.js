@@ -297,3 +297,108 @@ export const getAcknowledgementData = async (application, tenantInfo, t) => {
     imageURL,
   };
 };
+
+const hasValidPlotSize = (value) => value !== null && value !== undefined && String(value).trim() !== "" && Number(value) !== 0;
+
+/**
+ * Returns the property's plot size, preferring `landArea` and falling back to `superBuiltUpArea`.
+ */
+export const getPropertyPlotSize = (property) => {
+  if (!property) return null;
+  if (hasValidPlotSize(property.landArea)) return property.landArea;
+  if (hasValidPlotSize(property.superBuiltUpArea)) return property.superBuiltUpArea;
+  return null;
+};
+
+/**
+ * Resolves the active MDMS calculation attribute key (`active === true`, index 0) and
+ * computes the GC prefill amount from matching `GCBillingSlab` config (`Flat` or `PLOT_BASED`).
+ */
+export const resolveGCBillingAmount = ({ billingSlabs, calculationAttributes, billingCycle, buildingType, plotSize }) => {
+  if (!billingCycle || !buildingType) {
+    return { amount: "", error: null };
+  }
+
+  const activeConfig = Array.isArray(calculationAttributes)
+    ? calculationAttributes.filter((item) => item?.active === true)[0]
+    : null;
+  const attributeKey = activeConfig?.attribute ? String(activeConfig.attribute).trim() : "";
+
+  if (!attributeKey) {
+    return {
+      amount: "",
+      error: "Calculation attribute configuration is missing or inactive in MDMS data.",
+    };
+  }
+
+  const normalizedAttr = attributeKey.toUpperCase();
+  const matchedSlab = Array.isArray(billingSlabs)
+    ? billingSlabs.find(
+        (item) =>
+          item?.billingCycle === billingCycle &&
+          item?.buildingType === buildingType &&
+          String(item?.calculationAttribute || "")
+            .trim()
+            .toUpperCase() === normalizedAttr
+      )
+    : null;
+
+  if (!matchedSlab) {
+    return {
+      amount: "",
+      error: `Billing slab configuration is missing in MDMS data for ${buildingType} (${billingCycle}, ${attributeKey}).`,
+    };
+  }
+
+  if (normalizedAttr === "FLAT") {
+    const minCharge = matchedSlab.minimumCharge;
+    if (minCharge === null || minCharge === undefined || minCharge === "") {
+      return {
+        amount: "",
+        error: `Minimum charge configuration is missing in MDMS data for ${buildingType} (${billingCycle}, ${attributeKey}).`,
+      };
+    }
+    return { amount: minCharge, error: null };
+  }
+
+  if (normalizedAttr === "PLOT_BASED") {
+    const area = Number(plotSize);
+    if (plotSize === null || plotSize === undefined || String(plotSize).trim() === "" || !Number.isFinite(area)) {
+      return {
+        amount: "",
+        error: "Property plot size (land area / super built-up area) is missing for plot-based billing calculation.",
+      };
+    }
+
+    if (!Array.isArray(matchedSlab.slabs) || !matchedSlab.slabs.length) {
+      return {
+        amount: "",
+        error: `Plot-based slab configuration is missing in MDMS data for ${buildingType} (${billingCycle}).`,
+      };
+    }
+
+    const sortedSlabs = [...matchedSlab.slabs].sort((a, b) => Number(a?.from) - Number(b?.from));
+    // Boundary values (e.g. 100 in 0-100 and 100-250) stay in the lower slab via upper-inclusive checks.
+    const matchedRange = sortedSlabs.find((slab, index) => {
+      const from = Number(slab?.from);
+      const to = Number(slab?.to);
+      if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
+      const matchesLower = index === 0 || from === 0 ? area >= from : area > from;
+      return matchesLower && area <= to;
+    });
+
+    if (!matchedRange || matchedRange.charge === null || matchedRange.charge === undefined) {
+      return {
+        amount: "",
+        error: `No matching billing slab found in MDMS data for plot size ${area} (${buildingType}, ${billingCycle}).`,
+      };
+    }
+
+    return { amount: matchedRange.charge, error: null };
+  }
+
+  return {
+    amount: "",
+    error: `Unsupported calculation attribute "${attributeKey}" in MDMS configuration.`,
+  };
+};

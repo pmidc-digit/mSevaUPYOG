@@ -17,6 +17,7 @@ import { Controller, useForm } from "react-hook-form";
 import { useHistory } from "react-router-dom";
 import { Loader } from "../components/Loader";
 import PropertyDetailsCard from "../components/PropertyDetailsCard";
+import { getPropertyPlotSize, resolveGCBillingAmount } from "../utils";
 
 const Close = () => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFFFFF">
@@ -46,6 +47,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
   const [error, setError] = useState("");
   const [getPUnits, setPUnits] = useState([]);
   const [getActiveStatus, setActiveStatus] = useState(false);
+  const [billingConfigError, setBillingConfigError] = useState("");
   const [isRented, setIsRented] = useState(false);
 
   const { data: GCData = [], isLoading: GCLoading } = Digit.Hooks.useCustomMDMS(tenantId, "gc-services-calculation", [{ name: "PropertyUsageType" }]);
@@ -60,6 +62,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
 
   const { data: amountData = [], isLoading: amountDataLoading } = Digit.Hooks.useCustomMDMS(tenantId, "gc-services-calculation", [
     { name: "GCBillingSlab" },
+    { name: "CalculationAttribute" },
   ]);
 
   const {
@@ -84,11 +87,38 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     const pType = pTypeOptions.find((item) => item?.name === usageCategory || item?.code === usageCategory);
     return {
       propertyType: pType?.name || backStepData?.propertyType,
-      plotSize: selectedProperty?.landArea || backStepData?.plotSize,
+      plotSize: getPropertyPlotSize(selectedProperty) ?? backStepData?.plotSize,
     };
   };
 
   const onSubmit = async (data) => {
+    let resolvedAmount = data?.defAmount;
+    const isAmountEmpty = resolvedAmount === "" || resolvedAmount === null || resolvedAmount === undefined;
+    if (billingConfigError || isAmountEmpty) {
+      const resolution = resolveGCBillingAmount({
+        billingSlabs: amountData?.["gc-services-calculation"]?.GCBillingSlab,
+        calculationAttributes: amountData?.["gc-services-calculation"]?.CalculationAttribute,
+        billingCycle: data?.frequency?.name,
+        buildingType: data?.unitId?.usageCategory,
+        plotSize: getPropertyPlotSize(selectedProperty),
+      });
+      if (
+        billingConfigError ||
+        resolution.error ||
+        resolution.amount === "" ||
+        resolution.amount === null ||
+        resolution.amount === undefined
+      ) {
+        const msg = billingConfigError || resolution.error || "Billing configuration is missing in MDMS data. Cannot proceed.";
+        setBillingConfigError(msg);
+        setError(msg);
+        setShowToast(true);
+        return;
+      }
+      resolvedAmount = resolution.amount;
+      setValue("defAmount", resolvedAmount);
+    }
+
     const autoValues = getAutoPropertyValues();
     if (currentStepData?.venueDetails?.applicationNo || currentStepData?.apiResponseData?.applicationNo) {
       const ownerData = currentStepData?.ownerDetails;
@@ -104,6 +134,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
           plotSize: autoValues.plotSize,
           location: data?.location,
           connectionCategory: "Permanent",
+          unitId: data?.unitId?.id || updatedDatacheck?.unitId,
           // connectionCategory: data?.connectionCategory?.name,
           connectionHolders: [
             {
@@ -123,7 +154,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
             // connectionCategory: data?.connectionCategory?.name,
             locality: selectedProperty?.address?.locality?.code,
             floorNo: data?.floorNo?.floorNo,
-            defAmount: data?.defAmount,
+            defAmount: resolvedAmount,
             isRented: isRented,
           },
         },
@@ -175,7 +206,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
             connectionCategory: "Permanent",
             locality: selectedProperty?.address?.locality?.code,
             floorNo: data?.floorNo?.floorNo,
-            defAmount: data?.defAmount,
+            defAmount: resolvedAmount,
             isRented: isRented,
           },
         },
@@ -220,6 +251,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
         setValue("floorNo", null);
         setValue("unitId", null);
         setValue("defAmount", "");
+        setBillingConfigError("");
       }
     } catch (error) {
       setLoader(false);
@@ -275,15 +307,28 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     if (selectedProperty) {
       setPUnits(selectedProperty?.units || []);
       const backStepData = currentStepData?.venueDetails || currentStepData?.apiResponseData;
+      const isSameSavedProperty = !backStepData?.propertyId || backStepData?.propertyId === selectedProperty?.propertyId;
 
       const location =
         selectedProperty?.owners?.[0]?.permanentAddress ||
-        backStepData?.location ||
+        (isSameSavedProperty ? backStepData?.location : "") ||
         selectedProperty?.address?.locality?.name;
 
       if (selectedProperty?.propertyId) setValue("propertyId", selectedProperty.propertyId);
       else if (backStepData?.propertyId) setValue("propertyId", backStepData?.propertyId);
       setValue("location", location);
+
+      if (!isSameSavedProperty) {
+        setValue("frequency", null);
+        setValue("typeOfWaste", null);
+        setValue("unitId", null);
+        setValue("defAmount", "");
+        setValue("floorNo", null);
+        setValue("termsAccepted", false);
+        setIsRented(false);
+        setBillingConfigError("");
+        return;
+      }
 
       const freqTypeOptions = FreqType?.["gc-services-masters"]?.GarbageCollectionFrequency || [];
       const wasteTypeOptions = WasteType?.["gc-services-masters"]?.TypeOfWaste || [];
@@ -302,7 +347,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
       setValue("frequency", freType || null);
       setValue("typeOfWaste", wasteType || null);
       setValue("unitId", checkUnitid || null);
-      setValue("defAmount", backStepData?.additionalDetails?.defAmount || null);
+      setValue("defAmount", backStepData?.additionalDetails?.defAmount ?? "");
       setValue("floorNo", getFloors || null);
       setValue("termsAccepted", backStepData?.additionalDetails?.isRented);
       setIsRented(Boolean(backStepData?.additionalDetails?.isRented));
@@ -317,7 +362,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     if (!Array.isArray(property.units) || property.units.length === 0) {
       return translateOr("GC_PROPERTY_HAS_NO_UNITS", "This property does not have any unit");
     }
-    if (property.landArea === null || property.landArea === undefined || String(property.landArea).trim() === "") {
+    if (getPropertyPlotSize(property) === null) {
       return translateOr("GC_PROPERTY_HAS_NO_LAND_AREA", "This property does not have land area (plot size)");
     }
     const usageCategory = property.usageCategory;
@@ -339,6 +384,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
       return false;
     }
     setNoPropertyFound(false);
+    setBillingConfigError("");
     setSelectedProperty(property);
     setValue("propertyId", property.propertyId || "");
     return true;
@@ -425,15 +471,43 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
     setSelectedProperty(null);
     setSearchResults([]);
     setNoPropertyFound(false);
+    setBillingConfigError("");
     setPropertyId(null); // prevent auto fetch
   };
 
-  const filterAmountData = (propertyType) => {
-    const freq = watch("frequency")?.name;
-    const filterData = amountData?.["gc-services-calculation"]?.GCBillingSlab;
-    const finalData = filterData?.filter((item) => item.billingCycle === freq && item.buildingType === propertyType?.usageCategory);
-    setValue("defAmount", finalData[0]?.minimumCharge);
+  const filterAmountData = (propertyType, frequencyOverride) => {
+    if (amountDataLoading) return;
+    const freq = frequencyOverride ?? watch("frequency")?.name;
+    const billingSlabs = amountData?.["gc-services-calculation"]?.GCBillingSlab;
+    const calculationAttributes = amountData?.["gc-services-calculation"]?.CalculationAttribute;
+    const { amount, error: billingError } = resolveGCBillingAmount({
+      billingSlabs,
+      calculationAttributes,
+      billingCycle: freq,
+      buildingType: propertyType?.usageCategory,
+      plotSize: getPropertyPlotSize(selectedProperty),
+    });
+
+    setValue("defAmount", amount);
+    if (billingError) {
+      setBillingConfigError(billingError);
+      setError(billingError);
+      setShowToast(true);
+    } else {
+      setBillingConfigError("");
+    }
   };
+
+  useEffect(() => {
+    if (!selectedProperty || amountDataLoading) return;
+    const selectedUnit = watch("unitId");
+    const selectedFreq = watch("frequency");
+    const currentAmount = watch("defAmount");
+    const isAmountEmpty = currentAmount === "" || currentAmount === null || currentAmount === undefined;
+    if (selectedUnit && selectedFreq && isAmountEmpty) {
+      filterAmountData(selectedUnit, selectedFreq?.name);
+    }
+  }, [selectedProperty, amountDataLoading, amountData]);
 
   const handleModalData = (e) => {
     setIsRented(e.target.checked);
@@ -646,6 +720,10 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
                         className="form-field gc-style-648149cea2"
                         select={(e) => {
                           props.onChange(e);
+                          const selectedUnit = watch("unitId");
+                          if (selectedUnit) {
+                            filterAmountData(selectedUnit, e?.name);
+                          }
                         }}
                         selected={props.value}
                         option={FreqType?.["gc-services-masters"]?.GarbageCollectionFrequency}
@@ -729,6 +807,9 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
                         className="form-field gc-style-648149cea2"
                         select={(e) => {
                           props.onChange(e);
+                          setValue("unitId", null);
+                          setValue("defAmount", "");
+                          setBillingConfigError("");
                         }}
                         selected={props.value}
                         option={uniqueFloors}
@@ -799,7 +880,7 @@ const CHBCitizenSecond = ({ onGoBack, goNext, currentStepData, t }) => {
         {/* </div> */}
         <ActionBar>
           <SubmitBar className="gc-style-84b5441470" label="Back" onSubmit={onGoBack} />
-          <SubmitBar label="Next" submit="submit" disabled={getActiveStatus || !selectedProperty} />
+          <SubmitBar label="Next" submit="submit" disabled={getActiveStatus || !selectedProperty || Boolean(billingConfigError)} />
         </ActionBar>
       </form>
       {showPropertyModal && searchResults?.length > 1 && (

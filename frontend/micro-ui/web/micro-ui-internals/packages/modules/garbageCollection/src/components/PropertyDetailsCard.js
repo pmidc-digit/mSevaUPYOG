@@ -1,4 +1,5 @@
 import React from "react";
+import { getPropertyPlotSize } from "../utils";
 
 // Uses the shared digit-details-* classes (same design as the HRMS employee details hero).
 
@@ -38,11 +39,12 @@ const PropertyDetailsCard = ({ property, t }) => {
 
   const units = property.units || [];
   const floorCount = new Set(units.map((unit) => unit?.floorNo)).size;
+  const plotSize = getPropertyPlotSize(property);
 
   const details = [
     { label: translateWithFallback(t, "GC_PROPERTY_TYPE", "Property Type"), value: formatCode(property.propertyType) },
     { label: translateWithFallback(t, "GC_PROPERTY_USAGE", "Usage"), value: formatCode(property.usageCategory) },
-    { label: translateWithFallback(t, "GC_PROPERTY_LAND_AREA", "Land Area"), value: property.landArea ? `${property.landArea} sq. yards` : null },
+    { label: translateWithFallback(t, "GC_PROPERTY_LAND_AREA", "Land Area"), value: plotSize ? `${plotSize} sq. yards` : null },
     { label: translateWithFallback(t, "GC_PROPERTY_UNITS", "Units"), value: units.length || null },
     { label: translateWithFallback(t, "GC_PROPERTY_FLOORS", "Floors"), value: floorCount || null },
     { label: translateWithFallback(t, "GC_PROPERTY_OWNERSHIP", "Ownership"), value: formatCode(property.ownershipCategory) },

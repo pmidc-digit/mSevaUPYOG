@@ -31,6 +31,7 @@ import org.egov.demand.web.contract.DemandRequest;
 import org.egov.demand.web.validator.DemandValidatorV1;
 import org.egov.mdms.model.MdmsCriteriaReq;
 import org.egov.demand.repository.BillRepositoryV2;
+import org.egov.tracer.model.CustomException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -93,6 +94,10 @@ public class ReceiptServiceV2 {
 
 		DemandCriteria demandCriteria = DemandCriteria.builder().demandId(demandIds).tenantId(tenantId).build();
 		List<Demand> demandsToBeUpdated = demandService.getDemands(demandCriteria, requestInfo);
+		if (CollectionUtils.isEmpty(demandsToBeUpdated)) {
+			throw new CustomException("NO_ACTIVE_DEMANDS_FOUND",
+					"No active demands found in billing DB for demandIds: " + demandIds);
+		}
 		Map<String, Demand> demandIdMap = demandsToBeUpdated.stream().collect(Collectors.toMap(Demand::getId, Function.identity()));
 		DocumentContext mdmsData = getTaxHeadMaster(tenantId,billRequest.getRequestInfo());
 

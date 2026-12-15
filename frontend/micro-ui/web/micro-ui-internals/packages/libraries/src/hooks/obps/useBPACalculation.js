@@ -7,6 +7,7 @@ export const useBPACalculation = ({ payload, enabled = true, queryKey }) => {
     async () => await Digit.OBPSService.bpaCalculate(payload),
     {
       enabled: !!payload && enabled,
+      refetchOnWindowFocus: false,
     }
   );
 };

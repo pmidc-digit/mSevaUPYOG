@@ -1167,3 +1167,36 @@ export const getReceiptUrl = async (fileStoreId, tenantId, stateId) => {
 
   return url;
 };
+
+/**
+ * Attaches FastTrack SSO identifiers (`iPin`, `appid`) into `tradeLicenseDetail.additionalDetail`
+ * only for citizen flows when non-empty values exist in localStorage.
+ */
+export const withFastTrackAdditionalDetails = (licensePayload = {}) => {
+  if (typeof window === "undefined") return licensePayload;
+  if (!window.location.pathname.includes("/citizen")) return licensePayload;
+
+  const readStoredValue = (key) => {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === "undefined" || trimmed === "null") return null;
+    return trimmed;
+  };
+
+  const iPin = readStoredValue("iPin");
+  const appid = readStoredValue("appid");
+  if (!iPin && !appid) return licensePayload;
+
+  return {
+    ...licensePayload,
+    tradeLicenseDetail: {
+      ...(licensePayload.tradeLicenseDetail || {}),
+      additionalDetail: {
+        ...(licensePayload.tradeLicenseDetail?.additionalDetail || {}),
+        ...(iPin ? { iPin } : {}),
+        ...(appid ? { appid } : {}),
+      },
+    },
+  };
+};

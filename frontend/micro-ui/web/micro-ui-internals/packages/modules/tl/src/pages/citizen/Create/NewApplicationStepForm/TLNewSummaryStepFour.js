@@ -5,6 +5,7 @@ import { FormComposer, Toast } from "@mseva/digit-ui-react-components";
 import { UPDATE_tlNewApplication } from "../../../../redux/action/TLNewApplicationActions";
 import { useHistory, useLocation } from "react-router-dom";
 import { Loader } from "../../../../components/Loader";
+import { withFastTrackAdditionalDetails } from "../../../../utils";
 
 //   const dispatch = useDispatch();
 //   const currentStepData = useSelector(function (state) {
@@ -141,7 +142,7 @@ const TLNewSummaryStepFour = ({ config, onGoNext, onBackClick, t }) => {
       resumePayload.calculation = { ...(resumePayload.calculation || {}), applicationNumber: resumePayload.applicationNumber };
       setLoader(true);
       try {
-        const response = await Digit.TLService.update({ Licenses: [resumePayload] }, tenantId);
+        const response = await Digit.TLService.update({ Licenses: [withFastTrackAdditionalDetails(resumePayload)] }, tenantId);
         setLoader(false);
         return response?.ResponseInfo?.status === "successful";
       } catch (error) {
@@ -158,7 +159,7 @@ const TLNewSummaryStepFour = ({ config, onGoNext, onBackClick, t }) => {
     formdata.action = "APPLY";
     setLoader(true);
     try {
-      const response = await Digit.TLService.update({ Licenses: [formdata] }, tenantId);
+      const response = await Digit.TLService.update({ Licenses: [withFastTrackAdditionalDetails(formdata)] }, tenantId);
       setLoader(false);
       return response?.ResponseInfo?.status === "successful";
     } catch (error) {

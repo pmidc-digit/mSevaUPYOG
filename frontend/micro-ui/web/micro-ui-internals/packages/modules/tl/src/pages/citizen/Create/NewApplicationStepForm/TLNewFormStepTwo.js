@@ -4,7 +4,7 @@ import { useHistory, useLocation } from "react-router-dom";
 
 import { FormComposer, Toast } from "@mseva/digit-ui-react-components";
 import { UPDATE_tlNewApplication } from "../../../../redux/action/TLNewApplicationActions";
-import { convertDateToEpoch } from "../../../../utils";
+import { convertDateToEpoch, withFastTrackAdditionalDetails } from "../../../../utils";
 import { Loader } from "../../../../components/Loader";
 
 const areFormValuesEqual = (left = {}, right = {}) => {
@@ -422,7 +422,7 @@ const TLNewFormStepTwo = ({ config, onGoNext, onBackClick, t }) => {
 
     setLoader(true);
     try {
-      const response = await Digit.TLService.create({ Licenses: [formData] }, tenantId);
+      const response = await Digit.TLService.create({ Licenses: [withFastTrackAdditionalDetails(formData)] }, tenantId);
       if (response?.ResponseInfo?.status === "successful") {
         dispatch(UPDATE_tlNewApplication("CreatedResponse", response.Licenses[0]));
 
@@ -584,7 +584,7 @@ const TLNewFormStepTwo = ({ config, onGoNext, onBackClick, t }) => {
       gstNo: TraidDetails?.tradedetils?.[0]?.gstNo || payload.tradeLicenseDetail.additionalDetail?.gstNo,
     };
 
-    dispatch(UPDATE_tlNewApplication("ResumePayload", payload));
+    dispatch(UPDATE_tlNewApplication("ResumePayload", withFastTrackAdditionalDetails(payload)));
   };
 
   function onGoBack(data) {

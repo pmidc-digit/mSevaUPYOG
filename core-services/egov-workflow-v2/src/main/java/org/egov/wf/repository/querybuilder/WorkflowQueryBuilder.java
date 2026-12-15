@@ -4,6 +4,7 @@ import static java.util.Objects.isNull;
 
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import lombok.extern.slf4j.Slf4j;
@@ -614,6 +615,21 @@ public class WorkflowQueryBuilder {
 		return query;
 	}
 
+    private void appendExcludedTenantConditions(StringBuilder builder, List<Object> preparedStmtList) {
+        List<String> excludedTenants = (config != null)
+                ? config.getExcludedNotificationTenantList()
+                : Collections.singletonList("pb.testing");
+        if (CollectionUtils.isEmpty(excludedTenants)) {
+            return;
+        }
+        for (String excluded : excludedTenants) {
+            builder.append("AND COALESCE(LOWER(pi.tenantid), '') != ? ");
+            preparedStmtList.add(excluded);
+            builder.append("AND COALESCE(LOWER(pi.tenantid), '') NOT LIKE ? ");
+            preparedStmtList.add(excluded + ".%");
+        }
+    }
+
     public String getActiveAssignedProcessInstanceIdsQuery(ProcessInstanceReminderCriteria criteria, List<Object> preparedStmtList) {
         StringBuilder builder = new StringBuilder();
         builder.append("SELECT DISTINCT pi.id FROM eg_wf_processinstance_v2 pi ");
@@ -625,6 +641,7 @@ public class WorkflowQueryBuilder {
         builder.append("    EXISTS (SELECT 1 FROM eg_wf_assignee_v2 asg WHERE asg.processinstanceid = pi.id AND asg.assignee IS NOT NULL AND asg.assignee != '') ");
         builder.append("    OR (pi.assignee IS NOT NULL AND pi.assignee != '') ");
         builder.append(") ");
+        appendExcludedTenantConditions(builder, preparedStmtList);
 
         if (criteria != null) {
             if (StringUtils.isNotBlank(criteria.getAssignee())) {
@@ -678,6 +695,7 @@ public class WorkflowQueryBuilder {
         builder.append("    EXISTS (SELECT 1 FROM eg_wf_assignee_v2 asg WHERE asg.processinstanceid = pi.id AND asg.assignee IS NOT NULL AND asg.assignee != '') ");
         builder.append("    OR (pi.assignee IS NOT NULL AND pi.assignee != '') ");
         builder.append(") ");
+        appendExcludedTenantConditions(builder, preparedStmtList);
 
         if (criteria != null) {
             if (StringUtils.isNotBlank(criteria.getAssignee())) {
@@ -750,6 +768,7 @@ public class WorkflowQueryBuilder {
         builder.append("    (asg.assignee IS NOT NULL AND asg.assignee != '') ");
         builder.append("    OR (pi.assignee IS NOT NULL AND pi.assignee != '') ");
         builder.append(") ");
+        appendExcludedTenantConditions(builder, preparedStmtList);
 
         if (criteria != null) {
             if (StringUtils.isNotBlank(criteria.getAssignee())) {

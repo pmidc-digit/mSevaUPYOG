@@ -5,6 +5,7 @@ import com.jayway.jsonpath.JsonPath;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.egov.common.contract.request.RequestInfo;
+import org.egov.common.contract.request.Role;
 import org.egov.common.contract.request.User;
 import org.egov.wf.config.WorkflowConfig;
 import org.egov.wf.producer.Producer;
@@ -92,6 +93,43 @@ public class WorkflowNotificationService {
     }
 
     /**
+     * Checks whether workflow notifications are excluded for the given tenant (e.g. testing ULB).
+     */
+    public boolean isExcludedTenant(String tenantId) {
+        return config != null && config.isExcludedNotificationTenant(tenantId);
+    }
+
+    /**
+     * Returns true if the recipient belongs to an excluded testing ULB (either via user.tenantId
+     * or via employee roles all belonging to excluded testing tenants).
+     */
+    public boolean isExcludedTestingUser(User user) {
+        if (user == null || config == null) {
+            return false;
+        }
+        if (isExcludedTenant(user.getTenantId())) {
+            return true;
+        }
+        if (!isCitizen(user) && !CollectionUtils.isEmpty(user.getRoles())) {
+            boolean hasAnyRoleTenant = false;
+            boolean allRolesExcluded = true;
+            for (Role role : user.getRoles()) {
+                if (role != null && StringUtils.isNotBlank(role.getTenantId())) {
+                    hasAnyRoleTenant = true;
+                    if (!isExcludedTenant(role.getTenantId())) {
+                        allRolesExcluded = false;
+                        break;
+                    }
+                }
+            }
+            if (hasAnyRoleTenant && allRolesExcluded) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Sends SMS and Email notifications to assigned users (employees or citizens) upon workflow process transition.
      * Messages are strictly extracted from the localization service. If a template is not present
      * in localization, sending is silently skipped without logging warnings or errors.
@@ -118,6 +156,10 @@ public class WorkflowNotificationService {
 
                 ProcessInstance pi = psa.getProcessInstanceFromRequest();
                 if (pi == null || CollectionUtils.isEmpty(pi.getAssignes())) {
+                    continue;
+                }
+                if (isExcludedTenant(pi.getTenantId())) {
+                    log.debug("Skipping workflow transition notification for excluded tenant: {}", pi.getTenantId());
                     continue;
                 }
 
@@ -163,6 +205,10 @@ public class WorkflowNotificationService {
         if (pi == null || CollectionUtils.isEmpty(pi.getAssignes())) {
             return;
         }
+        if (isExcludedTenant(pi.getTenantId())) {
+            log.debug("Skipping workflow reminder notification for excluded tenant: {}", pi.getTenantId());
+            return;
+        }
 
         boolean smsEnabled = isReminderSmsEnabled();
         boolean emailEnabled = isReminderEmailEnabled();
@@ -192,7 +238,7 @@ public class WorkflowNotificationService {
         String comment = pi.getComment();
 
         for (User assignee : pi.getAssignes()) {
-            if (assignee == null) {
+            if (assignee == null || isExcludedTestingUser(assignee)) {
                 continue;
             }
 
@@ -235,6 +281,14 @@ public class WorkflowNotificationService {
     public void sendWorkloadDigestNotification(RequestInfo requestInfo, User user, UserWorkloadDigest digest,
                                               String smsDigestTemplate, String emailDigestTemplate) {
         if (user == null || digest == null || digest.getTotalApplications() <= 0) {
+            return;
+        }
+        if (isExcludedTestingUser(user)) {
+            log.debug("Skipping workflow workload digest notification for excluded testing user: {}", user.getUuid());
+            return;
+        }
+        digest.excludeTenants(this::isExcludedTenant);
+        if (digest.getTotalApplications() <= 0) {
             return;
         }
 

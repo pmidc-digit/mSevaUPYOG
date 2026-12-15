@@ -622,8 +622,16 @@ const getFormattedULBName = (ulbCode = "") => {
     // const noc = nocResponse?.Noc;
     const noc = [];
     console.log("edcrInHooks", BPA)
-    const filter = { approvalNo: response?.BPA?.[0]?.approvalNo };
-    const bpaResponse = await OBPSService.BPASearch(tenantId, { ...filter });
+    const rawApprovalNo = response?.BPA?.[0]?.approvalNo;
+    const approvalNo = typeof rawApprovalNo === "string" ? rawApprovalNo.trim() : rawApprovalNo;
+    let bpaResponse = null;
+    if (approvalNo) {
+      try {
+        bpaResponse = await OBPSService.BPASearch(tenantId, { approvalNo });
+      } catch (err) {
+        bpaResponse = null;
+      }
+    }
     const comparisionRep = {
       ocdcrNumber: BPA?.edcrNumber?.includes?.("OCDCR") ? BPA?.edcrNumber : bpaResponse?.BPA?.[0]?.edcrNumber,
       edcrNumber: bpaResponse?.BPA?.[0]?.edcrNumber?.includes?.("OCDCR") ? BPA?.edcrNumber : bpaResponse?.BPA?.[0]?.edcrNumber,

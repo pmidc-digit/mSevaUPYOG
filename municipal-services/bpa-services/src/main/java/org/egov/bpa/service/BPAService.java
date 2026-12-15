@@ -175,7 +175,7 @@ public class BPAService {
 			else if ( ocBpas.get(0).getStatus().equalsIgnoreCase(BPAConstants.STATUS_REVOCATED)) {
 				throw new CustomException(BPAErrorConstants.CREATE_ERROR, "This permit number is revocated you cannot use this permit number");
 			}
-			else if (!ocBpas.get(0).getStatus().equalsIgnoreCase(BPAConstants.STATUS_APPROVED)) {
+			else if (!StringUtils.endsWithIgnoreCase(ocBpas.get(0).getStatus(), BPAConstants.STATUS_APPROVED)) {
 				throw new CustomException(BPAErrorConstants.CREATE_ERROR, "The selected permit number still in workflow approval process, Please apply occupancy after completing approval process.");
 			}
 
@@ -647,7 +647,7 @@ public class BPAService {
 			else if ( bpas.get(0).getStatus().equalsIgnoreCase(BPAConstants.STATUS_REVOCATED)) {
 				throw new CustomException(BPAErrorConstants.UPDATE_ERROR, "This permit number is revocated you cannot use this permit number");
 			}
-			else if (!bpas.get(0).getStatus().equalsIgnoreCase(BPAConstants.STATUS_APPROVED)) {
+			else if (!StringUtils.endsWithIgnoreCase(bpas.get(0).getStatus(), BPAConstants.STATUS_APPROVED)) {
 				throw new CustomException(BPAErrorConstants.UPDATE_ERROR, "The selected permit number still in workflow approval process, Please apply occupancy after completing approval process.");
 			}
 			

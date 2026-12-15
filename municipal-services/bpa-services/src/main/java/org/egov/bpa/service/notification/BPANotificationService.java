@@ -187,7 +187,7 @@ public class BPANotificationService {
 				items.add(item);
 				action = Action.builder().actionUrls(items).build();
 			}
-			if(status.equals(APPROVED_STATE) && applicationType.equals(BUILDING_PLAN))
+			if(StringUtils.endsWithIgnoreCase(status, APPROVED_STATE) && applicationType.equals(BUILDING_PLAN))
 			{
 				List<ActionItem> items = new ArrayList<>();
 				String actionLink = config.getUiAppHost() + config.getDownloadPermitOrderLink();
@@ -196,7 +196,7 @@ public class BPANotificationService {
 				items.add(item);
 				action = Action.builder().actionUrls(items).build();
 			}
-			if(status.equals(APPROVED_STATE) && applicationType.equals(BUILDING_PLAN_OC))
+			if(StringUtils.endsWithIgnoreCase(status, APPROVED_STATE) && applicationType.equals(BUILDING_PLAN_OC))
 			{
 				List<ActionItem> items = new ArrayList<>();
 				String actionLink = config.getUiAppHost() + config.getDownloadOccupancyCertificateLink();

@@ -786,10 +786,15 @@ public class BookingRepositoryImpl implements BookingRepository {
 		long currentTimeMillis = BookingUtil.getCurrentTimestamp();
 		List<String> bookingIds = fetchBookingIds(currentTimeMillis);
 		List<String> draftIds = fetchDraftId(currentTimeMillis);
+		List<String> pendingPaymentbookingIds = fetchPendingPaymentBookingIds(currentTimeMillis);
 
 		if (bookingIds.isEmpty() && (draftIds == null || draftIds.isEmpty())) {
 			log.info("No expired booking or draft IDs found for deletion.");
-			return;
+		}
+		
+		if (pendingPaymentbookingIds == null || pendingPaymentbookingIds.isEmpty()) {
+		    log.info("Bookings in pending payment not found for deletion.");
+		    return;
 		}
 
 		for (String bookingId : bookingIds) {
@@ -816,6 +821,10 @@ public class BookingRepositoryImpl implements BookingRepository {
 				log.info(rowsDeleted + " expired entry(ies) deleted for booking ID: " + draftId);
 
 			}
+		}
+		
+		for (String bookingId : pendingPaymentbookingIds) {
+			updateBookingSynchronously(bookingId, "", null, BookingStatusEnum.BOOKING_EXPIRED.toString());
 		}
 	}
 
@@ -916,6 +925,22 @@ public class BookingRepositoryImpl implements BookingRepository {
 		jdbcTemplate.update(bookingAuditQuery, bookingapplication.getBookingId());
 
 		jdbcTemplate.update(cartAuditQuery, bookingapplication.getBookingId());
+	}
+	
+	public List<String> fetchPendingPaymentBookingIds(long currentTimeMillis) {
+		String queryDraftId = queryBuilder.getPendingPaymentBookingIdToDelete();
+		if (queryDraftId == null || queryDraftId.isEmpty()) {
+			log.error("Query to fetch booking IDs is null or empty.");
+			return Collections.emptyList();
+		}
+
+		try {
+			return jdbcTemplate.queryForList(queryDraftId,
+					new Object[] { currentTimeMillis, bookingConfiguration.getPendingPaymentTimer() }, String.class);
+		} catch (DataAccessException e) {
+			log.warn("Error fetching Pending Payment booking IDs: " + e.getMessage());
+			return Collections.emptyList();
+		}
 	}
 
 }

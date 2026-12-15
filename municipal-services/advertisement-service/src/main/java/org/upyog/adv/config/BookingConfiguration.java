@@ -146,6 +146,10 @@ public class BookingConfiguration {
 
 	@Value("${adv.payment.timer}")
 	private Long paymentTimer;
+	
+	@Value("${adv.pending.payment.timer}")
+	private Long pendingPaymentTimer;
+
 
 	// USER EVENTS
 	@Value("${egov.ui.app.host}")

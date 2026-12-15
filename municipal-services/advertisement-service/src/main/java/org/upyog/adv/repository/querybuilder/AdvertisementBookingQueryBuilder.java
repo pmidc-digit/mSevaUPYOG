@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.upyog.adv.config.BookingConfiguration;
+import org.upyog.adv.enums.BookingStatusEnum;
 import org.upyog.adv.web.models.AdvertisementSearchCriteria;
 import org.upyog.adv.web.models.AdvertisementSlotSearchCriteria;
 
@@ -90,6 +91,8 @@ public class AdvertisementBookingQueryBuilder {
 					+ " AND booking_date <= ?::DATE ";
 		    
 	private static final String FETCH_BOOKINGID_TO_DELETE = "SELECT booking_id FROM eg_adv_payment_timer WHERE ? - createdtime > ?";
+	
+	public static final String FETCH_PENDING_PAYMENT_BOOKINGID_TO_DELETE = "SELECT booking_id FROM eg_adv_booking_detail WHERE booking_status = '" + BookingStatusEnum.PENDING_FOR_PAYMENT +"' AND ? - createdtime > ?";
 	
 	public static final String FETCH_DRAFTID_TO_DELETE = "SELECT draft_id FROM eg_adv_draft_detail WHERE ? - createdtime > ?";
 
@@ -240,6 +243,10 @@ public class AdvertisementBookingQueryBuilder {
 	
 	public String getBookingIdToDelete() {
 		return FETCH_BOOKINGID_TO_DELETE;
+	}
+	
+	public String getPendingPaymentBookingIdToDelete() {
+		return FETCH_PENDING_PAYMENT_BOOKINGID_TO_DELETE;
 	}
 	public String fetchBookingIdForTImer(List<String> bookingIds) {
 	    if (bookingIds == null || bookingIds.isEmpty()) {

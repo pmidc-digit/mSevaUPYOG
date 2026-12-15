@@ -1,6 +1,6 @@
 package org.egov.rl.calculator.util;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import net.minidev.json.JSONArray;
@@ -19,7 +19,9 @@ import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.egov.rl.calculator.util.RLConstants.RL_MASTER_MODULE_NAME;
 
@@ -50,28 +52,38 @@ public class PropertyUtil{
 
 		public List<RLProperty> getCalculateAmount(String propertyId, RequestInfo requestInfo, String tenantId, String moduleName) {
 
-			List<RLProperty> calculateAmount = new ArrayList<RLProperty>();
 			StringBuilder uri = new StringBuilder();
-			uri.append(config.getMdmsHost()).append(config.getMdmsEndpoint());
+			uri.append(config.getRlServiceHost()).append(config.getRlPropertySearchEndpoint());
 
-			MdmsCriteriaReq mdmsCriteriaReq = getMdmsRequestCalculationType(requestInfo, tenantId, moduleName,propertyId);
+			Map<String, Object> searchCriteria = new HashMap<>();
+			searchCriteria.put("tenantId", tenantId);
+			if (StringUtils.isNotBlank(propertyId)) {
+				searchCriteria.put("propertyId", propertyId.trim());
+			}
+			searchCriteria.put("limit", 10L);
 
-			Object o = restRepo.fetchResult(uri, mdmsCriteriaReq);
-		
-			MdmsResponse mdmsResponse = mapper.convertValue(o , MdmsResponse.class);
-			if (mdmsResponse.getMdmsRes().get(RL_MASTER_MODULE_NAME) == null) {
+			Map<String, Object> requestBody = new HashMap<>();
+			requestBody.put("RequestInfo", requestInfo);
+			requestBody.put("searchCriteria", searchCriteria);
+
+			Object responseObj = restRepo.fetchResult(uri, requestBody);
+			if (!(responseObj instanceof Map)) {
 				throw new CustomException("FEE_NOT_AVAILABLE", "Property rent/lease fee is not available.");
 			}
-			JSONArray jsonArray = mdmsResponse.getMdmsRes().get(RL_MASTER_MODULE_NAME).get("RLProperty");
 
-			try {
-				calculateAmount = mapper.readValue(jsonArray.toJSONString(),
-						mapper.getTypeFactory().constructCollectionType(List.class, RLProperty.class));
-			} catch (JsonProcessingException e) {
-				log.info("Exception occured while converting amount for allotment " + e);
+			Map<?, ?> responseMap = (Map<?, ?>) responseObj;
+			Object propsObj = responseMap.get("RLProperties");
+			if (propsObj == null) {
+				throw new CustomException("FEE_NOT_AVAILABLE", "Property rent/lease fee is not available.");
 			}
 
-			return calculateAmount;
+			try {
+				List<RLProperty> calculateAmount = mapper.convertValue(propsObj, new TypeReference<List<RLProperty>>() {});
+				return calculateAmount != null ? calculateAmount : new ArrayList<>();
+			} catch (IllegalArgumentException e) {
+				log.error("Exception occurred while converting property details from rl-services", e);
+				throw new CustomException("FEE_NOT_AVAILABLE", "Property rent/lease fee is not available.");
+			}
 
 		}
 
@@ -94,7 +106,7 @@ public class PropertyUtil{
 			try {
 				calculateAmount = mapper.readValue(jsonArray.toJSONString(),
 						mapper.getTypeFactory().constructCollectionType(List.class, TaxRate.class));
-			} catch (JsonProcessingException e) {
+			} catch (Exception e) {
 				log.info("Exception occured while converting amount for allotment: " + e);
 			}
 
@@ -102,27 +114,7 @@ public class PropertyUtil{
 
 		}
 
-		private MdmsCriteriaReq getMdmsRequestCalculationType(RequestInfo requestInfo, String tenantId, String moduleName,String propertyId) {
-			
-			MdmsCriteriaReq mdmsCriteriaReq = new MdmsCriteriaReq();
-			mdmsCriteriaReq.setRequestInfo(requestInfo); // from your context
-			
-			MdmsCriteria mdmsCriteria = new MdmsCriteria();
-			mdmsCriteria.setTenantId(tenantId);
-			
-			ModuleDetail moduleDetail = new ModuleDetail();
-			moduleDetail.setModuleName("rentAndLease");
-			MasterDetail masterDetail = new MasterDetail();
-			masterDetail.setName("RLProperty");
-			masterDetail.setFilter("$.[?(@.propertyId == '"+propertyId+"')]");
-			moduleDetail.setMasterDetails(Arrays.asList(masterDetail));
-			mdmsCriteria.setModuleDetails(Arrays.asList(moduleDetail));
-			mdmsCriteriaReq.setMdmsCriteria(mdmsCriteria);			
-			return mdmsCriteriaReq;
-			
-		}
-		
-       private MdmsCriteriaReq getMdmsRequestTaxHead(RequestInfo requestInfo, String tenantId, String moduleName) {
+        private MdmsCriteriaReq getMdmsRequestTaxHead(RequestInfo requestInfo, String tenantId, String moduleName) {
 			
 			MdmsCriteriaReq mdmsCriteriaReq = new MdmsCriteriaReq();
 			mdmsCriteriaReq.setRequestInfo(requestInfo); // from your context

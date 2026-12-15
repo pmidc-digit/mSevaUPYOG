@@ -61,6 +61,8 @@ public class Configurations {
 	private String rlServiceHost;
 	@Value("${egov.rl.search.endpoint}")
 	private String rlSearchEndpoint;
+	@Value("${egov.rl.property.search.endpoint:/rl-services/property/v1/_search}")
+	private String rlPropertySearchEndpoint;
 	@Value("${update.rl.allotment:update-rl-allotment}")
 	private String updateAllotmentTopic;
 	@Value("${demand.generation.batch.size}")

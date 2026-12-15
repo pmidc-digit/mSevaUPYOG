@@ -3,6 +3,7 @@ package org.egov.noc.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -209,10 +210,10 @@ public class EnrichmentService {
 		nocRequest.getNoc().getAuditDetails().setCreatedBy(searchResult.getAuditDetails().getCreatedBy());
 		nocRequest.getNoc().getAuditDetails().setCreatedTime(searchResult.getAuditDetails().getCreatedTime());
 
-		if ("E-SIGNED".equalsIgnoreCase(nocRequest.getNoc().getApplicationStatus())
+		String applicationStatus = nocRequest.getNoc().getApplicationStatus();
+		if (applicationStatus != null && applicationStatus.trim().toUpperCase(Locale.ROOT).endsWith("E-SIGNED")
 				&& nocRequest.getNoc().getWorkflow() != null
-				&& ("ROLL_BACK_APPROVED".equalsIgnoreCase(nocRequest.getNoc().getWorkflow().getAction())
-						|| "ROLL_BACK_APPROVED".equalsIgnoreCase(nocRequest.getNoc().getWorkflow().getAction()))) {
+				&& "ROLL_BACK_APPROVED".equalsIgnoreCase(nocRequest.getNoc().getWorkflow().getAction())) {
 			if (nocRequest.getNoc().getNocDetails() != null
 					&& nocRequest.getNoc().getNocDetails().getAdditionalDetails() instanceof Map) {
 				((Map<String, Object>) nocRequest.getNoc().getNocDetails().getAdditionalDetails()).put("sanctionLetterFilestoreId", null);

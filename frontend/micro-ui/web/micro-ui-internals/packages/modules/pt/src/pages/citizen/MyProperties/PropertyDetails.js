@@ -3,7 +3,7 @@ import _, { property, values } from "lodash";
 import React, { useEffect, useState,Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { useHistory, useParams } from "react-router-dom";
-import ApplicationDetailsTemplate from "../../../../../templates/ApplicationDetails";
+import ApplicationDetailsTemplate from "../../../../../templates/PTApplicationDetails";
 import PropertyOwnerHistory from "./propertyOwnerHistory";
 import { TransferOwnership } from "../../../pageComponents/TransferOwnership";
 import getPTAcknowledgementData from "../../../getPTAcknowledgementData";
@@ -270,19 +270,22 @@ const PropertyDetails = () => {
         asSectionHeader: true,
        // additionalDetails:{billingInfo:fetchBillData?.Bill},
         belowComponent: () => (
-          <div style={{ display: "flex", textAlign : "center",  gap: "15px", flexWrap: "wrap" }}>
-            <LinkLabel
+          <div className="digit-details-inline-actions">
+            <button
+              type="button"
+              className="digit-details-btn digit-details-btn--primary"
               onClick={() => {
                !isEmployee ?
                 history.push( `/digit-ui/citizen/payment/collect/PT/${applicationNumber}?tenantId=${applicationDetails?.tenantId}`)
                 :
                 history.push( `/digit-ui/employee/payment/collect/PT/${applicationNumber}?tenantId=${applicationDetails?.tenantId}`)
               }}
-              style={isMobile ? { marginTop: "15px", marginLeft: "0px", border: '1px solid', padding: '8px', minWidth: '100px', borderRadius: '8px', backgroundColor: '#2947a3', color: 'white', cursor: 'pointer', textDecoration: 'none' } : { marginTop: "15px", border: '1px solid', padding: '8px', minWidth: '100px', borderRadius: '8px', backgroundColor: '#2947a3', color: 'white', cursor: 'pointer', textDecoration: 'none' }}
             >
               {t("PT_PAY_DUE")}
-            </LinkLabel>
-            <LinkLabel
+            </button>
+            <button
+              type="button"
+              className="digit-details-btn digit-details-btn--outline"
               onClick={() => {
                 const element = document.getElementById("payment-history");
                 if (element) {
@@ -298,10 +301,15 @@ const PropertyDetails = () => {
                   history.push({ pathname: `/digit-ui/citizen/pt/payment-details/${applicationNumber}`, state: { tenantId: appDetailsToShow?.applicationData?.tenantId } });
                 }
               }}
-              style={isMobile ? { marginTop: "15px", marginLeft: "0px", border: '1px solid', padding: '8px', minWidth: '150px', borderRadius: '8px' } : { marginTop: "15px", border: '1px solid', padding: '8px', minWidth: '150px', borderRadius: '8px' }}
             >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z" />
+                <line x1="8" y1="8" x2="16" y2="8" />
+                <line x1="8" y1="12" x2="16" y2="12" />
+                <line x1="8" y1="16" x2="12" y2="16" />
+              </svg>
               {t("PT_VIEW_PAYMENT")}
-            </LinkLabel>
+            </button>
           </div>
         ),
         values: [

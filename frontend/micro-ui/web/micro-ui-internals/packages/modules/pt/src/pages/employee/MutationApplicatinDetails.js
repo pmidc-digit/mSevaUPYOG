@@ -6,14 +6,14 @@ import getPTAcknowledgementData from "../../getPTAcknowledgementData";
 import PropertyDocument from "../../pageComponents/PropertyDocument";
 import PTWFApplicationTimeline from "../../pageComponents/PTWFApplicationTimeline";
 import { getCityLocale, getPropertyTypeLocale, propertyCardBodyStyle, getMohallaLocale } from "../../utils";
-import ApplicationDetailsActionBar from "../../../../templates/ApplicationDetails/components/ApplicationDetailsActionBar";
-import ActionModal from "../../../../templates/ApplicationDetails/Modal";
+import ApplicationDetailsActionBar from "../../../../templates/PTApplicationDetails/components/ApplicationDetailsActionBar";
+import ActionModal from "../../../../templates/PTApplicationDetails/Modal";
 import { newConfigMutate } from "../../config/Mutate/config";
 import _ from "lodash";
 import get from "lodash/get";
 import { pdfDownloadLink } from "../../utils";
 import { useQuery, useQueryClient } from "react-query";
-import ApplicationDetailsToast from "../../../../templates/ApplicationDetails/components/ApplicationDetailsToast";
+import ApplicationDetailsToast from "../../../../templates/PTApplicationDetails/components/ApplicationDetailsToast";
 const MutationApplicationDetails = ({ propertyId, acknowledgementIds, workflowDetails, mutate, showToast, setShowToast, closeToast }) => {
   const { t } = useTranslation();
   const [displayMenu, setDisplayMenu] = useState(false);

@@ -3,7 +3,7 @@ import _ from "lodash";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHistory, useParams } from "react-router-dom";
-import ApplicationDetailsTemplate from "../../../../templates/ApplicationDetails";
+import ApplicationDetailsTemplate from "../../../../templates/PTApplicationDetails";
 import PropertyOwnerHistory from "../citizen/MyProperties/propertyOwnerHistory";
 import usePropertyAPI from "../../../../../libraries/src/hooks/pt/usePropertyAPI";
 import UpdateSurveyId from "./updateSurveyId";
@@ -318,7 +318,10 @@ const PropertyDetails = () => {
           asSectionHeader: true,
           isDuesSection: true,
           belowComponent: () => (
-            <LinkLabel
+            <div className="digit-details-inline-actions">
+            <button
+              type="button"
+              className="digit-details-btn digit-details-btn--outline"
               onClick={() => {
                 const element = document.getElementById("payment-history");
                 if (element) {
@@ -334,10 +337,16 @@ const PropertyDetails = () => {
                   history.push({ pathname: `/digit-ui/employee/pt/payment-details/${applicationNumber}`});
                 }
               }}
-               style={isMobile ? { marginTop: "15px", marginLeft: "0px", border: '1px solid', padding: '8px', minWidth: '150px', borderRadius: '8px' } : { marginTop: "15px", border: '1px solid', padding: '8px', minWidth: '150px', borderRadius: '8px' }}
             >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z" />
+                <line x1="8" y1="8" x2="16" y2="8" />
+                <line x1="8" y1="12" x2="16" y2="12" />
+                <line x1="8" y1="16" x2="12" y2="16" />
+              </svg>
               {t("PT_VIEW_PAYMENT")}
-            </LinkLabel>
+            </button>
+            </div>
           ),
           values: [
             {

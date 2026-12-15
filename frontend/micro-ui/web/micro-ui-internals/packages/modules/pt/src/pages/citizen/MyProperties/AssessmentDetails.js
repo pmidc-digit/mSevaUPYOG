@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo, Fragment } from "react";
 import { useTranslation } from "react-i18next";
-import ApplicationDetailsTemplate from "../../../../../templates/ApplicationDetails";
-import PropertyDocuments from "../../../../../templates/ApplicationDetails/components/PropertyDocuments";
+import ApplicationDetailsTemplate from "../../../../../templates/PTApplicationDetails";
+import PropertyDocuments from "../../../../../templates/PTApplicationDetails/components/PropertyDocuments";
 
 import { useParams, useLocation, useHistory } from "react-router-dom";
 import { ActionBar, Header, Loader, SubmitBar, Card, CardSubHeader, CardSectionHeader, LinkLabel, CardLabel, CardHeader, CardText, CheckBox } from "@mseva/digit-ui-react-components";

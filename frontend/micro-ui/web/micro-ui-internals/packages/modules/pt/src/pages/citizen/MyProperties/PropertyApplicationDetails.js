@@ -3,11 +3,11 @@ import _ from "lodash";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHistory, useParams,useLocation } from "react-router-dom";
-import PropertyDocuments from "../../../../../templates/ApplicationDetails/components/PropertyDocuments";
-import PropertyOwners from "../../../../../templates/ApplicationDetails/components/PropertyOwners";
-import PropertyFloors from "../../../../../templates/ApplicationDetails/components/PropertyFloors";
-import DocumentsPreview from "../../../../../templates/ApplicationDetails/components/DocumentsPreview";
-import PropertyEstimates from "../../../../../templates/ApplicationDetails/components/PropertyEstimates";
+import PropertyDocuments from "../../../../../templates/PTApplicationDetails/components/PropertyDocuments";
+import PropertyOwners from "../../../../../templates/PTApplicationDetails/components/PropertyOwners";
+import PropertyFloors from "../../../../../templates/PTApplicationDetails/components/PropertyFloors";
+import DocumentsPreview from "../../../../../templates/PTApplicationDetails/components/DocumentsPreview";
+import PropertyEstimates from "../../../../../templates/PTApplicationDetails/components/PropertyEstimates";
 import PropertyOwnerHistory from "./propertyOwnerHistory";
 // Can be rendered via route (reads :id param + location.state) or embedded (e.g. in a modal) by passing props
 export const PropertyApplicationDetails = ({ applicationNumber: applicationNumberProp, propertyId: propertyIdProp } = {}) => {

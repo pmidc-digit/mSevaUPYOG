@@ -116,7 +116,7 @@ function PTSummaryEmployee({ formData, t }) {
                 {/* 1. Transferor Details */}
                 <Card className="summary-section" style={{ padding: "20px", marginBottom: "20px", borderRadius: "8px", border: "1px solid #E4E7EB" }}>
                   <h3 style={{ fontSize: "16px", fontWeight: "600", color: "#1C1D1F", borderBottom: "1px solid #E4E7EB", paddingBottom: "12px", marginBottom: "16px" }}>
-                    {t("Transferor Details")}
+                    {t("Transferor Detailsgfdggdf")}
                   </h3>
                   {isInstitutionalOwnership ? (
                     // Institutional: institution-level fields live on originalData.institution, not on owner objects

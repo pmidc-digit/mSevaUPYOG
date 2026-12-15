@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useHistory, useParams } from "react-router-dom";
 import PropertyDocument from "../../../pageComponents/PropertyDocument";
 import { getCityLocale, getPropertyTypeLocale, stringReplaceAll } from "../../../utils";
-import ActionModal from "../../../../../templates/ApplicationDetails/Modal/index"
+import ActionModal from "../../../../../templates/PTApplicationDetails/Modal/index"
 import ArrearSummary from "../../../../../common/src/payments/citizen/bills/routes/bill-details/arrear-summary";
 const setBillData = async (tenantId, propertyIds, updatefetchBillData, updateCanFetchBillData) => {
   const assessmentData = await Digit.PTService.assessmentSearch({ tenantId, filters: { propertyIds } });
@@ -292,7 +292,10 @@ const handleClick=()=>{
           <StatusTable>
             <Row className="border-none" label={t("PT_PROPERTY_PTUID")} text={`${property.propertyId || t("CS_NA")}`} /* textStyle={{ whiteSpace: "pre" }} */ />
             <Row className="border-none" label={t("CS_COMMON_TOTAL_AMOUNT_DUE")} text={`₹${t(getBillAmount(fetchBillData))}`} />
-            <LinkLabel
+            <div className="digit-details-inline-actions">
+            <button
+              type="button"
+              className="digit-details-btn digit-details-btn--outline"
             onClick={() => {
               const element = document.getElementById("payment-history");
               if (element) {
@@ -308,10 +311,16 @@ const handleClick=()=>{
                 history.push({ pathname: `/digit-ui/citizen/pt/payment-details/${property?.propertyId}`, state: { tenantId: property?.tenantId } });
               }
             }}
-            style={isMobile ? { marginTop: "15px", marginLeft: "0px" } : { marginTop: "15px" }}
           >
-            {t("PT_VIEW_PAYMENT")}
-          </LinkLabel>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z" />
+                <line x1="8" y1="8" x2="16" y2="8" />
+                <line x1="8" y1="12" x2="16" y2="12" />
+                <line x1="8" y1="16" x2="12" y2="16" />
+              </svg>
+              {t("PT_VIEW_PAYMENT")}
+          </button>
+            </div>
           </StatusTable>
           <ArrearSummary bill={fetchBillData.Bill?.[0]} />
           <CardSubHeader>{t("PT_PROPERTY_ADDRESS_SUB_HEADER")}</CardSubHeader>

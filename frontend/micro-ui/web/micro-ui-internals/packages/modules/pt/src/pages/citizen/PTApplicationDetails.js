@@ -11,7 +11,7 @@ import PTCitizenFeedbackPopUp from "../../pageComponents/PTCitizenFeedbackPopUp"
 
 import get from "lodash/get";
 import { size } from "lodash";
-import NewApplicationTimeline from "../../../../templates/ApplicationDetails/components/NewApplicationTimeline";
+import NewApplicationTimeline from "../../../../templates/PTApplicationDetails/components/NewApplicationTimeline";
 
 const PTApplicationDetails = () => {
   const { t } = useTranslation();

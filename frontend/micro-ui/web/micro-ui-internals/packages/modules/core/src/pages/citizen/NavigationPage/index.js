@@ -263,6 +263,7 @@ const NavigationApp = ({ stateCode }) => {
       }
 
       Digit.SessionStorage.set("CITIZEN.COMMON.HOME.CITY", city);
+      localStorage.setItem("CITIZEN.CITY", city?.code);
       Digit.SessionStorage.set("citizen.userRequestObject", user);
       Digit.UserService.setUser(user);
       setCitizenDetail(user?.info, user?.access_token);

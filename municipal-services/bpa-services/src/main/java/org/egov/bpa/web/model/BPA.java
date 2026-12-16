@@ -136,7 +136,7 @@ public class BPA   {
   }
 
   public BPA approvalNo(String approvalNo) {
-    this.approvalNo = approvalNo;
+    this.approvalNo = (approvalNo != null && approvalNo.trim().isEmpty()) ? null : approvalNo;
     return this;
   }
 
@@ -151,7 +151,7 @@ public class BPA   {
   }
 
   public void setApprovalNo(String approvalNo) {
-    this.approvalNo = approvalNo;
+    this.approvalNo = (approvalNo != null && approvalNo.trim().isEmpty()) ? null : approvalNo;
   }
 
   public BPA accountId(String accountId) {

@@ -521,8 +521,10 @@ public class BPAService {
 										&& !role.equalsIgnoreCase("SYSTEM"))
 								.collect(Collectors.toList());
 
-					// Skip HRMS assignee search if payload from frontend already provides assignees
-					if (isAssigneeFromPayload) {
+					// Skip HRMS assignee search if payload from frontend already provides assignees (except SEND_TO_CITIZEN)
+					boolean isSendToCitizen = BPAConstants.ACTION_SEND_TO_CITIZEN
+							.equalsIgnoreCase(bpa.getWorkflow().getAction());
+					if (isAssigneeFromPayload && !isSendToCitizen) {
 						log.info("Skipping assignee search — using assignees from payload: {}",
 								bpa.getWorkflow().getAssignes());
 					} else if (nextState != null && !CollectionUtils.isEmpty(nextState.getActions())) {

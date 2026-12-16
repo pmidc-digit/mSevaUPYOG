@@ -38,6 +38,9 @@ public class PaymentAutoResettleResponse {
 	@JsonProperty("resettledPaymentIds")
 	private List<String> resettledPaymentIds;
 
+	@JsonProperty("resettledReceiptNumbers")
+	private List<String> resettledReceiptNumbers;
+
 	@JsonProperty("failedPaymentIds")
 	private List<String> failedPaymentIds;
 

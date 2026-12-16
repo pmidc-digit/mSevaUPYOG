@@ -56,8 +56,8 @@ import lombok.extern.slf4j.Slf4j;
 public class DemandQueryBuilder {
 	
 
-	public static final String PAYMENT_BACKUPDATE_AUDIT_INSERT_QUERY = "INSERT INTO egbs_payment_backupdate_audit (paymentid, isbackupdatesuccess, isreceiptcancellation, errorMessage)"
-			+ " VALUES (?,?,?,?);";
+	public static final String PAYMENT_BACKUPDATE_AUDIT_INSERT_QUERY = "INSERT INTO egbs_payment_backupdate_audit (paymentid, isbackupdatesuccess, isreceiptcancellation, errorMessage, createdtime, lastmodifiedtime)"
+			+ " VALUES (?,?,?,?,?,?);";
 	
 	public static final String PAYMENT_BACKUPDATE_AUDIT_SEARCH_QUERY = "SELECT paymentid FROM egbs_payment_backupdate_audit where paymentid=? AND isbackupdatesuccess=? AND isreceiptcancellation=?;";
 

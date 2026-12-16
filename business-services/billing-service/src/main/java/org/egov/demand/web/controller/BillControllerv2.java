@@ -2,6 +2,7 @@ package org.egov.demand.web.controller;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -179,5 +180,22 @@ public class BillControllerv2 {
 		
 		BillResponseV2 billResponse = billService.reconcileBill(criteria, requestInfoWrapper.getRequestInfo());
 		return new ResponseEntity<>(billResponse, HttpStatus.OK);
+	}
+
+	@PostMapping("_failedbackupdates")
+	@ResponseBody
+	public ResponseEntity<?> getFailedBackUpdates(
+			@RequestBody(required = false) RequestInfoWrapper requestInfoWrapper,
+			@RequestParam(required = false) Integer limit,
+			@RequestParam(required = false) Integer maxRetries,
+			@RequestParam(required = false) Long fromTime,
+			@RequestParam(required = false) Long toTime) {
+
+		List<String> paymentIds = billService.getFailedBackUpdatePaymentIds(limit, maxRetries, fromTime, toTime);
+		RequestInfo requestInfo = requestInfoWrapper != null ? requestInfoWrapper.getRequestInfo() : null;
+		Map<String, Object> responseMap = new HashMap<>();
+		responseMap.put(Constants.RESPONSEINFO_STRING, responseFactory.getResponseInfo(requestInfo, HttpStatus.OK));
+		responseMap.put("paymentIds", paymentIds);
+		return new ResponseEntity<>(responseMap, HttpStatus.OK);
 	}
 }

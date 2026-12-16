@@ -1191,4 +1191,8 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 		}
 	}
 
+	public List<String> getFailedBackUpdatePaymentIds(Integer limit, Integer maxRetries, Long fromTime, Long toTime) {
+		return demandService.getFailedBackUpdatePaymentIds(limit, maxRetries, fromTime, toTime);
+	}
+
 }

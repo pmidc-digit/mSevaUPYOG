@@ -3,6 +3,7 @@ package org.egov.collection.service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -116,6 +117,7 @@ public class PaymentResettleService {
 
 		PaymentDetail primaryDetail = payment.getPaymentDetails().get(0);
 		String originalBillId = primaryDetail.getBillId();
+		String receiptNumber = primaryDetail.getReceiptNumber();
 		if (StringUtils.isEmpty(originalBillId)) {
 			throw new CustomException("INVALID_BILL_ID", "Payment detail does not have an associated bill ID");
 		}
@@ -195,6 +197,7 @@ public class PaymentResettleService {
 				.id(UUID.randomUUID().toString())
 				.batchId(manualBatchId)
 				.paymentId(payment.getId())
+				.receiptNumber(receiptNumber)
 				.consumerCode(consumerCode)
 				.businessService(businessService)
 				.billId(originalBillId)
@@ -209,6 +212,7 @@ public class PaymentResettleService {
 		// 6. Build and return response
 		ResponseInfo responseInfo = ResponseInfoFactory.createResponseInfoFromRequestInfo(resettleRequest.getRequestInfo(), true);
 		String message = "Payment resettlement initiated successfully for Payment ID: " + payment.getId()
+				+ (receiptNumber != null ? ", Receipt Number: " + receiptNumber : "")
 				+ ", Original Bill ID: " + originalBillId
 				+ (cancelledActiveBillId != null ? ", Cancelled Phantom Active Bill ID: " + cancelledActiveBillId : "")
 				+ ". Demand and bill settlement event produced to Kafka.";
@@ -249,17 +253,38 @@ public class PaymentResettleService {
 		int limit = (criteria.getLimit() != null && criteria.getLimit() > 0)
 				? criteria.getLimit() : 50;
 
-		log.info("Starting auto-resettlement check for payments created between {} and {}, limit={}",
-				fromTime, toTime, limit);
+		log.info("Starting auto-resettlement check: lookback={} to {}, limit={}, maxRetries={}",
+				fromTime, toTime, limit, criteria.getMaxRetries());
 
-		List<String> candidateIds = paymentRepository.fetchCandidatePaymentIdsForAutoResettle(
+		List<String> failedBackUpdateIds = billingServiceRepository.fetchFailedBackUpdatePaymentIds(
+				requestInfo, limit, criteria.getMaxRetries(), criteria.getFromTime(), criteria.getToTime());
+		List<String> recentCandidateIds = paymentRepository.fetchCandidatePaymentIdsForAutoResettle(
 				fromTime, toTime, criteria.getTenantId(), criteria.getBusinessService(), limit);
+
+		Set<String> mergedIds = new LinkedHashSet<>();
+		if (!CollectionUtils.isEmpty(failedBackUpdateIds)) {
+			mergedIds.addAll(failedBackUpdateIds);
+		}
+		if (!CollectionUtils.isEmpty(recentCandidateIds) && mergedIds.size() < limit) {
+			for (String id : recentCandidateIds) {
+				mergedIds.add(id);
+				if (mergedIds.size() >= limit) {
+					break;
+				}
+			}
+		}
+
+		List<String> candidateIds = new ArrayList<>(mergedIds);
+		if (candidateIds.size() > limit) {
+			candidateIds = candidateIds.subList(0, limit);
+		}
 
 		int totalFound = (candidateIds != null) ? candidateIds.size() : 0;
 		int resettled = 0;
 		int skipped = 0;
 		int failed = 0;
 		List<String> resettledIds = new ArrayList<>();
+		List<String> resettledReceiptNumbers = new ArrayList<>();
 		List<String> failedIds = new ArrayList<>();
 		List<String> messages = new ArrayList<>();
 
@@ -270,21 +295,31 @@ public class PaymentResettleService {
 		List<PaymentResettleDetailAudit> detailAudits = new ArrayList<>();
 
 		if (totalFound > 0) {
-			PaymentSearchCriteria searchCriteria = PaymentSearchCriteria.builder()
-					.ids(new HashSet<>(candidateIds))
-					.tenantId(criteria.getTenantId())
-					.offset(0)
-					.limit(totalFound)
-					.build();
-
-			List<Payment> payments = paymentRepository.fetchPayments(searchCriteria);
+			List<Payment> payments = paymentRepository.fetchPaymentsByIds(candidateIds, criteria.getTenantId());
 
 			for (Payment payment : payments) {
 				String paymentId = payment.getId();
+				String receiptNumber = null;
 				String originalBillId = null;
 				String consumerCode = null;
 				String businessService = null;
 				try {
+					if (payment.getPaymentStatus() != null
+							&& ("CANCELLED".equalsIgnoreCase(payment.getPaymentStatus().toString())
+									|| "DISHONOURED".equalsIgnoreCase(payment.getPaymentStatus().toString()))) {
+						skipped++;
+						continue;
+					}
+
+					if (!StringUtils.isEmpty(criteria.getBusinessService())
+							&& !CollectionUtils.isEmpty(payment.getPaymentDetails())) {
+						String primaryBs = payment.getPaymentDetails().get(0).getBusinessService();
+						if (!criteria.getBusinessService().equalsIgnoreCase(primaryBs)) {
+							skipped++;
+							continue;
+						}
+					}
+
 					boolean needsResettle = false;
 
 					if (!CollectionUtils.isEmpty(payment.getPaymentDetails())) {
@@ -294,6 +329,7 @@ public class PaymentResettleService {
 								continue;
 							}
 							originalBillId = billId;
+							receiptNumber = detail.getReceiptNumber();
 							businessService = detail.getBusinessService();
 							if (detail.getBill() != null) {
 								consumerCode = detail.getBill().getConsumerCode();
@@ -328,6 +364,7 @@ public class PaymentResettleService {
 								.id(UUID.randomUUID().toString())
 								.batchId(batchId)
 								.paymentId(paymentId)
+								.receiptNumber(receiptNumber)
 								.consumerCode(consumerCode)
 								.businessService(businessService)
 								.billId(originalBillId)
@@ -382,8 +419,12 @@ public class PaymentResettleService {
 
 					resettled++;
 					resettledIds.add(paymentId);
+					if (receiptNumber != null) {
+						resettledReceiptNumbers.add(receiptNumber);
+					}
 					String msg = "Successfully resettled payment " + paymentId
-							+ " (originalBillId: " + originalBillId
+							+ (receiptNumber != null ? " (receiptNumber: " + receiptNumber + ", originalBillId: " : " (originalBillId: ")
+							+ originalBillId
 							+ (cancelledActiveBillId != null ? ", cancelledActiveBillId: " + cancelledActiveBillId : "")
 							+ ")";
 					messages.add(msg);
@@ -393,6 +434,7 @@ public class PaymentResettleService {
 							.id(UUID.randomUUID().toString())
 							.batchId(batchId)
 							.paymentId(paymentId)
+							.receiptNumber(receiptNumber)
 							.consumerCode(consumerCode)
 							.businessService(businessService)
 							.billId(originalBillId)
@@ -414,6 +456,7 @@ public class PaymentResettleService {
 							.id(UUID.randomUUID().toString())
 							.batchId(batchId)
 							.paymentId(paymentId)
+							.receiptNumber(receiptNumber)
 							.consumerCode(consumerCode)
 							.businessService(businessService)
 							.billId(originalBillId)
@@ -456,6 +499,7 @@ public class PaymentResettleService {
 				.skipped(skipped)
 				.failed(failed)
 				.resettledPaymentIds(resettledIds)
+				.resettledReceiptNumbers(resettledReceiptNumbers)
 				.failedPaymentIds(failedIds)
 				.messages(messages)
 				.build();

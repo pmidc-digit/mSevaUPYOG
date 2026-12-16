@@ -285,7 +285,79 @@ public class SetBackServiceExtract extends FeatureExtract {
 
     }
 
-        private void extractBasementSetBacks(PlanDetail pl, DXFDocument doc, Block block, SetBack setBack) {
+    /**
+     * Finds a layer by name, tolerant of case and surrounding spaces.
+     * Returns the real layer name as stored in the DXF, or null if absent.
+     */
+    private String resolveLayerName(DXFDocument doc, String expected) {
+        if (expected == null) {
+            return null;
+        }
+        if (doc.containsDXFLayer(expected)) {
+            return expected;
+        }
+        List<String> like = Util.getLayerNamesLike(doc,
+                "(?i)^\\s*" + java.util.regex.Pattern.quote(expected) + "\\s*$");
+        return (like != null && !like.isEmpty()) ? like.get(0) : null;
+    }
+
+    /**
+     * Basement yard layer: BLK_<number>_LVL_<level>_<suffix>. Tries the block number first,
+     * then the block name, each tolerant of case/whitespace. Falls back to the number-based
+     * name so the "not found" log shows what was expected.
+     */
+    private String getBasementLayerName(DXFDocument doc, Block block, SetBack setBack, String suffixKey) {
+        String blk = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX");
+        String lvl = layerNames.getLayerName("LAYER_NAME_LEVEL_NAME_PREFIX");
+        String configured = layerNames.getLayerName(suffixKey);   // may be null/mismatched for side yards
+
+        // standard drawing names, used when the configured one is missing or does not match the DXF
+        String standardRegex;
+        switch (suffixKey) {
+        case "LAYER_NAME_BSMNT_FRONT_YARD":  standardRegex = "BSMNT_FRONT_SETBACK";    break;
+        case "LAYER_NAME_BSMNT_REAR_YARD":   standardRegex = "BSMNT_REAR_SETBACK";     break;
+        case "LAYER_NAME_BSMNT_SIDE_YARD_1": standardRegex = "BSMNT_SIDE_SETBACK_?1";  break;
+        default:                             standardRegex = "BSMNT_SIDE_SETBACK_?2";  break;
+        }
+
+        String[] owners = { String.valueOf(block.getNumber()), String.valueOf(block.getName()) };
+        String firstExpected = null;
+        for (String owner : owners) {
+            String prefix = blk + owner + "_" + lvl + setBack.getLevel() + "_";
+            if (configured != null) {
+                String expected = prefix + configured;
+                if (firstExpected == null) firstExpected = expected;
+                String resolved = resolveLayerName(doc, expected);
+                if (resolved != null) return resolved;
+            }
+            List<String> like = Util.getLayerNamesLike(doc,
+                    "(?i)^\\s*" + java.util.regex.Pattern.quote(prefix) + standardRegex + "\\s*$");
+            if (like != null && !like.isEmpty()) {
+                LOG.info("Basement layer {} resolved by standard name -> {}", suffixKey, like.get(0));
+                return like.get(0);
+            }
+        }
+        if (firstExpected == null) {
+            firstExpected = blk + block.getNumber() + "_" + lvl + setBack.getLevel() + "_" + suffixKey;
+        }
+        LOG.info("Basement layer not found for block={} level={} key={} (configured={})",
+                block.getName(), setBack.getLevel(), suffixKey, configured);
+        return firstExpected;
+    }
+
+    private void extractBasementSetBacks(PlanDetail pl, DXFDocument doc, Block block, SetBack setBack) {
+        setFrontYardDetails(pl, doc, block, setBack,
+                getBasementLayerName(doc, block, setBack, "LAYER_NAME_BSMNT_FRONT_YARD"));
+        setRearYardDetails(pl, doc, block, setBack,
+                getBasementLayerName(doc, block, setBack, "LAYER_NAME_BSMNT_REAR_YARD"));
+        setSideYard1Details(pl, doc, block, setBack,
+                getBasementLayerName(doc, block, setBack, "LAYER_NAME_BSMNT_SIDE_YARD_1"));
+        setSideYard2Details(pl, doc, block, setBack,
+                getBasementLayerName(doc, block, setBack, "LAYER_NAME_BSMNT_SIDE_YARD_2"));
+    }
+
+        // ===== original implementation kept for reference (no longer called) =====
+        private void extractBasementSetBacksOld(PlanDetail pl, DXFDocument doc, Block block, SetBack setBack) {
                 String bsmntYardName = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + block.getNumber() + "_"
                                 + layerNames.getLayerName("LAYER_NAME_LEVEL_NAME_PREFIX") + setBack.getLevel() + "_"
                                 + layerNames.getLayerName("LAYER_NAME_BSMNT_FRONT_YARD");
@@ -336,11 +408,15 @@ public class SetBackServiceExtract extends FeatureExtract {
 	private void processYard(PlanDetail pl, DXFDocument doc, Block block, SetBack setBack, String yardName,
 			YardType yardType) {
 		if (!doc.containsDXFLayer(yardName)) {
+			LOG.info("YARD block={} level={} type={} layer={} -> SKIPPED: layer not in DXF",
+					block.getName(), setBack.getLevel(), yardType, yardName);
 			return;
 		}
 
 		YardDetail yard = getYardV2(pl, doc, yardName, setBack.getLevel());
 		if (yard == null || yard.getPolyLine() == null) {
+			LOG.info("YARD block={} level={} type={} layer={} -> SKIPPED: no single polyline",
+					block.getName(), setBack.getLevel(), yardType, yardName);
 			if (yardType == YardType.FRONT) {
 				yardNotDefined(pl, yardName);
 			}
@@ -350,6 +426,8 @@ public class SetBackServiceExtract extends FeatureExtract {
 		// Shared layer (no BLK_ prefix): only a block this yard is drawn around uses it
 		boolean sharedLayer = !yardName.startsWith(layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX"));
 		if (sharedLayer && !isUnitFaYardOwner(pl, doc, block, setBack, yardName, yard)) {
+			LOG.info("YARD block={} level={} type={} layer={} -> SKIPPED: shared yard belongs to another block",
+					block.getName(), setBack.getLevel(), yardType, yardName);
 			return;
 		}
 

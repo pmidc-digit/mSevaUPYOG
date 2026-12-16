@@ -703,11 +703,17 @@ public class RearYardService extends GeneralRule {
 		String rule = REAR_YARD_DESC;
 		BigDecimal minVal = BigDecimal.ZERO;
 		BigDecimal meanVal = BigDecimal.ZERO;
-		if ((mostRestrictiveOccupancy.getSubtype() != null
-				&& A_R.equalsIgnoreCase(mostRestrictiveOccupancy.getSubtype().getCode())
-				|| A_AF.equalsIgnoreCase(mostRestrictiveOccupancy.getSubtype().getCode())
-				|| A_PO.equalsIgnoreCase(mostRestrictiveOccupancy.getSubtype().getCode()))
-				|| F.equalsIgnoreCase(mostRestrictiveOccupancy.getType().getCode())) {
+
+		// Null-safe: UnitFA / group housing occupancies can have no subtype
+		String subtypeCode = mostRestrictiveOccupancy.getSubtype() != null
+				? mostRestrictiveOccupancy.getSubtype().getCode()
+				: null;
+		String typeCode = mostRestrictiveOccupancy.getType() != null
+				? mostRestrictiveOccupancy.getType().getCode()
+				: null;
+
+		if (A_R.equalsIgnoreCase(subtypeCode) || A_AF.equalsIgnoreCase(subtypeCode)
+				|| A_PO.equalsIgnoreCase(subtypeCode) || F.equalsIgnoreCase(typeCode)) {
 			if (plot.getArea().compareTo(BigDecimal.valueOf(PLOTAREA_300)) <= 0) {
 				minVal = REARYARDMINIMUM_DISTANCE_3;
 				valid = validateMinimumAndMeanValue(min, mean, minVal, meanVal);

@@ -816,6 +816,15 @@ public class PlanReportServiceV2 {
 //        }
 //    }
     
+	private boolean isBasementLevel(String level) {
+		if (level == null) return false;
+		try {
+			return Integer.parseInt(level.trim()) < 0;
+		} catch (NumberFormatException e) {
+			return false;
+		}
+	}
+
 	private void addSummarySections(List<ScrutinyDetail> scrutinyDetails,
 			Map<String, Map<String, ScrutinyDetail>> sections, Map<String, String> prefixSummaryNameMap) {
 
@@ -871,6 +880,11 @@ public class PlanReportServiceV2 {
 							if (!"Setback".equals(col)) {
 								row.put(col, srcRow.getOrDefault(col, ""));
 							}
+						}
+
+						// Basement (negative level) rows are labelled "Basement Front", "Basement Rear", ...
+						if (isBasementLevel(row.get("Level"))) {
+							row.put("Setback", "Basement " + row.get("Setback"));
 						}
 
 						sections.get(summaryName).get(SETBACK_KEY).addDetail(row);

@@ -132,9 +132,7 @@ public class BPAService {
 		}
 		
 		//Since approval number should be generated at approve stage
-		if(!StringUtils.isEmpty(bpaRequest.getBPA().getApprovalNo())) {
-			bpaRequest.getBPA().setApprovalNo(null);
-		}
+		bpaRequest.getBPA().setApprovalNo(null);
 		Map<String, String> values = edcrService.validateEdcrPlan(bpaRequest, mdmsData);
 		String applicationType = values.get(BPAConstants.APPLICATIONTYPE);
 		this.validateCreateOC(applicationType, values, requestInfo, bpaRequest);

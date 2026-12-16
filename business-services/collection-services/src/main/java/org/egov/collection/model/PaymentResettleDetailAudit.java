@@ -22,6 +22,9 @@ public class PaymentResettleDetailAudit {
 	@JsonProperty("paymentId")
 	private String paymentId;
 
+	@JsonProperty("receiptNumber")
+	private String receiptNumber;
+
 	@JsonProperty("consumerCode")
 	private String consumerCode;
 

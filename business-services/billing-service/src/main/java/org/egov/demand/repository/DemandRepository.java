@@ -407,10 +407,18 @@ public class DemandRepository {
 			@Override
 			public void setValues(PreparedStatement ps) throws SQLException {
 
+				long now = System.currentTimeMillis();
+				long createdTime = paymentBackUpdateAudit.getCreatedTime() != null
+						? paymentBackUpdateAudit.getCreatedTime() : now;
+				long lastModifiedTime = paymentBackUpdateAudit.getLastModifiedTime() != null
+						? paymentBackUpdateAudit.getLastModifiedTime() : createdTime;
+
 				ps.setString(1, paymentBackUpdateAudit.getPaymentId());
 				ps.setBoolean(2, paymentBackUpdateAudit.getIsBackUpdateSucces());
 				ps.setBoolean(3, paymentBackUpdateAudit.getIsReceiptCancellation());
 				ps.setString(4, paymentBackUpdateAudit.getErrorMessage());
+				ps.setLong(5, createdTime);
+				ps.setLong(6, lastModifiedTime);
 			}
 		});
 	}
@@ -432,6 +440,45 @@ public class DemandRepository {
 		}
 
 		return paymentId;
+	}
+
+	public List<String> fetchFailedBackUpdatePaymentIds(Integer limit, Integer maxRetries, Long fromTime, Long toTime) {
+
+		int effectiveLimit = (limit != null && limit > 0) ? limit : 50;
+		int effectiveMaxRetries = (maxRetries != null) ? maxRetries : 5;
+
+		StringBuilder query = new StringBuilder(
+				"SELECT a.paymentid FROM egbs_payment_backupdate_audit a "
+				+ "WHERE a.isbackupdatesuccess = false "
+				+ "AND a.isreceiptcancellation = false "
+				+ "AND a.paymentid NOT LIKE '% : %' "
+				+ "AND NOT EXISTS ("
+				+ "  SELECT 1 FROM egbs_payment_backupdate_audit s "
+				+ "  WHERE s.paymentid = a.paymentid "
+				+ "  AND s.isreceiptcancellation = a.isreceiptcancellation "
+				+ "  AND s.isbackupdatesuccess = true"
+				+ ") ");
+
+		List<Object> params = new ArrayList<>();
+		if (fromTime != null) {
+			query.append("AND a.createdtime >= ? ");
+			params.add(fromTime);
+		}
+		if (toTime != null) {
+			query.append("AND a.createdtime <= ? ");
+			params.add(toTime);
+		}
+
+		query.append("GROUP BY a.paymentid ");
+		if (effectiveMaxRetries > 0) {
+			query.append("HAVING COUNT(*) < ? ");
+			params.add(effectiveMaxRetries);
+		}
+		query.append("ORDER BY MAX(a.createdtime) DESC NULLS LAST LIMIT ?");
+		params.add(effectiveLimit);
+
+		log.info("Fetching failed backupdate paymentIds: limit={}, maxRetries={}", effectiveLimit, effectiveMaxRetries);
+		return jdbcTemplate.queryForList(query.toString(), params.toArray(), String.class);
 	}
 
     public void updateDemandsPayer(UpdateDemandPayerRequest updateDemandPayerRequest){

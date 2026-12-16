@@ -18,5 +18,9 @@ public class PaymentBackUpdateAudit {
 	private Boolean isReceiptCancellation;
 	
 	private String errorMessage;
-	
+
+	private Long createdTime;
+
+	private Long lastModifiedTime;
+
 }

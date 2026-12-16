@@ -13,6 +13,33 @@ export const OBPS_BPA_OC_BUSINESS_SERVICES = ["BPA_OC"];
 
 export const OBPS_CLU_BUSINESS_SERVICES = ["CLU_MC", "CLU_NP", "CLU_MC_HIGH", "CLU_NP_HIGH", "CLU_MC_OTH", "CLU_NP_OTH"];
 
+export const ALL_OBPS_BUSINESS_SERVICES = [
+  "BPA_LOW",
+  "BPA_MC",
+  "BPA_NP",
+  "BPA_MC_HIGH",
+  "BPA_NP_HIGH",
+  "BPA_NP_OTH",
+  "BPA_MC_OTH",
+  "CLU_MC",
+  "CLU_NP",
+  "CLU_MC_HIGH",
+  "CLU_NP_HIGH",
+  "CLU_MC_OTH",
+  "CLU_NP_OTH",
+  "NOC_MC",
+  "NOC_NP",
+  "Layout_mcl_up",
+  "Layout_mcl_abv",
+  "Layout_mco_abv",
+  "Layout_mclup",
+  "ARCHITECT",
+  "ENGINEER",
+  "SUPERVISOR",
+  "TOWNPLANNER",
+  "BPAREG_UPGRADE",
+];
+
 export const MSEVA_APP_LINK = "https://play.google.com/store/apps/details?id=com.mseva.punjab";
 
 export const MSEVA_YOUTUBE_LINK = "https://www.youtube.com/@esewapunjabdolgpunjab";

@@ -4,6 +4,7 @@ import { Switch, useLocation, useRouteMatch } from "react-router-dom";
 import { PrivateRoute, BreadCrumb } from "@mseva/digit-ui-react-components";
 import JurisdictionManagement from "./JurisdictionManagement";
 import JurisdictionDetails from "./JurisdictionDetails";
+import WorkflowCustomization from "./WorkflowCustomization";
 
 /**
  * Employee App Router for Transfer & Appointment Module
@@ -18,6 +19,7 @@ const App = ({ path: propPath, url: propUrl }) => {
 
   const isDetailsRoute = location.pathname.includes("/details/");
   const isPowerDelegationRoute = location.pathname.toLowerCase().includes("/powerdelegation");
+  const isWorkflowCustomizationRoute = location.pathname.toLowerCase().includes("/workflowcustomization");
   const pathParts = location.pathname.split("/");
   const employeeCode = isDetailsRoute ? pathParts[pathParts.length - 1] : "";
 
@@ -28,8 +30,16 @@ const App = ({ path: propPath, url: propUrl }) => {
       show: true,
     },
     {
-      path: isPowerDelegationRoute ? `${path}/powerDelegation` : `${path}/jurisdiction`,
-      content: isPowerDelegationRoute
+      path: isWorkflowCustomizationRoute
+        ? `${path}/workflowCustomization`
+        : isPowerDelegationRoute
+        ? `${path}/powerDelegation`
+        : `${path}/jurisdiction`,
+      content: isWorkflowCustomizationRoute
+        ? t("TA_WORKFLOW_CUSTOMIZATION") !== "TA_WORKFLOW_CUSTOMIZATION"
+          ? t("TA_WORKFLOW_CUSTOMIZATION")
+          : "Workflow Customization"
+        : isPowerDelegationRoute
         ? t("HR_POWER_DELEGATION") !== "HR_POWER_DELEGATION"
           ? t("HR_POWER_DELEGATION")
           : "Power Delegation"
@@ -61,6 +71,14 @@ const App = ({ path: propPath, url: propUrl }) => {
         <BreadCrumb crumbs={crumbs} />
       </div>
       <Switch>
+        <PrivateRoute
+          path={[
+            `${path}/workflowCustomization`,
+            "/digit-ui/employee/transferAppointment/workflowCustomization",
+            "/digit-ui/employee/transferappointment/workflowcustomization",
+          ]}
+          component={WorkflowCustomization}
+        />
         <PrivateRoute
           path={[
             `${path}/powerDelegation/details/:tenantId/:code`,

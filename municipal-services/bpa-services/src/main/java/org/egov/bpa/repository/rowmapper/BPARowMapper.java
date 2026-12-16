@@ -45,6 +45,9 @@ public class BPARowMapper implements ResultSetExtractor<List<BPA>> {
 			String id = rs.getString("bpa_id");
 			String applicationNo = rs.getString("applicationno");
 			String approvalNo = rs.getString("approvalNo");
+			if (approvalNo != null && approvalNo.trim().isEmpty()) {
+				approvalNo = null;
+			}
 			BPA currentbpa = buildingMap.get(id);
 			String tenantId = rs.getString("bpa_tenantId");
 			if (currentbpa == null) {

@@ -138,6 +138,7 @@ public class EnrichmentService {
 			bpaRequest.getBPA().getDocuments().forEach(document -> {
 				document.setId(UUID.randomUUID().toString());
 			});
+		bpaRequest.getBPA().setApprovalNo(null);
 		setIdgenIds(bpaRequest);
 	}
 
@@ -233,6 +234,7 @@ public class EnrichmentService {
 		}
 
 		BPA bpa = bpaRequest.getBPA();
+		normalizeEmptyApprovalNo(bpa);
 		if (bpa.getWorkflow() != null && bpa.getWorkflow().getAction() != null
 				&& bpa.getWorkflow().getAction().toUpperCase().startsWith("ROLL_BACK")
 				&& bpa.getAdditionalDetails() instanceof Map) {
@@ -265,6 +267,7 @@ public class EnrichmentService {
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	public void postStatusEnrichment(BPARequest bpaRequest) {
 		BPA bpa = bpaRequest.getBPA();
+		normalizeEmptyApprovalNo(bpa);
 		String tenantId = bpaRequest.getBPA().getTenantId().split("\\.")[0];
 		Object mdmsData = util.mDMSCall(bpaRequest.getRequestInfo(), tenantId);
 
@@ -525,5 +528,11 @@ public class EnrichmentService {
 	
 	public void setApplicationNo(BPARequest bpaRequest) {
 		setIdgenIds(bpaRequest);
+	}
+
+	private void normalizeEmptyApprovalNo(BPA bpa) {
+		if (bpa.getApprovalNo() != null && bpa.getApprovalNo().trim().isEmpty()) {
+			bpa.setApprovalNo(null);
+		}
 	}
 }

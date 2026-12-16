@@ -4,6 +4,7 @@ import EmployeeApp from "./pages/employee";
 import TransferAppointmentCard from "./components/TransferAppointmentCard";
 import JurisdictionManagement from "./pages/employee/JurisdictionManagement";
 import JurisdictionDetails from "./pages/employee/JurisdictionDetails";
+import WorkflowCustomization from "./pages/employee/WorkflowCustomization";
 import JurisdictionFilter from "./components/JurisdictionFilter";
 import JurisdictionTable from "./components/JurisdictionTable";
 import JurisdictionPanel from "./components/JurisdictionPanel";
@@ -43,6 +44,7 @@ const componentsToRegister = {
   TransferAppointmentLinks,
   JurisdictionManagement,
   JurisdictionDetails,
+  WorkflowCustomization,
   JurisdictionFilter,
   JurisdictionTable,
   JurisdictionPanel,
@@ -60,6 +62,7 @@ export const TransferAppointmentComponents = {
   TransferAppointmentCard,
   TransferAppointmentModule,
   TransferAppointmentLinks,
+  WorkflowCustomization,
 };
 
 export default TransferAppointmentModule;

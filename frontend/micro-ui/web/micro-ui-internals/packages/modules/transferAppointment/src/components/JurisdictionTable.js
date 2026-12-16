@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Table, Card } from "@mseva/digit-ui-react-components";
+import TableSkeleton from "../../../templates/Inbox/components/TableSkeleton";
 import { getActiveJurisdictions } from "../utils/jurisdictionUtils";
 
 /**
@@ -16,6 +17,12 @@ const JurisdictionTable = ({
   hasSearched = false,
   onSelectEmployee,
   allTenants = [],
+  customRows = null,
+  customColumns = null,
+  searchPlaceholder = null,
+  noSearchMessage = null,
+  emptyMessage = null,
+  filterRow = null,
 }) => {
   const { t } = useTranslation();
 
@@ -26,13 +33,14 @@ const JurisdictionTable = ({
   const [currentPage, setCurrentPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
 
-  // Reset page when employees change
+  // Reset page on new search / clear (avoid resetting when row status toggles in customRows)
   useEffect(() => {
     setCurrentPage(0);
-  }, [employees]);
+  }, [employees, hasSearched, isLoading]);
 
-  // Normalize data for display
+  // Normalize data for display (uses customRows directly when reused by sibling screens)
   const allRows = useMemo(() => {
+    if (Array.isArray(customRows)) return customRows;
     return employees.map((emp) => {
       const activeJurisdictions = getActiveJurisdictions(emp);
       const currentAssignment =
@@ -54,11 +62,12 @@ const JurisdictionTable = ({
     });
   }, [employees, t]);
 
-  // Filter rows by table search bar (name, designation, department, mobile, code)
+  // Filter rows by table search bar
   const filteredRows = useMemo(() => {
     if (!tableSearchText || !tableSearchText.trim()) return allRows;
     const q = tableSearchText.toLowerCase().trim();
     return allRows.filter((row) => {
+      if (typeof filterRow === "function") return filterRow(row, q);
       return (
         String(row.name || "").toLowerCase().includes(q) ||
         String(row.designation || "").toLowerCase().includes(q) ||
@@ -67,7 +76,7 @@ const JurisdictionTable = ({
         String(row.code || "").toLowerCase().includes(q)
       );
     });
-  }, [allRows, tableSearchText]);
+  }, [allRows, tableSearchText, filterRow]);
 
   // Slice rows for current page
   const paginatedRows = useMemo(() => {
@@ -82,7 +91,9 @@ const JurisdictionTable = ({
 
   // Table columns without sort indicators and without Actions column
   const columns = useMemo(
-    () => [
+    () => {
+      if (Array.isArray(customColumns) && customColumns.length > 0) return customColumns;
+      return [
       {
         Header: t("HR_EMPLOYEE_ID_LABEL") || "Employee Code",
         accessor: "code",
@@ -156,9 +167,29 @@ const JurisdictionTable = ({
           </span>
         ),
       },
-    ],
-    [t, onSelectEmployee]
+    ];
+    },
+    [t, onSelectEmployee, customColumns]
   );
+
+  if (isLoading) {
+    return (
+      <Card
+        className="jurisdiction-table-card employeeCard-override"
+        style={{
+          marginTop: "1rem",
+          padding: "1.25rem",
+          boxSizing: "border-box",
+          width: "100%",
+          maxWidth: "100%",
+          marginLeft: 0,
+          marginRight: 0,
+        }}
+      >
+        <TableSkeleton columns={columns} rows={8} />
+      </Card>
+    );
+  }
 
   if (!hasSearched) {
     return (
@@ -175,7 +206,7 @@ const JurisdictionTable = ({
       >
         <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>🔍</div>
         <div style={{ fontWeight: 600, fontSize: "1.1rem" }}>
-          {t("ES_SEARCH_TO_VIEW_RECORDS") || "Select a ULB and click Search to view employees."}
+          {noSearchMessage || t("ES_SEARCH_TO_VIEW_RECORDS") || "Select a ULB and click Search to view employees."}
         </div>
       </Card>
     );
@@ -213,6 +244,7 @@ const JurisdictionTable = ({
               setCurrentPage(0);
             }}
             placeholder={
+              searchPlaceholder ||
               t("SEARCH_BY_NAME_DESG_DEPT_MOB") ||
               "Search by Name, Designation, Dept, Mobile..."
             }
@@ -278,6 +310,7 @@ const JurisdictionTable = ({
             t={t}
             data={paginatedRows}
             columns={columns}
+            pageSizeLimit={pageSize}
             getCellProps={(cellInfo) => ({
               style: {
                 padding: "12px 14px",
@@ -291,8 +324,8 @@ const JurisdictionTable = ({
         ) : (
           <div style={{ textAlign: "center", padding: "2.5rem 1rem", color: "#505a5f" }}>
             {tableSearchText
-              ? t("CS_COMMON_NO_SEARCH_MATCHES") || "No employees match your search criteria."
-              : t("CS_COMMON_NO_DATA") || "No employees found with active jurisdiction in the selected ULB."}
+              ? t("CS_COMMON_NO_SEARCH_MATCHES") || "No matching records found."
+              : emptyMessage || t("CS_COMMON_NO_DATA") || "No employees found with active jurisdiction in the selected ULB."}
           </div>
         )}
       </div>

@@ -21,6 +21,10 @@ const TransferAppointmentCard = () => {
         label: t("HR_POWER_DELEGATION") !== "HR_POWER_DELEGATION" ? t("HR_POWER_DELEGATION") : "Power Delegation",
         link: "/digit-ui/employee/transferAppointment/powerDelegation",
       },
+      {
+        label: t("TA_WORKFLOW_CUSTOMIZATION") !== "TA_WORKFLOW_CUSTOMIZATION" ? t("TA_WORKFLOW_CUSTOMIZATION") : "Workflow Customization",
+        link: "/digit-ui/employee/transferAppointment/workflowCustomization",
+      },
     ],
   };
 

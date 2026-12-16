@@ -87,7 +87,8 @@ public class quarterlyreconcilejob implements Job {
         	try {
                 List<String> consumer = new ArrayList<>();
                 consumer.add(txn.getConsumerCode());
-                if(txn.getBillStatus().equals(PgConstants.EXPIRED)){
+                if(txn.getReconciliationAttempts()<3){
+                if(txn.getBillStatus().equals(PgConstants.EXPIRED)) {
                     GetBillCriteria getBillCriteria = GetBillCriteria.builder().tenantId(txn.getTenantId()).consumerCodes(consumer).build();
                     StringBuilder url = utils.getDemandSearchUrl(getBillCriteria);
                     requestInfoWrapper.setRequestInfo(requestInfo);
@@ -109,14 +110,20 @@ public class quarterlyreconcilejob implements Job {
                             }
                         }
                     }
-                    log.info("totalTaxAmount: {}",totalTaxAmt);
-                    log.info("totalCollectionAmount: {}",totalCollectionAmt);
-                    if(!totalTaxAmt.equals(totalCollectionAmt)){
+                    log.info("totalTaxAmount: {}", totalTaxAmt);
+                    log.info("totalCollectionAmount: {}", totalCollectionAmt);
+                    if (!totalTaxAmt.equals(totalCollectionAmt)) {
                         UpdateBillStatusReq updateBillStatusReq = UpdateBillStatusReq.builder().consumer(txn.getConsumerCode()).business(txn.getBusinessService()).status(PgConstants.ACTIVE).tenant(txn.getTenantId()).build();
                         log.info("Pushing message to bill status update topic");
                         transactionService.updateOldBillStatus(updateBillStatusReq);
                         log.info("Bill status updated..........");
+                        int updated = transactionRepository.updateReconciliationAttempts(txn.getTxnId());
+                        if (updated == 0) {
+                            log.info("Maximum reconciliation attempts reached for txnId: {}", txn.getTxnId());
+                            return;
+                        }
                         log.info(transactionService.updateTransaction(requestInfo, Collections.singletonMap(PgConstants.PG_TXN_IN_LABEL, txn.getTxnId())).toString());
+                        }
                     }
                 }
 			} catch (Exception e) {

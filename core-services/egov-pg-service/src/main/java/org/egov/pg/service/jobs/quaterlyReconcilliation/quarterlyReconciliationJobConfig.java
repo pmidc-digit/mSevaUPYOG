@@ -33,10 +33,11 @@ public class quarterlyReconciliationJobConfig {
     CronTriggerFactoryBean quarterlyReconciliationTrigger(JobDetail quarterlyReconciliationJobDetail) {
         CronTriggerFactoryBean triggerFactory = new CronTriggerFactoryBean();
         triggerFactory.setJobDetail(quarterlyReconciliationJobDetail);
-        triggerFactory.setCronExpression("0 0 0 ? * SAT"); // Every Saturday at 12:00 AM
+//        triggerFactory.setCronExpression("0 0 0 ? * SAT"); // Every Saturday at 12:00 AM
 //        triggerFactory.setCronExpression("0 0/1 * * * ?"); // Cron expression (every 5 minutes as an example)
+//        triggerFactory.setCronExpression("0 * * * * ?");
 //            triggerFactory.setCronExpression("0 0 * * * ?"); // every hour
-//        triggerFactory.setCronExpression("0 * * * * ?"); // Cron expression (each minute as an example)
+        triggerFactory.setCronExpression(appProperties.getQuarterReconJobExpression()); // Cron expression
         // Delay start by 2 minutes
       //  triggerFactory.setStartTime(new Date(System.currentTimeMillis() + 2 * 60 * 1000)); // Current time + 2 minutes
         triggerFactory.setName("quarterlyReconciliationTrigger"); // Unique trigger name

@@ -108,6 +108,8 @@ public class AppProperties {
 
     private final String demandSearchEndpoint;
 
+    private final String quarterReconJobExpression;
+
     @Autowired
     public AppProperties(Environment environment){
         this.earlyReconcileJobRunInterval = Integer.valueOf(environment.getRequiredProperty("pg.earlyReconcileJobRunInterval.mins"));
@@ -157,6 +159,7 @@ public class AppProperties {
         this.mdmsHost = environment.getRequiredProperty("egov.mdms.host");
         this.mdmsSearchEndpoint = environment.getRequiredProperty("egov.mdms.search.endpoint");
         this.demandSearchEndpoint = environment.getRequiredProperty("egov.demand.search.endpoint");
+        this.quarterReconJobExpression = environment.getProperty("quarterly.transactions.reconcile.job.cron");
     }
 
 }

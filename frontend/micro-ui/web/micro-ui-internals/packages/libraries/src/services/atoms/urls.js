@@ -2,6 +2,11 @@ const Urls = {
   MDMS: `/egov-mdms-service/v1/_search`,
   WorkFlow: `/egov-workflow-v2/egov-wf/businessservice/_search`,
   WorkFlowProcessSearch: `/egov-workflow-v2/egov-wf/process/_search`,
+  workflowAutoSkip: {
+    search: `/egov-workflow-v2/egov-wf/auto-skip-state/_search`,
+    create: `/egov-workflow-v2/egov-wf/auto-skip-state/_create`,
+    update: `/egov-workflow-v2/egov-wf/auto-skip-state/_update`,
+  },
   localization: `/localization/messages/v1/_search`,
   location: {
     localities: `/egov-location/location/v11/boundarys/_search?hierarchyTypeCode=ADMIN&boundaryType=Locality`,

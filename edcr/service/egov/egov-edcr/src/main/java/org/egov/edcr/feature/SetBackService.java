@@ -240,8 +240,10 @@ public class SetBackService extends FeatureProcess {
 	        List<Block> originalBlocks = pl.getBlocks();
 
 	        if (isUnitFaPlan) {
+	            // UnitFA blocks + any block that owns a shared (plain) setback yard,
+	            // because shared setbacks can be drawn around any block.
 	            List<Block> unitFaBlocks = originalBlocks.stream()
-	                    .filter(block -> Boolean.TRUE.equals(block.getIsUnitFa()))
+	                    .filter(block -> Boolean.TRUE.equals(block.getIsUnitFa()) || hasAnyYard(block))
 	                    .collect(Collectors.toList());
 	            LOG.info("UnitFA Blocks count : {}", unitFaBlocks.size());
 	            // Temporarily keep only UnitFA blocks in the Plan
@@ -536,48 +538,107 @@ public class SetBackService extends FeatureProcess {
      * once per setback type, instead of repeating under every block.
      */
     private void buildUnitFaCommonResult(Plan pl, List<ScrutinyDetail> scrutinyDetailList) {
-        // one best row per setback type, e.g. "Common_Front Setback"
-        Map<String, Map<String, String>> bestRows = new LinkedHashMap<>();
+        // commonKey -> level -> best row (one row per setback type AND level)
+        Map<String, Map<String, Map<String, String>>> bestRows = new LinkedHashMap<>();
         Map<String, Integer> sideCounter = new HashMap<>();
 
         for (ScrutinyDetail sd : scrutinyDetailList) {
             String key = sd.getKey();
             if (key == null || sd.getDetail() == null || sd.getDetail().isEmpty()) continue;
 
-            // number side setbacks per block so Side 1 and Side 2 stay distinct
+            // Basement detail keys use "Yard"; normalise them so they merge into the Setback table.
+            // The Level column (-1) still drives the "Basement ..." label in the report.
+            key = key.replaceFirst("(?i)Basement Side Yard", "Side Setback")
+                     .replaceFirst("(?i)Basement Front Yard", "Front Setback")
+                     .replaceFirst("(?i)Basement Rear Yard", "Rear Setback");
+
+            // number side setbacks per block AND level so Side 1 / Side 2 stay distinct at every level
             if (key.contains("Side Setback") && !key.matches(".*Side Setback\\d+$")) {
-                int count = sideCounter.getOrDefault(key, 0) + 1;
-                sideCounter.put(key, count);
+                String counterKey = key + "|" + rowLevel(sd.getDetail().get(0));
+                int count = sideCounter.getOrDefault(counterKey, 0) + 1;
+                sideCounter.put(counterKey, count);
                 key = key + count;
             }
 
             // "Block_1_Rear Setback" -> "Common_Rear Setback"
             String commonKey = "Common_" + key.replaceFirst("^Block_[^_]+_", "");
+            Map<String, Map<String, String>> byLevel =
+                    bestRows.computeIfAbsent(commonKey, k -> new LinkedHashMap<>());
 
-            Map<String, String> row = new HashMap<>(sd.getDetail().get(0));
-            Map<String, String> existing = bestRows.get(commonKey);
-
-            // same setback seen from another block: keep the stricter (higher permissible) row
-            if (existing == null || parsePermissible(row).compareTo(parsePermissible(existing)) > 0) {
-                bestRows.put(commonKey, row);
+            for (Map<String, String> src : sd.getDetail()) {
+                Map<String, String> row = new HashMap<>(src);
+                String level = rowLevel(row);
+                Map<String, String> existing = byLevel.get(level);
+                // same setback + same level seen from another block: keep the stricter row
+                if (existing == null || parsePermissible(row).compareTo(parsePermissible(existing)) > 0) {
+                    byLevel.put(level, row);
+                }
             }
         }
 
-        for (Map.Entry<String, Map<String, String>> e : bestRows.entrySet()) {
-            ScrutinyDetail commonDetail = new ScrutinyDetail();
-            commonDetail.setKey(e.getKey());
-
-            commonDetail.addColumnHeading(1, RULE_NO);
-            commonDetail.addColumnHeading(2, LEVEL);
-            commonDetail.addColumnHeading(3, OCCUPANCY);
-            commonDetail.addColumnHeading(4, FIELDVERIFIED);
-            commonDetail.addColumnHeading(5, PERMISSIBLE);
-            commonDetail.addColumnHeading(6, PROVIDED);
-            commonDetail.addColumnHeading(7, STATUS);
-
-            commonDetail.getDetail().add(e.getValue());
-            pl.getReportOutput().getScrutinyDetails().add(commonDetail);
+        // levels ascending: -1 first, then 0, 1 ...
+        java.util.TreeSet<Integer> levelSet = new java.util.TreeSet<>();
+        for (Map<String, Map<String, String>> byLevel : bestRows.values()) {
+            for (String lv : byLevel.keySet()) levelSet.add(levelOrder(lv));
         }
+
+        // Front, Rear, Side 1, Side 2
+        List<String> commonKeys = new ArrayList<>(bestRows.keySet());
+        commonKeys.sort((a, b) -> {
+            int r = Integer.compare(setbackRank(a), setbackRank(b));
+            return r != 0 ? r : a.compareTo(b);
+        });
+
+        for (Integer lvl : levelSet) {
+            for (String commonKey : commonKeys) {
+                for (Map.Entry<String, Map<String, String>> le : bestRows.get(commonKey).entrySet()) {
+                    if (levelOrder(le.getKey()) != lvl) continue;
+
+                    ScrutinyDetail commonDetail = new ScrutinyDetail();
+                    commonDetail.setKey(commonKey);
+                    commonDetail.addColumnHeading(1, RULE_NO);
+                    commonDetail.addColumnHeading(2, LEVEL);
+                    commonDetail.addColumnHeading(3, OCCUPANCY);
+                    commonDetail.addColumnHeading(4, FIELDVERIFIED);
+                    commonDetail.addColumnHeading(5, PERMISSIBLE);
+                    commonDetail.addColumnHeading(6, PROVIDED);
+                    commonDetail.addColumnHeading(7, STATUS);
+                    commonDetail.getDetail().add(le.getValue());
+                    pl.getReportOutput().getScrutinyDetails().add(commonDetail);
+                }
+            }
+        }
+    }
+
+    private String rowLevel(Map<String, String> row) {
+        String level = row.get(LEVEL);
+        if (level == null) level = row.get("Level");
+        return level == null ? "" : level.trim();
+    }
+
+    private int levelOrder(String level) {
+        try {
+            return Integer.parseInt(level);
+        } catch (NumberFormatException ex) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    private int setbackRank(String key) {
+        String k = key.toLowerCase();
+        if (k.contains("front")) return 0;
+        if (k.contains("rear")) return 1;
+        return 2;
+    }
+
+    private boolean hasAnyYard(Block block) {
+        for (SetBack sb : block.getSetBacks()) {
+            if (sb.getFrontYard() != null || sb.getRearYard() != null
+                    || sb.getSideYard1() != null || sb.getSideYard2() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // changed: now takes the row map instead of a ScrutinyDetail

@@ -44,7 +44,15 @@ const ProfessionalChangeCity = (prop) => {
         // onLocationChange && onLocationChange(city);
     }
 
-
+    const storedCityCode = selectedCity?.value?.code || (typeof window !== "undefined" ? localStorage.getItem("CITIZEN.CITY") : "");
+    const resolvedSelectedCity =
+        filteredCityOptions?.find((city) => city?.code === storedCityCode) ||
+        (selectedCity?.value
+            ? {
+                  ...selectedCity.value,
+                  displayName: selectedCity.value.displayName || (selectedCity.value.i18nKey ? t(selectedCity.value.i18nKey) : selectedCity.value.name),
+              }
+            : undefined);
 
     const style = {
         locationWrapper: {
@@ -61,7 +69,7 @@ const ProfessionalChangeCity = (prop) => {
                         option={filteredCityOptions}
                         optionKey="displayName"
                         id="city"
-                        selected={selectedCity?.value}
+                        selected={resolvedSelectedCity}
                         select={setCity}
                         t={t}
                     // customSelector={<label className="cp">{prop?.t(`TENANT_TENANTS_${stringReplaceAll(localStorage.getItem("CITIZEN.CITY"), ".", "_")?.toUpperCase()}`)}</label>}

@@ -59,8 +59,82 @@ export const citizenServiceMappings = [
   {
     serviceName: "BF_TL",
     path: "digit-ui/citizen/tl/tradelicence/new-application",
+    categoryRoutes: {
+      FT: {
+        requiresApplicationNo: false,
+        buildUrl: ({ domain, serviceName }) => `${domain}/digit-ui/citizen/tl/tradelicence/new-application?&servicename=${encodeURIComponent(serviceName)}`,
+      },
+      DP: {
+        requiresApplicationNo: true,
+        buildUrl: ({ domain, applicationNo, tenantCode }) =>
+          `${domain}/digit-ui/citizen/payment/collect/TL/${encodeURIComponent(applicationNo)}?tenantId=${encodeURIComponent(tenantCode)}`,
+      },
+      OR: {
+        requiresApplicationNo: true,
+        buildUrl: ({ domain, applicationNo, tenantCode }) =>
+          `${domain}/digit-ui/citizen/tl/tradelicence/application/${encodeURIComponent(applicationNo)}/${encodeURIComponent(tenantCode)}`,
+      },
+      ED: {
+        requiresApplicationNo: true,
+        buildUrl: ({ domain, applicationNo, tenantCode }) =>
+          `${domain}/digit-ui/citizen/tl/tradelicence/new-application?resume=${encodeURIComponent(applicationNo)}&appTenantId=${encodeURIComponent(tenantCode)}&sendback=true`,
+      },
+      VW: {
+        requiresApplicationNo: true,
+        buildUrl: ({ domain, applicationNo, tenantCode }) =>
+          `${domain}/digit-ui/citizen/tl/tradelicence/application/${encodeURIComponent(applicationNo)}/${encodeURIComponent(tenantCode)}`,
+      },
+    },
   },
   {
     serviceName: "BF_FFL",
   },
 ];
+
+/**
+ * Resolves the target Citizen SSO redirect URL. When a mapping defines `categoryRoutes`
+ * (e.g. BF_TL with CategoryType FT/DP/OR/ED/VW), routes by `CategoryType` and `Mseva_applicationNo`.
+ */
+export const resolveCitizenSsoRedirectUrl = ({ domain, serviceName, categoryType, applicationNo, tenantCode }) => {
+  const mapping = citizenServiceMappings?.find((item) => item.serviceName === serviceName);
+  if (!mapping?.path) {
+    return { url: null, error: "Requested service not found" };
+  }
+
+  if (!mapping.categoryRoutes) {
+    return {
+      url: `${domain}/${mapping.path}?&servicename=${encodeURIComponent(serviceName)}`,
+      error: null,
+    };
+  }
+
+  const normalizedCategory = String(categoryType || "").trim().toUpperCase();
+  // Default to FT when CategoryType is omitted to preserve backward compatibility
+  const routeKey = normalizedCategory || "FT";
+  const routeConfig = mapping.categoryRoutes[routeKey];
+
+  if (!routeConfig) {
+    return {
+      url: null,
+      error: `Unsupported CategoryType "${categoryType}" for ${serviceName}.`,
+    };
+  }
+
+  const cleanAppNo = String(applicationNo || "").trim();
+  if (routeConfig.requiresApplicationNo && !cleanAppNo) {
+    return {
+      url: null,
+      error: "Application number (Mseva_applicationNo) is missing.",
+    };
+  }
+
+  return {
+    url: routeConfig.buildUrl({
+      domain,
+      serviceName,
+      applicationNo: cleanAppNo,
+      tenantCode: String(tenantCode || "").trim(),
+    }),
+    error: null,
+  };
+};

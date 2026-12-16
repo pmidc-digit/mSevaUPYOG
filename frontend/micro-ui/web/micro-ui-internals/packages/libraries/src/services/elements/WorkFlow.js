@@ -313,4 +313,39 @@ export const WorkflowService = {
       auth: true,
     });
   },
+
+  autoSkipStateSearch: (params = {}) => {
+    return Request({
+      url: Urls.workflowAutoSkip.search,
+      useCache: false,
+      method: "POST",
+      params,
+      auth: true,
+      userService: true,
+    });
+  },
+
+  autoSkipStateCreate: (data) => {
+    return Request({
+      url: Urls.workflowAutoSkip.create,
+      useCache: false,
+      method: "POST",
+      data,
+      auth: true,
+      userService: true,
+      skipTenantId: true,
+    });
+  },
+
+  autoSkipStateUpdate: (data) => {
+    return Request({
+      url: Urls.workflowAutoSkip.update,
+      useCache: false,
+      method: "POST",
+      data,
+      auth: true,
+      userService: true,
+      skipTenantId: true,
+    });
+  },
 };

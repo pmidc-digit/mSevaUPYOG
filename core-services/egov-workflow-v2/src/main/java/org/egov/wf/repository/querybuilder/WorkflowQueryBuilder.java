@@ -630,6 +630,13 @@ public class WorkflowQueryBuilder {
         }
     }
 
+    private void appendActiveAssignedUserConditions(StringBuilder builder) {
+        builder.append("AND ( ");
+        builder.append("    EXISTS (SELECT 1 FROM eg_wf_assignee_v2 asg INNER JOIN eg_user u ON u.uuid = asg.assignee WHERE asg.processinstanceid = pi.id AND asg.assignee IS NOT NULL AND asg.assignee != '' AND u.active = true) ");
+        builder.append("    OR (pi.assignee IS NOT NULL AND pi.assignee != '' AND EXISTS (SELECT 1 FROM eg_user u WHERE u.uuid = pi.assignee AND u.active = true)) ");
+        builder.append(") ");
+    }
+
     public String getActiveAssignedProcessInstanceIdsQuery(ProcessInstanceReminderCriteria criteria, List<Object> preparedStmtList) {
         StringBuilder builder = new StringBuilder();
         builder.append("SELECT DISTINCT pi.id FROM eg_wf_processinstance_v2 pi ");
@@ -637,10 +644,7 @@ public class WorkflowQueryBuilder {
         builder.append("WHERE pi.latest = true ");
         builder.append("AND (st.isstartstate IS NULL OR st.isstartstate = false) ");
         builder.append("AND (st.isterminatestate IS NULL OR st.isterminatestate = false) ");
-        builder.append("AND ( ");
-        builder.append("    EXISTS (SELECT 1 FROM eg_wf_assignee_v2 asg WHERE asg.processinstanceid = pi.id AND asg.assignee IS NOT NULL AND asg.assignee != '') ");
-        builder.append("    OR (pi.assignee IS NOT NULL AND pi.assignee != '') ");
-        builder.append(") ");
+        appendActiveAssignedUserConditions(builder);
         appendExcludedTenantConditions(builder, preparedStmtList);
 
         if (criteria != null) {
@@ -691,10 +695,7 @@ public class WorkflowQueryBuilder {
         builder.append("WHERE pi.latest = true ");
         builder.append("AND (st.isstartstate IS NULL OR st.isstartstate = false) ");
         builder.append("AND (st.isterminatestate IS NULL OR st.isterminatestate = false) ");
-        builder.append("AND ( ");
-        builder.append("    EXISTS (SELECT 1 FROM eg_wf_assignee_v2 asg WHERE asg.processinstanceid = pi.id AND asg.assignee IS NOT NULL AND asg.assignee != '') ");
-        builder.append("    OR (pi.assignee IS NOT NULL AND pi.assignee != '') ");
-        builder.append(") ");
+        appendActiveAssignedUserConditions(builder);
         appendExcludedTenantConditions(builder, preparedStmtList);
 
         if (criteria != null) {
@@ -759,6 +760,7 @@ public class WorkflowQueryBuilder {
         builder.append("INNER JOIN eg_wf_state_v2 st ON st.uuid = pi.status ");
         builder.append("LEFT OUTER JOIN eg_wf_assignee_v2 asg ON asg.processinstanceid = pi.id ");
         builder.append("LEFT OUTER JOIN eg_wf_businessservice_v2 bs ON bs.businessservice = pi.businessservice ");
+        builder.append("INNER JOIN eg_user u ON u.uuid = COALESCE(NULLIF(asg.assignee, ''), NULLIF(pi.assignee, '')) AND u.active = true ");
         builder.append("WHERE pi.latest = true ");
         
         builder.append("AND (st.isstartstate IS NULL OR st.isstartstate = false) ");

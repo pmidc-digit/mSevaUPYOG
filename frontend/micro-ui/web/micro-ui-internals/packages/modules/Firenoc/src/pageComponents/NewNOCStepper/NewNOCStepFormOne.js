@@ -14,6 +14,13 @@ const getRelationshipApiValue = (rel) => {
   return typeof rel === "object" ? (rel.code || rel.i18nKey || "") : rel;
 };
 
+// Indian financial year runs April–March, e.g. "2026-27"
+const getCurrentFinancialYear = () => {
+  const now = new Date();
+  const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
+};
+
 const NewNOCStepFormOne = ({ config, onGoNext, onBackClick }) => {
   const dispatch = useDispatch();
   const { t } = useTranslation();
@@ -228,7 +235,7 @@ const NewNOCStepFormOne = ({ config, onGoNext, onBackClick }) => {
               documents: [],
             },
             channel: window.location.href.includes("employee") ? "COUNTER" : "CITIZEN",
-            financialYear: "2019-20",
+            financialYear: getCurrentFinancialYear(),
             tenantId: applicationTenantId,
           },
           tenantId: applicationTenantId,

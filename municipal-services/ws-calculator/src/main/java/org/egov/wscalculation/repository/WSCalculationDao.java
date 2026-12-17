@@ -13,6 +13,7 @@ import org.egov.wscalculation.web.models.Canceldemandsearch;
 import org.egov.wscalculation.web.models.MeterConnectionRequest;
 import org.egov.wscalculation.web.models.MeterConnectionRequests;
 import org.egov.wscalculation.web.models.MeterReading;
+import org.egov.wscalculation.web.models.MeterReadingDeletionRequest;
 import org.egov.wscalculation.web.models.MeterReadingSearchCriteria;
 import org.egov.wscalculation.web.models.WaterConnection;
 import org.egov.wscalculation.web.models.WaterDetails;
@@ -22,6 +23,15 @@ public interface WSCalculationDao {
 	void saveMeterReading(MeterConnectionRequest meterConnectionRequest);
 	
 	void updateMeterReading(MeterConnectionRequest meterConnectionRequest);
+
+	void deleteMeterReading(MeterReadingDeletionRequest meterReadingDeletionRequest);
+
+	MeterReading getMeterReadingById(String tenantId, String connectionNo, String meterReadingId);
+
+	String getLatestMeterReadingId(String tenantId, String connectionNo);
+
+	List<Map<String, Object>> getDemandsForMeterReadingDeletion(String tenantId, Long taxperiodfrom, Long taxPeriodTo, String consumerCode, String businessService);
+
 	void cancelPreviousMeterReading(CancelDemandReq cancelDemandPayload);
 
 	Boolean cancelDemandAndExpiryBills(CancelDemandReq cancelDemandPayload);

@@ -2777,4 +2777,28 @@ public void validateNoCollectionBeforeCancel(String connectionNo, String related
 		return categories;
 	}
 
+	public void validateNoCollectionBeforeMeterReadingDeletion(String connectionNo, String relatedSwConn, List<Map<String, Object>> waterDemands, List<Map<String, Object>> sewerageDemands) {
+		if (waterDemands != null && !waterDemands.isEmpty()) {
+			for (Map<String, Object> row : waterDemands) {
+				Object amountCollected = row.get("amountcollected");
+				BigDecimal collectedAmount = amountCollected != null ? new BigDecimal(amountCollected.toString()) : BigDecimal.ZERO;
+
+				if (collectedAmount.compareTo(BigDecimal.ZERO) > 0) {
+					throw new CustomException("METER_READING_DELETE_NOT_ALLOWED", "Meter reading deletion is not allowed for water connection " + connectionNo + " because collection amount is greater than zero.");
+				}
+			}
+		}
+
+		if (sewerageDemands != null && !sewerageDemands.isEmpty()) {
+			for (Map<String, Object> row : sewerageDemands) {
+				Object amountCollected = row.get("amountcollected");
+				BigDecimal collectedAmount = amountCollected != null ? new BigDecimal(amountCollected.toString()) : BigDecimal.ZERO;
+
+				if (collectedAmount.compareTo(BigDecimal.ZERO) > 0) {
+					throw new CustomException("METER_READING_DELETE_NOT_ALLOWED", "Meter reading deletion is not allowed for related sewerage connection " + relatedSwConn + " because collection amount is greater than zero.");
+				}
+			}
+		}
+	}
+
 }

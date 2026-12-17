@@ -179,8 +179,9 @@ public class FarExtract extends FeatureExtract {
 //                }
                 if (floor.getIsStiltFloor()) {
 
-                    stiltFlrLayer = String.format(stiltFlrLayer, block.getNumber(), floor.getNumber());
-                    List<String> stiltParkLayerNames = Util.getLayerNamesLike(pl.getDoc(), stiltFlrLayer);
+                    // use a LOCAL variable: reassigning the shared template made every later block reuse Block 1's layer
+                    String stiltFlrLayerForFloor = String.format(stiltFlrLayer, block.getNumber(), floor.getNumber());
+                    List<String> stiltParkLayerNames = Util.getLayerNamesLike(pl.getDoc(), stiltFlrLayerForFloor);
 
                     BigDecimal totalStiltArea = BigDecimal.ZERO;
                     DXFLWPolyline firstPolyline = null;

@@ -433,22 +433,28 @@ public class PolylineMetrics {
             return null;
         }
 
-        DXFLine face = null;
+        // Every building edge on this yard that runs in the dominant direction is a candidate face.
+        // The setback is the SMALLEST facing gap, so a protruding part of the building is not ignored.
+        List<DXFLine> faces = new ArrayList<>();
         for (DXFLine o : fpOnYard) {
-            if (isParallel(dominant, o, tol) && (face == null || getLineLength(o) > getLineLength(face))) {
-                face = o;
+            if (isParallel(dominant, o, tol)) {
+                faces.add(o);
             }
         }
 
+        double best = Double.MAX_VALUE;
+        for (DXFLine face : faces) {
         double fx = face.getStartPoint().getX();
         double fy = face.getStartPoint().getY();
         double len = getLineLength(face);
+        if (len < 1e-9) {
+            continue;
+        }
         double ux = (face.getEndPoint().getX() - fx) / len;
         double uy = (face.getEndPoint().getY() - fy) / len;
         double nx = -uy;
         double ny = ux;
 
-        double best = Double.MAX_VALUE;
         for (DXFLine b : getLinesOfPolyline(plotBoundary)) {
             if (!isParallel(face, b, tol)) {
                 continue;
@@ -475,6 +481,7 @@ public class PolylineMetrics {
                 continue; // the two edges do not face each other across this yard
             }
             best = Math.min(best, Math.abs(s));
+        }
         }
 
         if (best == Double.MAX_VALUE) {

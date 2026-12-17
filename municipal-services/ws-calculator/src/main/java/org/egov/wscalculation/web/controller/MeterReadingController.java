@@ -113,4 +113,16 @@ public class MeterReadingController {
 				.build();
 		return new ResponseEntity<>(response, HttpStatus.OK);
 	}
+
+	@RequestMapping(value = "/_delete", method = RequestMethod.POST, produces = "application/json")
+	public ResponseEntity<MeterReadingResponse> deleteMeterReading(
+			@Valid @RequestBody MeterConnectionRequest meterConnectionRequest) {
+		List<MeterReading> meterReadings = meterService.deleteMeterReading(meterConnectionRequest);
+		MeterReadingResponse response = MeterReadingResponse.builder().meterReadings(meterReadings).responseInfo(
+						responseInfoFactory.createResponseInfoFromRequestInfo(meterConnectionRequest.getRequestInfo(), true))
+				.build();
+		return new ResponseEntity<>(response, HttpStatus.OK);
+
+	}
+
 }

@@ -30,6 +30,7 @@ import org.egov.wscalculation.web.models.CancelDemandReq;
 import org.egov.wscalculation.web.models.Canceldemandsearch;
 import org.egov.wscalculation.web.models.MeterConnectionRequest;
 import org.egov.wscalculation.web.models.MeterReading;
+import org.egov.wscalculation.web.models.MeterReadingDeletionRequest;
 import org.egov.wscalculation.web.models.MeterReadingSearchCriteria;
 import org.egov.wscalculation.web.models.WaterConnection;
 import org.egov.wscalculation.web.models.WaterDetails;
@@ -95,6 +96,9 @@ public class WSCalculationDaoImpl implements WSCalculationDao {
 	
 	@Value("${egov.meterservice.cancelmeterconnection}")
 	private String cancelMeterConnection;
+
+	@Value("${egov.meterservice.deletemeterreading}")
+	private String deleteMeterReading;
 	
 	/**
 	 * 
@@ -114,6 +118,35 @@ public class WSCalculationDaoImpl implements WSCalculationDao {
 	
 	
 	
+	@Override
+	public void deleteMeterReading(MeterReadingDeletionRequest meterReadingDeletionRequest){
+		wSCalculationProducer.push(deleteMeterReading, meterReadingDeletionRequest);
+	}
+
+	@Override
+	public MeterReading getMeterReadingById(String tenantId, String connectionNo, String meterReadingId){
+		List<MeterReading> meterReadings=jdbcTemplate.query(WSCalculatorQueryBuilder.getMeterReadingById,
+				new Object[] {tenantId, connectionNo, meterReadingId,},meterReadingRowMapper);
+        return meterReadings.isEmpty() ? null : meterReadings.get(0);
+    }
+
+	@Override
+	public String getLatestMeterReadingId(String tenantId, String connectionNo){
+		try {
+            return jdbcTemplate.queryForObject(WSCalculatorQueryBuilder.getLatestMeterReadingId,
+					new Object[] {tenantId, connectionNo },String.class);
+        }catch (EmptyResultDataAccessException e){
+			return null;
+		}
+    }
+
+	@Override
+	public List<Map<String, Object>> getDemandsForMeterReadingDeletion(String tenantId, Long taxperiodfrom, Long taxPeriodTo, String consumerCode, String businessService) {
+		List<Object> preparedStatement = new ArrayList<>();
+		String query = WSCalculatorQueryBuilder.getDemandsForMeterReadingDeletion(tenantId, taxperiodfrom, taxPeriodTo, consumerCode, businessService, preparedStatement);
+		return jdbcTemplate.queryForList(query, preparedStatement.toArray());
+	}
+
 	@Override
 	public void cancelPreviousMeterReading(CancelDemandReq demandId) {
 		wSCalculationProducer.push(cancelMeterConnection, demandId);

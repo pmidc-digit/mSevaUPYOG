@@ -21,7 +21,7 @@ import {
 import React, { Fragment, useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useHistory } from "react-router-dom";
-import { businessServiceList, convertEpochToDate, stringReplaceAll } from "../../../utils";
+import { businessServiceList, convertEpochToDate, getPropertyLandArea, stringReplaceAll } from "../../../utils";
 import { format } from "date-fns";
 import NDCDocument from "../../../pageComponents/NDCDocument";
 import NDCModal from "../../../pageComponents/NDCModal";
@@ -219,7 +219,7 @@ const CitizenApplicationOverview = () => {
       propertyDetailsFetch?.Properties?.[0]?.additionalDetails?.vasikaNo;
       Property.propertyOwnerNames = propertyOwnerNames;
       Property.propertyOwnerMobiles = propertyOwnerMobiles;
-      const landArea = propertyDetailsFetch?.Properties?.[0]?.landArea;
+      const landArea = getPropertyLandArea(propertyDetailsFetch?.Properties?.[0]);
 
       const tenantInfo = tenants?.find((tenant) => tenant?.code === Property?.Applications?.[0]?.tenantId);
 
@@ -392,7 +392,14 @@ const CitizenApplicationOverview = () => {
 
                     )} />
 
-                    <Row label={t("Area")} text={`${propertyDetailsFetch?.Properties?.[0]?.landArea} sq. yd.` || "N/A"} />
+                    <Row
+                      label={t("Area")}
+                      text={
+                        getPropertyLandArea(propertyDetailsFetch?.Properties?.[0])
+                          ? `${getPropertyLandArea(propertyDetailsFetch?.Properties?.[0])} sq. yd.`
+                          : "N/A"
+                      }
+                    />
                     <Row label={t("Vasika Number")} text={detail?.vashikaNumber || "N/A"} />
                     <Row label={t("City")} text={propertyDetailsFetch?.Properties?.[0]?.address?.city || "N/A"} />
                     <Row label={t("House No")} text={propertyDetailsFetch?.Properties?.[0]?.address?.doorNo || "N/A"} />

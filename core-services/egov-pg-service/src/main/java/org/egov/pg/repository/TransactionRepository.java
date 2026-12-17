@@ -73,4 +73,8 @@ public class TransactionRepository {
         );
     }
 
+    public int updateBillExpiryDate(Long expiryDate, String billId, String consumerCode) {
+        return jdbcTemplate.update(TransactionQueryBuilder.UPDATE_BILL_EXPIRY_DATE, expiryDate, billId, consumerCode);
+    }
+
 }

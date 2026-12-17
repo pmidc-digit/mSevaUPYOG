@@ -116,6 +116,8 @@ public class quarterlyreconcilejob implements Job {
                         UpdateBillStatusReq updateBillStatusReq = UpdateBillStatusReq.builder().consumer(txn.getConsumerCode()).business(txn.getBusinessService()).status(PgConstants.ACTIVE).tenant(txn.getTenantId()).build();
                         log.info("Pushing message to bill status update topic");
                         transactionService.updateOldBillStatus(updateBillStatusReq);
+                        Long expiryDate = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(2);
+                        transactionRepository.updateBillExpiryDate(expiryDate,txn.getBillId(),txn.getConsumerCode());
                         log.info("Bill status updated..........");
                         int updated = transactionRepository.updateReconciliationAttempts(txn.getTxnId());
                         if (updated == 0) {

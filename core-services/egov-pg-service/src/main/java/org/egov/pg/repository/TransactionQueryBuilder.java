@@ -33,6 +33,12 @@ class TransactionQueryBuilder {
                     "last_modified_time = EXCLUDED.last_modified_time " +
                     "WHERE eg_pg_reconciliation_attempts.attempt_count < 3";
 
+    public static final String UPDATE_BILL_EXPIRY_DATE =
+            "UPDATE egbs_billdetail_v1 " +
+                    "SET expirydate = ? " +
+                    "WHERE billid = ? " +
+                    "AND consumercode = ?";
+
     private TransactionQueryBuilder() {
     }
 

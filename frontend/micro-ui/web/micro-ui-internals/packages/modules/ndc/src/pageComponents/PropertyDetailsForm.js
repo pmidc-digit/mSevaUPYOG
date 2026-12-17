@@ -21,6 +21,7 @@ import _, { add, first, last, set } from "lodash";
 import { useLocation } from "react-router-dom";
 import isUndefined from "lodash/isUndefined";
 import { useQuery } from "react-query";
+import { getPropertyLandArea } from "../utils";
 
 export const PropertyDetailsForm = ({ config, onSelect, userType, formData, formState, clearErrors }) => {
   const { control, formState: localFormState, watch, setValue, trigger, getValues } = useForm();
@@ -108,7 +109,7 @@ export const PropertyDetailsForm = ({ config, onSelect, userType, formData, form
     const mobileNumber = ownerObj?.mobileNumber;
     const address = ownerObj?.permanentAddress;
     const fatherOrHusbandName = ownerObj?.fatherOrHusbandName;
-    const landArea = formData?.cpt?.details?.landArea;
+    const landArea = getPropertyLandArea(formData?.cpt?.details);
 
     const combinedObject = {};
     if (firstName) combinedObject.firstName = firstName;
@@ -502,7 +503,7 @@ export const PropertyDetailsForm = ({ config, onSelect, userType, formData, form
                 // setFocusIndex({ index: -1 });
                 props.onBlur(e);
               }}
-              disabled={formData?.cpt?.details?.landArea} />
+              disabled={Boolean(getPropertyLandArea(formData?.cpt?.details))} />
 
             } />
 

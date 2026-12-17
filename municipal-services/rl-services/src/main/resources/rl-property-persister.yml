@@ -1,0 +1,147 @@
+serviceMaps:
+  serviceName: rl-services
+  mappings:
+  - version: 1.0
+    name: rl-area-create
+    description: Persists Rent & Lease Area master records into eg_rl_area
+    fromTopic: save-rl-area
+    isTransaction: true
+    queryMaps:
+    - query: INSERT INTO public.eg_rl_area (id, tenant_id, code, name, is_active, additional_details, created_time, created_by, lastmodified_time, lastmodified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      basePath: Areas.*
+      jsonMaps:
+      - jsonPath: $.Areas.*.id
+      - jsonPath: $.Areas.*.tenantId
+      - jsonPath: $.Areas.*.code
+      - jsonPath: $.Areas.*.name
+      - jsonPath: $.Areas.*.isActive
+      - jsonPath: $.Areas.*.additionalDetails
+        type: JSON
+        dbType: JSONB
+      - jsonPath: $.Areas.*.auditDetails.createdTime
+      - jsonPath: $.Areas.*.auditDetails.createdBy
+      - jsonPath: $.Areas.*.auditDetails.lastModifiedTime
+      - jsonPath: $.Areas.*.auditDetails.lastModifiedBy
+
+  - version: 1.0
+    name: rl-area-update
+    description: Updates Rent & Lease Area master records in eg_rl_area
+    fromTopic: update-rl-area
+    isTransaction: true
+    queryMaps:
+    - query: UPDATE public.eg_rl_area SET name = ?, is_active = ?, additional_details = ?, lastmodified_time = ?, lastmodified_by = ? WHERE tenant_id = ? AND code = ?;
+      basePath: Areas.*
+      jsonMaps:
+      - jsonPath: $.Areas.*.name
+      - jsonPath: $.Areas.*.isActive
+      - jsonPath: $.Areas.*.additionalDetails
+        type: JSON
+        dbType: JSONB
+      - jsonPath: $.Areas.*.auditDetails.lastModifiedTime
+      - jsonPath: $.Areas.*.auditDetails.lastModifiedBy
+      - jsonPath: $.Areas.*.tenantId
+      - jsonPath: $.Areas.*.code
+
+  - version: 1.0
+    name: rl-property-create
+    description: Persists Rent & Lease Property master records and rent slabs into eg_rl_property and eg_rl_property_rent_period
+    fromTopic: save-rl-property
+    isTransaction: true
+    queryMaps:
+    - query: INSERT INTO public.eg_rl_property (id, property_id, tenant_id, property_name, allotment_type, property_size_or_area, address, area_code, latitude, longitude, property_image, base_rent, security_deposit, type, fees_period_cycle, penalty_type, penalty_rate, penalty_flat_amount, is_active, additional_details, created_time, created_by, lastmodified_time, lastmodified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      basePath: RLProperties.*
+      jsonMaps:
+      - jsonPath: $.RLProperties.*.id
+      - jsonPath: $.RLProperties.*.propertyId
+      - jsonPath: $.RLProperties.*.tenantId
+      - jsonPath: $.RLProperties.*.propertyName
+      - jsonPath: $.RLProperties.*.allotmentType
+      - jsonPath: $.RLProperties.*.propertySizeOrArea
+      - jsonPath: $.RLProperties.*.address
+      - jsonPath: $.RLProperties.*.areaCode
+      - jsonPath: $.RLProperties.*.geoLocation.latitude
+      - jsonPath: $.RLProperties.*.geoLocation.longitude
+      - jsonPath: $.RLProperties.*.propertyImage
+      - jsonPath: $.RLProperties.*.baseRent
+      - jsonPath: $.RLProperties.*.securityDeposit
+      - jsonPath: $.RLProperties.*.type
+      - jsonPath: $.RLProperties.*.feesPeriodCycle
+      - jsonPath: $.RLProperties.*.penaltyType
+      - jsonPath: $.RLProperties.*.penaltyRate
+      - jsonPath: $.RLProperties.*.penaltyFlatAmount
+      - jsonPath: $.RLProperties.*.isActive
+      - jsonPath: $.RLProperties.*.additionalDetails
+        type: JSON
+        dbType: JSONB
+      - jsonPath: $.RLProperties.*.auditDetails.createdTime
+      - jsonPath: $.RLProperties.*.auditDetails.createdBy
+      - jsonPath: $.RLProperties.*.auditDetails.lastModifiedTime
+      - jsonPath: $.RLProperties.*.auditDetails.lastModifiedBy
+
+    - query: INSERT INTO public.eg_rl_property_rent_period (id, property_pk_id, tenant_id, from_period, to_period, rent, active, created_time, created_by, lastmodified_time, lastmodified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      basePath: RLProperties.*.rents.*
+      jsonMaps:
+      - jsonPath: $.RLProperties.*.rents.*.id
+      - jsonPath: $.RLProperties.*.rents.*.propertyPkId
+      - jsonPath: $.RLProperties.*.rents.*.tenantId
+      - jsonPath: $.RLProperties.*.rents.*.fromPeriod
+      - jsonPath: $.RLProperties.*.rents.*.toPeriod
+      - jsonPath: $.RLProperties.*.rents.*.rent
+      - jsonPath: $.RLProperties.*.rents.*.active
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.createdTime
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.createdBy
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.lastModifiedTime
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.lastModifiedBy
+
+  - version: 1.0
+    name: rl-property-update
+    description: Updates Rent & Lease Property master records and syncs rent slabs
+    fromTopic: update-rl-property
+    isTransaction: true
+    queryMaps:
+    - query: UPDATE public.eg_rl_property SET property_name = ?, allotment_type = ?, property_size_or_area = ?, address = ?, area_code = ?, latitude = ?, longitude = ?, property_image = ?, base_rent = ?, security_deposit = ?, type = ?, fees_period_cycle = ?, penalty_type = ?, penalty_rate = ?, penalty_flat_amount = ?, is_active = ?, additional_details = ?, lastmodified_time = ?, lastmodified_by = ? WHERE tenant_id = ? AND property_id = ?;
+      basePath: RLProperties.*
+      jsonMaps:
+      - jsonPath: $.RLProperties.*.propertyName
+      - jsonPath: $.RLProperties.*.allotmentType
+      - jsonPath: $.RLProperties.*.propertySizeOrArea
+      - jsonPath: $.RLProperties.*.address
+      - jsonPath: $.RLProperties.*.areaCode
+      - jsonPath: $.RLProperties.*.geoLocation.latitude
+      - jsonPath: $.RLProperties.*.geoLocation.longitude
+      - jsonPath: $.RLProperties.*.propertyImage
+      - jsonPath: $.RLProperties.*.baseRent
+      - jsonPath: $.RLProperties.*.securityDeposit
+      - jsonPath: $.RLProperties.*.type
+      - jsonPath: $.RLProperties.*.feesPeriodCycle
+      - jsonPath: $.RLProperties.*.penaltyType
+      - jsonPath: $.RLProperties.*.penaltyRate
+      - jsonPath: $.RLProperties.*.penaltyFlatAmount
+      - jsonPath: $.RLProperties.*.isActive
+      - jsonPath: $.RLProperties.*.additionalDetails
+        type: JSON
+        dbType: JSONB
+      - jsonPath: $.RLProperties.*.auditDetails.lastModifiedTime
+      - jsonPath: $.RLProperties.*.auditDetails.lastModifiedBy
+      - jsonPath: $.RLProperties.*.tenantId
+      - jsonPath: $.RLProperties.*.propertyId
+
+    - query: DELETE FROM public.eg_rl_property_rent_period WHERE property_pk_id = ?;
+      basePath: RLProperties.*
+      jsonMaps:
+      - jsonPath: $.RLProperties.*.id
+
+    - query: INSERT INTO public.eg_rl_property_rent_period (id, property_pk_id, tenant_id, from_period, to_period, rent, active, created_time, created_by, lastmodified_time, lastmodified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      basePath: RLProperties.*.rents.*
+      jsonMaps:
+      - jsonPath: $.RLProperties.*.rents.*.id
+      - jsonPath: $.RLProperties.*.rents.*.propertyPkId
+      - jsonPath: $.RLProperties.*.rents.*.tenantId
+      - jsonPath: $.RLProperties.*.rents.*.fromPeriod
+      - jsonPath: $.RLProperties.*.rents.*.toPeriod
+      - jsonPath: $.RLProperties.*.rents.*.rent
+      - jsonPath: $.RLProperties.*.rents.*.active
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.createdTime
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.createdBy
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.lastModifiedTime
+      - jsonPath: $.RLProperties.*.rents.*.auditDetails.lastModifiedBy

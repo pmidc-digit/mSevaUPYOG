@@ -1,5 +1,6 @@
 package org.egov.rl.calculator.web.models;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import org.hibernate.validator.constraints.SafeHtml;
@@ -21,6 +22,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 @Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RLProperty {// extends PropertyInfo {
+
+	@JsonProperty("id")
+	private String id;
+
+	@JsonProperty("tenantId")
+	private String tenantId;
 
 	@JsonProperty("propertyId")
 	@SafeHtml
@@ -57,6 +64,9 @@ public class RLProperty {// extends PropertyInfo {
 	
 	@JsonProperty("type")
 	private String type;
+
+	@JsonProperty("feesPeriodCycle")
+	private String feesPeriodCycle;
 	
 	@JsonProperty("penaltyType")
 	private String penaltyType;
@@ -69,6 +79,11 @@ public class RLProperty {// extends PropertyInfo {
 
 	@JsonProperty("rents")
 	private java.util.List<RentPeriod> rents;
+
+	@Builder.Default
+	@JsonProperty("isActive")
+	@JsonAlias({"active"})
+	private Boolean isActive = Boolean.TRUE;
 	
 //	@JsonProperty("latePayment")
 //	private String latePayment;

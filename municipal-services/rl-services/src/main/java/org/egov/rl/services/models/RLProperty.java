@@ -18,6 +18,7 @@ import org.hibernate.validator.constraints.SafeHtml;
 import org.javers.core.metamodel.annotation.DiffIgnore;
 //import org.json.JSONObject;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -42,6 +43,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 @Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RLProperty {// extends PropertyInfo {
+
+	@JsonProperty("id")
+	private String id;
+
+	@JsonProperty("tenantId")
+	private String tenantId;
 
 	@JsonProperty("propertyId")
 	@SafeHtml
@@ -93,6 +100,18 @@ public class RLProperty {// extends PropertyInfo {
 
 	@JsonProperty("rents")
 	private java.util.List<RentPeriod> rents;
+
+	@Builder.Default
+	@JsonProperty("isActive")
+	@JsonAlias({"active"})
+	private Boolean isActive = Boolean.TRUE;
+
+	@DiffIgnore
+	@JsonProperty("additionalDetails")
+	private JsonNode additionalDetails;
+
+	@JsonProperty("auditDetails")
+	private AuditDetails auditDetails;
 	
 //	@JsonProperty("latePayment")
 //	private String latePayment;

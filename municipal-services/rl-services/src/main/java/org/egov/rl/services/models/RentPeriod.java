@@ -18,6 +18,15 @@ import java.math.BigDecimal;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RentPeriod {
 
+    @JsonProperty("id")
+    private String id;
+
+    @JsonProperty("propertyPkId")
+    private String propertyPkId;
+
+    @JsonProperty("tenantId")
+    private String tenantId;
+
     @JsonProperty("fromPeriod")
     private String fromPeriod;
 
@@ -26,4 +35,11 @@ public class RentPeriod {
 
     @JsonProperty("rent")
     private BigDecimal rent;
+
+    @Builder.Default
+    @JsonProperty("active")
+    private Boolean active = Boolean.TRUE;
+
+    @JsonProperty("auditDetails")
+    private AuditDetails auditDetails;
 }

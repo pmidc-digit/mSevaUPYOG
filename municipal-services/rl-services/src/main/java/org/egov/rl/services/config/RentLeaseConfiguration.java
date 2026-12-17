@@ -90,6 +90,12 @@ public class RentLeaseConfiguration {
     @Value("${egov.rl.reg.number.format}")
     private String rlRegistrationNumberFormat;
 
+    @Value("${rl.property.id.seq.digits:7}")
+    private Integer propertyIdSeqDigits;
+
+    @Value("${rl.property.id.tenant-codes:}")
+    private String propertyIdTenantCodes;
+
     
   
     //NOTIFICATION TOPICS
@@ -122,6 +128,18 @@ public class RentLeaseConfiguration {
     
     @Value("${update.rl.allotment}")
     private String updateRLAllotmentTopic;
+
+    @Value("${save.rl.area:save-rl-area}")
+    private String saveRLAreaTopic;
+
+    @Value("${update.rl.area:update-rl-area}")
+    private String updateRLAreaTopic;
+
+    @Value("${save.rl.property:save-rl-property}")
+    private String saveRLPropertyTopic;
+
+    @Value("${update.rl.property:update-rl-property}")
+    private String updateRLPropertyTopic;
     
     @Value("${rl.search.pagination.default.limit}")
     private Long defaultLimit;

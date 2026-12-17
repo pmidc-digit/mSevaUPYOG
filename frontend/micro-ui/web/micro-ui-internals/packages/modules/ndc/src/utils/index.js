@@ -93,3 +93,15 @@ export const pdfDownloadLink = (documents = {}, fileStoreId = "", format = "") =
 
   return { officer };
 };
+
+const hasValidLandArea = (value) => value !== null && value !== undefined && String(value).trim() !== "" && Number(value) !== 0;
+
+/**
+ * Returns the property's area, preferring `landArea` and falling back to `superBuiltUpArea`.
+ */
+export const getPropertyLandArea = (property) => {
+  if (!property) return null;
+  if (hasValidLandArea(property.landArea)) return property.landArea;
+  if (hasValidLandArea(property.superBuiltUpArea)) return property.superBuiltUpArea;
+  return null;
+};

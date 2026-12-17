@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Loader, Toast } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
-import { citizenServiceMappings } from "../../../config/ssoConfig";
+import { resolveCitizenSsoRedirectUrl } from "../../../config/ssoConfig";
 import {Decryption} from "./decryption"
 
 const USER_TYPE = "CITIZEN";
@@ -117,9 +117,27 @@ const NavigationApp = ({ stateCode }) => {
       isFullNameValid;
 
     if (areParamsValid) {
+      const serviceName = dataFromURL.serviceName.trim();
+      const categoryType = String(dataFromURL?.CategoryType ?? dataFromURL?.categoryType ?? "").trim();
+      const applicationNo = String(dataFromURL?.Mseva_applicationNo || "").trim();
+      const redirectCheck = resolveCitizenSsoRedirectUrl({
+        domain: window.location.origin,
+        serviceName,
+        categoryType,
+        applicationNo,
+        tenantCode: city?.code,
+      });
+
+      if (redirectCheck.error) {
+        showToast(redirectCheck.error, true);
+        return;
+      }
+
       setUserDetails({
         thirdPartyCode: dataFromURL.thirdPartyName.trim(),
-        serviceName: dataFromURL.serviceName.trim(),
+        serviceName,
+        categoryType,
+        applicationNo,
         mobileNumber: dataFromURL.MobileNo,
         iPin: dataFromURL.iPin,
         appId: dataFromURL.AppId,
@@ -248,21 +266,30 @@ const NavigationApp = ({ stateCode }) => {
 
   useEffect(() => {
     if (user) {
-      const servicePath = fetchServicePath(userDetails.serviceName);
-      // Check if the service path is found
-      if (!servicePath) {
-        showToast(SERVICE_NOT_FOUND, true);
-        return;
-      }
-
       const city = getCity(userDetails.ULBName);
-      const isCityValid = Object.keys(city).length > 0;
+      const isCityValid = city && Object.keys(city).length > 0;
       if (!isCityValid) {
         showToast(ULB_NOT_FOUND, true);
         return;
       }
 
-      Digit.SessionStorage.set("CITIZEN.COMMON.HOME.CITY", city);
+      const domain = `${window.location.protocol}//${window.location.hostname}${window.location.port ? `:${window.location.port}` : ""}`;
+      const { url: targetUrl, error: redirectError } = resolveCitizenSsoRedirectUrl({
+        domain,
+        serviceName: userDetails.serviceName,
+        categoryType: userDetails.categoryType,
+        applicationNo: userDetails.applicationNo,
+        tenantCode: city?.code,
+      });
+
+      if (redirectError || !targetUrl) {
+        showToast(redirectError || SERVICE_NOT_FOUND, true);
+        return;
+      }
+
+      const cityWithDisplayName = { ...city, displayName: t(city?.i18nKey) || city?.name };
+      Digit.SessionStorage.set("CITIZEN.COMMON.HOME.CITY", cityWithDisplayName);
+      localStorage.setItem("CITIZEN.CITY", city?.code);
       Digit.SessionStorage.set("citizen.userRequestObject", user);
       Digit.UserService.setUser(user);
       setCitizenDetail(user?.info, user?.access_token);
@@ -271,21 +298,10 @@ const NavigationApp = ({ stateCode }) => {
       localStorage.setItem("iPin", userDetails?.iPin);
       localStorage.setItem("appid", userDetails?.appId);
       localStorage.setItem("serviceName", userDetails?.serviceName);
-      handleServiceRedirection(servicePath, userDetails?.serviceName);
+      window.location.href = targetUrl;
+      showToast(`${REDIRECTING_TO} ${userDetails?.serviceName}`, false);
     }
   }, [user]);
-
-  const handleServiceRedirection = (servicePath, serviceName) => {
-    //Redirect to the service path:
-    const domain = `${window.location.protocol}//${window.location.hostname}:${window.location.port}`;
-    const newURL = `${domain}/${servicePath}?&servicename=${serviceName}`;
-    window.location.href = newURL;
-    showToast(`${REDIRECTING_TO} ${servicePath}`, false);
-  };
-
-  const fetchServicePath = (serviceName) => {
-    return citizenServiceMappings?.find((item) => item.serviceName === serviceName)?.path;
-  };
 
   const showToast = (message, isError) => {
     setIsLoading(false);

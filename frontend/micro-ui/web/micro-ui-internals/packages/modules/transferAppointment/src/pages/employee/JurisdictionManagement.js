@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useHistory } from "react-router-dom";
-import { Header, Toast, Loader, Card } from "@mseva/digit-ui-react-components";
+import { Header, Toast, Card } from "@mseva/digit-ui-react-components";
 import JurisdictionFilter from "../../components/JurisdictionFilter";
 import JurisdictionTable from "../../components/JurisdictionTable";
 import { JurisdictionService } from "../../services/jurisdictionService";
@@ -119,10 +119,12 @@ const JurisdictionManagement = ({ isPowerDelegation = false }) => {
       `}</style>
       <Header>
         {isPowerDelegation
-          ? t("TA_POWER_DELEGATION_HEADER") !== "TA_POWER_DELEGATION_HEADER"
-            ? t("TA_POWER_DELEGATION_HEADER")
-            : "Transfer & Appointment: Power Delegation"
-          : t("JUR_PAGE_HEADER") || "Transfer & Appointment: Jurisdiction Management"}
+          ? t("HR_POWER_DELEGATION") !== "HR_POWER_DELEGATION"
+            ? t("HR_POWER_DELEGATION")
+            : "Power Delegation"
+          : t("JUR_BREADCRUMB_TITLE") !== "JUR_BREADCRUMB_TITLE"
+          ? t("JUR_BREADCRUMB_TITLE")
+          : "Jurisdiction Management"}
       </Header>
 
       {/* Search Filter Card (JUR-01, JUR-02, JUR-03) */}
@@ -133,49 +135,14 @@ const JurisdictionManagement = ({ isPowerDelegation = false }) => {
         initialValues={cachedSearch?.filterPayload}
       />
 
-      {/* Symmetric Centered Search Loader */}
-      {isSearching && (
-        <Card
-          className="employeeCard-override"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "3rem 1.5rem",
-            marginTop: "1rem",
-            marginLeft: 0,
-            marginRight: 0,
-            width: "100%",
-            textAlign: "center",
-            border: "1px solid #e0e0e0",
-            borderRadius: "8px",
-          }}
-        >
-          <Loader />
-          <p
-            style={{
-              marginTop: "1.25rem",
-              color: "#505a5f",
-              fontWeight: 600,
-              fontSize: "1rem",
-            }}
-          >
-            {t("JUR_SEARCHING_EMPLOYEES") || "Searching employees and jurisdictions... Please wait."}
-          </p>
-        </Card>
-      )}
-
-      {/* Results Table (JUR-04, JUR-05) */}
-      {!isSearching && (
-        <JurisdictionTable
-          employees={employees}
-          hasSearched={hasSearched}
-          isLoading={isSearching}
-          onSelectEmployee={handleSelectEmployee}
-          allTenants={allTenants}
-        />
-      )}
+      {/* Results Table with TableSkeleton while loading */}
+      <JurisdictionTable
+        employees={employees}
+        hasSearched={hasSearched}
+        isLoading={isSearching}
+        onSelectEmployee={handleSelectEmployee}
+        allTenants={allTenants}
+      />
 
       {/* Auto-dismissing Toast notification */}
       {toast && (

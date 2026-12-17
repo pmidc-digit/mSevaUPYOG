@@ -178,6 +178,8 @@ public class Transaction {
 
     private String billStatus;
 
+    private Integer reconciliationAttempts;
+
     /**
      * Entire RAW payment gateway response
      */

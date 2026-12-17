@@ -140,6 +140,7 @@ public class RampService extends FeatureProcess {
 
 			boolean isExcludedOccupancy =
 			        A_R.equalsIgnoreCase(occupancyCode)
+			        || A_AF.equalsIgnoreCase(occupancyCode)
 			        || isPetrolOrCngOccupancy(occupancyCode);
 
 			if (!isExcludedOccupancy && pl.getPlot() != null) {

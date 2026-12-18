@@ -33,7 +33,6 @@ const Architectconcent = ({ showTermsPopup, setShowTermsPopup, otpVerifiedTimest
 
   const [isUploading, setIsUploading] = useState(false);
   const [isFileUploaded, setIsFileUploaded] = useState(false);
-  const [userSelected, setUser] = useState(null);
 
   // Map fields safely from params (these may be undefined)
   const architectid = currentStepData?.createdResponse?.additionalDetails?.architectid || "";
@@ -122,15 +121,6 @@ const Architectconcent = ({ showTermsPopup, setShowTermsPopup, otpVerifiedTimest
       }
     }
   }, [params, setParams, TimeStamp]);
-
-  useEffect(() => {
-    if (!userSelected) {
-      return;
-    }
-    Digit.SessionStorage.set("citizen.userRequestObject", user);
-    Digit.UserService.setUser(userSelected);
-    setCitizenDetail(userSelected?.info, userSelected?.access_token, state);
-  }, [userSelected]);
 
   const selfdeclarationform = currentStepData?.createdResponse?.additionalDetails?.isSelfCertification
     ? `
@@ -391,19 +381,6 @@ const Architectconcent = ({ showTermsPopup, setShowTermsPopup, otpVerifiedTimest
   const openModal = () => setShowTermsPopup(true);
   const closeModal = () => setShowTermsPopup(false);
 
-  const setCitizenDetail = (userObject, token, tenantId) => {
-    let locale = JSON.parse(sessionStorage.getItem("Digit.initData"))?.value?.selectedLanguage;
-    localStorage.setItem("Citizen.tenant-id", tenantId);
-    localStorage.setItem("tenant-id", tenantId);
-    localStorage.setItem("citizen.userRequestObject", JSON.stringify(userObject));
-    localStorage.setItem("locale", locale);
-    localStorage.setItem("Citizen.locale", locale);
-    localStorage.setItem("token", token);
-    localStorage.setItem("Citizen.token", token);
-    localStorage.setItem("user-info", JSON.stringify(userObject));
-    localStorage.setItem("Citizen.user-info", JSON.stringify(userObject));
-  };
-
   const uploadSelfDeclaration = async (event) => {
     try {
       const timestamp = await handleVerifyOTPClick(event);
@@ -455,8 +432,8 @@ const Architectconcent = ({ showTermsPopup, setShowTermsPopup, otpVerifiedTimest
       const response = await Digit.UserService.sendOtp({
         otp: {
           mobileNumber: architectmobileNumber || "",
-          tenantId: user?.info?.tenantId,
-          userType: user?.info?.type,
+          tenantId: user?.info?.tenantId || Digit.ULBService.getStateId(),
+          userType: user?.info?.type || "citizen",
           type: "login",
         },
       });
@@ -480,17 +457,19 @@ const Architectconcent = ({ showTermsPopup, setShowTermsPopup, otpVerifiedTimest
     e.preventDefault(); // Prevent form submission
 
     const requestData = {
-      username: architectmobileNumber || "",
-      password: otp,
-      tenantId: user?.info?.tenantId,
-      userType: user?.info?.type,
+      mobileNumber: architectmobileNumber || "",
+      otp: otp,
+      tenantId: user?.info?.tenantId || Digit.ULBService.getStateId(),
+      userType: user?.info?.type || "citizen",
     };
     try {
       setSetOtpLoading(true);
-      // const response = await Digit.UserService.authenticate(requestData);
-      const { ResponseInfo, UserRequest: info, ...tokens } = await Digit.UserService.authenticate(requestData);
-      if (ResponseInfo.status === "Access Token generated successfully") {
-        // setIsOTPVerified(true);
+      const { ResponseInfo, verificationToken, ...tokens } = await Digit.UserService.citizenAuthenticate(requestData);
+      const isOtpVerified =
+        Boolean(verificationToken) ||
+        Boolean(tokens?.access_token) ||
+        ResponseInfo?.status === "Access Token generated successfully";
+      if (isOtpVerified) {
         setOTPSuccess(t("VERIFIED"));
         setOTPError(false);
         const currentTimestamp = new Date();
@@ -515,18 +494,14 @@ const Architectconcent = ({ showTermsPopup, setShowTermsPopup, otpVerifiedTimest
         setOTPVerifiedTimestamp(formatted);
         sessionStorage.setItem("otpVerifiedTimestamp", formatted);
         setSetOtpLoading(false);
-        setUser({ info, ...tokens });
         return formatted;
       } else {
-        // setIsOTPVerified(false);
         setOTPError(t("WRONG OTP"));
         setSetOtpLoading(false);
         return "";
       }
     } catch (error) {
-
       alert("OTP Verification Error ");
-      // setIsOTPVerified(false);
       setOTPError(t("OTP Verification Error"));
       setSetOtpLoading(false);
       return "";

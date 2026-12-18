@@ -169,8 +169,41 @@ public class EmployeeValidator {
 	    boolean isAssignedToOtherEmployeeWithSameRole = obpasEmployees.contains(emp);
 
 	    if (isAssignedToOtherEmployeeWithSameRole) {
+	        if (empResponse == null) {
+	            empResponse = empResponseMap.get(emp.getUserUUID());
+	        }
+	        String empId = emp.getUserUUID();
+	        String empName = "";
+	        String roleInfo = emp.getRoles();
+	        if (empResponse != null && !CollectionUtils.isEmpty(empResponse.getEmployees())) {
+	            Employee matchedEmp = empResponse.getEmployees().get(0);
+	            if (StringUtils.isNotBlank(matchedEmp.getCode())) {
+	                empId = matchedEmp.getCode();
+	            } else if (matchedEmp.getId() != null) {
+	                empId = String.valueOf(matchedEmp.getId());
+	            }
+	            if (matchedEmp.getUser() != null) {
+	                if (StringUtils.isNotBlank(matchedEmp.getUser().getName())) {
+	                    empName = matchedEmp.getUser().getName();
+	                }
+	                if (!CollectionUtils.isEmpty(matchedEmp.getUser().getRoles()) && StringUtils.isNotBlank(emp.getRoles())) {
+	                    String matchedRoleName = matchedEmp.getUser().getRoles().stream()
+	                            .filter(r -> emp.getRoles().equalsIgnoreCase(r.getCode()))
+	                            .map(r -> StringUtils.isNotBlank(r.getName()) ? r.getName() + " (" + r.getCode() + ")" : r.getCode())
+	                            .findFirst()
+	                            .orElse(null);
+	                    if (matchedRoleName != null) {
+	                        roleInfo = matchedRoleName;
+	                    }
+	                }
+	            }
+	        }
 	        errorMap.put(ErrorConstants.OBPAS_ZONE_ACCESS_ALREADY_EXISTS_CODE + "_" + emp.getZone(),
-	                "Zone access for '" + emp.getZone() + "' is already assigned to the employee of the same role.");
+	                "Zone access for '" + emp.getZone() + "' is already assigned to the employee (id: " + empId
+	                        + (StringUtils.isNotBlank(empName) ? ", name: " + empName : "")
+	                        + ", zone: " + emp.getZone()
+	                        + (StringUtils.isNotBlank(roleInfo) ? ", role: " + roleInfo : "")
+	                        + ") of the same role.");
 	    }
 	}
 

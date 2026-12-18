@@ -102,6 +102,7 @@ public class PropertyUtil extends CommonUtils {
 	 */
 	private org.egov.pt.models.user.User getMaskedOwnerInfo(OwnerInfo info) {
 
+		info.setId(null);
 		info.setMobileNumber(null);
 		info.setUuid(null);
 		info.setUserName(null);

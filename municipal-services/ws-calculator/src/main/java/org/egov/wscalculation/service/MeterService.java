@@ -25,4 +25,6 @@ public interface MeterService {
 	List<MeterReading> searchMeterReadings(MeterReadingSearchCriteria criteria, RequestInfo requestInfo);
 	
 	List<BulkMeterReading> searchMeterReadingsV2(@Valid MeterReadingSearchCriteria criteria, RequestInfo requestInfo);
+
+	List<MeterReading> deleteMeterReading(MeterConnectionRequest meterConnectionRequest);
 }

@@ -661,6 +661,9 @@ public class SideYardService extends GeneralRule {
 
     	minVal = minVal.setScale(2, RoundingMode.HALF_UP);
     	boolean valid = validateMinimumAndMeanValue(BigDecimal.valueOf(min), minVal, plotArea);
+    	// each side is validated on its OWN provided value (not the smaller of the two)
+    	boolean valid1 = minDistanceSideYard1 != null && validateMinimumAndMeanValue(minDistanceSideYard1, minVal, plotArea);
+    	boolean valid2 = minDistanceSideYard2 != null && validateMinimumAndMeanValue(minDistanceSideYard2, minVal, plotArea);
     	if(!valid) {
 	    	LOG.info("Side Yard Service: min value validity False: actual/expected :"+min+"/"+minVal);
 	    	//errors.put("Minimum and Mean Value Validation", "Side setback values are less than permissible value i.e." + minVal+" /" + " current values are " + min);
@@ -670,7 +673,7 @@ public class SideYardService extends GeneralRule {
 	    	LOG.info("Side Yard Service: min value validity True: actual/expected :"+min+"/"+minVal);
 	    }
     	compareSideYardResult(blockName, minVal, BigDecimal.valueOf(min),
-    			mostRestrictiveOccupancy, subRule, rule, valid, level, sideYard1Result, sideYard2Result , minDistanceSideYard1, minDistanceSideYard2);
+    			mostRestrictiveOccupancy, subRule, rule, valid1, valid2, level, sideYard1Result, sideYard2Result , minDistanceSideYard1, minDistanceSideYard2);
     }
     
     // Added by Bimal 18-March-2924 to check Side yard based on plot are not on height
@@ -742,7 +745,7 @@ public class SideYardService extends GeneralRule {
 
     // Added by Bimal 18-March-2924 to check Side yard based on plot are not on height
     private void compareSideYardResult(String blockName, BigDecimal exptDistance, BigDecimal actualDistance,
-            OccupancyTypeHelper mostRestrictiveOccupancy, String subRule, String rule, Boolean valid, Integer level, 
+            OccupancyTypeHelper mostRestrictiveOccupancy, String subRule, String rule, Boolean valid1, Boolean valid2, Integer level, 
             SideYardResult sideYard1Result, SideYardResult sideYard2Result, BigDecimal minDistanceSideYard1, 
             BigDecimal minDistanceSideYard2) {
 
@@ -756,7 +759,7 @@ public class SideYardService extends GeneralRule {
 			occupanyCode = mostRestrictiveOccupancy.getType().getCode();
     	}
         
-        LOG.info("SideYard1Result outside: actualDistance/expectedDistance and status:" + actualDistance +" / "+exptDistance +" and "+valid);
+        LOG.info("SideYard1Result outside: actualDistance/expectedDistance and status:" + actualDistance +" / "+exptDistance +" and "+valid1+"/"+valid2);
         // Set the values for the side yard result
         sideYard1Result.rule = rule;
         sideYard1Result.occupancy = occupancyName;
@@ -768,12 +771,8 @@ public class SideYardService extends GeneralRule {
         //sideYard1Result.actualDistance = actualDistance;
         sideYard1Result.actualDistance = minDistanceSideYard1;
         sideYard1Result.expectedDistance = exptDistance;
-        if (sideYard1Result.actualDistance.compareTo(sideYard1Result.expectedDistance) >= 0) {
-            sideYard1Result.status = true;  // ✅ OK if actual >= expected
-        } else {
-            sideYard1Result.status = false; // ❌ Invalid if actual < expected
-        }
-        sideYard1Result.status = valid;
+        // Each side is judged on its OWN provided value (valid1/valid2)
+        sideYard1Result.status = valid1;
         sideYard1Result.desc = "Plot less than 200Sqm excepted Distance is optional so true in all cases";
         LOG.info("SideYard1Result: actualDistance/expectedDistance and status:" + sideYard1Result.actualDistance +"/"+sideYard1Result.expectedDistance +"and "+sideYard1Result.status);
         // sideYard2Result = sideYard1Result; for both side assuming same value
@@ -796,11 +795,7 @@ public class SideYardService extends GeneralRule {
 //        	// Set status for the side yard result
 //            sideYard2Result.status = valid;
 //        }
-        if (sideYard2Result.actualDistance.compareTo(sideYard2Result.expectedDistance) >= 0) {
-            sideYard2Result.status = true;  // ✅ OK if actual >= expected
-        } else {
-            sideYard2Result.status = false; // ❌ Invalid if actual < expected
-        }
+        sideYard2Result.status = valid2;
     }
 
     

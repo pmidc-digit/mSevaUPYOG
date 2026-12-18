@@ -55,6 +55,7 @@ public class WSCalculatorQueryBuilder {
 	
 	
 	private static final String getDemandId = "SELECT DISTINCT d.id AS demandId, d.status AS Status, dd.collectionamount as amountCollected FROM egbs_demand_v1 d INNER JOIN egbs_demanddetail_v1 dd ON dd.demandid = d.id  ";
+	private static final String METER_READING_DELETION_DEMAND_QUERY = "SELECT d.id AS demandId, d.status AS status, COALESCE(SUM(dd.collectionamount), 0) AS amountCollected FROM egbs_demand_v1 d LEFT JOIN egbs_demanddetail_v1 dd ON dd.demandid = d.id ";
 
 	private static final String connectionNoListQueryCancel = "SELECT  distinct d.id, d.consumercode, d.ispaymentcompleted, dd.collectionamount, dd.taxamount from egbs_demand_v1 d INNER JOIN egbs_demanddetail_v1 dd ON dd.demandid = d.id  ";
 	private static final String connectionNoListQueryUpdate = "UPDATE egbs_demand_v1 set ";
@@ -151,6 +152,20 @@ public class WSCalculatorQueryBuilder {
 			+ INNER_JOIN_STRING +" eg_ws_service ews  ON conn.id = ews.connection_id " + INNER_JOIN_STRING +" eg_pt_property epp  ON conn.property_id = epp.propertyid "
 			+ INNER_JOIN_STRING +" eg_pt_address epa  ON epa.propertyid = epp.id " + INNER_JOIN_STRING + " eg_bndry_mohalla ebm ON ebm.tenantid = conn.tenantid AND ebm.localitycode = epa.locality";
 
+	public static String getMeterReadingById="SELECT id, connectionno AS connectionId, billingperiod AS billingPeriod, "
+			+ "currentreading AS currentReading, currentreadingdate AS currentReadingDate, "
+			+ "lastreading AS lastReading, lastreadingdate AS lastReadingDate, "
+			+ "meterstatus AS meterStatus, tenantid, "
+			+ "createdby AS mr_createdBy, createdtime AS mr_createdTime, "
+			+ "lastmodifiedby AS mr_lastModifiedBy, "
+			+ "lastmodifiedtime AS mr_lastModifiedTime "
+			+ "FROM eg_ws_meterreading "
+			+ "WHERE tenantid = ? AND connectionno = ? AND id = ?";
+
+	public static String getLatestMeterReadingId="SELECT id FROM eg_ws_meterreading "
+			+ "WHERE tenantid = ? AND connectionno = ? "
+			+ "ORDER BY currentreadingdate DESC, createdtime DESC, id DESC LIMIT 1";
+
 	public String getDistinctTenantIds() {
 		return distinctTenantIdsCriteria;
 	}
@@ -199,7 +214,7 @@ public class WSCalculatorQueryBuilder {
 		preparedStatement.addAll(ids);
 	}
 
-	private void addClauseIfRequired(List<Object> values, StringBuilder queryString) {
+	private static void addClauseIfRequired(List<Object> values, StringBuilder queryString) {
 		if (values.isEmpty())
 			queryString.append(" WHERE ");
 		else {
@@ -840,6 +855,42 @@ StringBuilder query = new StringBuilder(getDemandId);
 	}
 	
 	
+
+	public static String getDemandsForMeterReadingDeletion(String tenantId, Long taxperiodfrom, Long taxPeriodTo, String consumerCode, String businessService, List<Object> preparedStatement) {
+
+		StringBuilder query = new StringBuilder(METER_READING_DELETION_DEMAND_QUERY);
+
+		addClauseIfRequired(preparedStatement, query);
+		query.append(" d.tenantId = ? ");
+		preparedStatement.add(tenantId);
+
+		addClauseIfRequired(preparedStatement, query);
+		query.append(" d.consumercode = ? ");
+		preparedStatement.add(consumerCode);
+
+		addClauseIfRequired(preparedStatement, query);
+		query.append(" d.businessservice = ? ");
+		preparedStatement.add(
+				businessService == null || businessService.isEmpty()
+						? "WS" : businessService
+		);
+
+		addClauseIfRequired(preparedStatement, query);
+		query.append(" d.status = ? ");
+		preparedStatement.add("ACTIVE");
+
+		addClauseIfRequired(preparedStatement, query);
+		query.append(" d.taxperiodfrom >= ? ");
+		preparedStatement.add(taxperiodfrom);
+
+		addClauseIfRequired(preparedStatement, query);
+		query.append(" d.taxperiodto <= ? ");
+		preparedStatement.add(taxPeriodTo);
+
+		query.append(" GROUP BY d.id, d.status");
+
+		return query.toString();
+	}
 	
 	// alternative id pick 
 	

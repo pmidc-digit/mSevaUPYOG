@@ -387,6 +387,26 @@ class WorkflowNotificationChannelToggleTest {
         assertEquals("pb.amritsar", criteriaCaptor.getValue().getTenantId());
     }
 
+    @Test
+    void testReminderQueriesFilterActiveUsersOnly() {
+        WorkflowQueryBuilder queryBuilder = new WorkflowQueryBuilder(config);
+        ProcessInstanceReminderCriteria criteria = ProcessInstanceReminderCriteria.builder()
+                .tenantId("pb.amritsar")
+                .limit(50)
+                .build();
+
+        String digestSql = queryBuilder.getActiveWorkloadSummaryQuery(criteria, new ArrayList<>());
+        assertTrue(digestSql.contains("INNER JOIN eg_user u ON u.uuid = COALESCE(NULLIF(asg.assignee, ''), NULLIF(pi.assignee, '')) AND u.active = true"));
+
+        String idsSql = queryBuilder.getActiveAssignedProcessInstanceIdsQuery(criteria, new ArrayList<>());
+        assertTrue(idsSql.contains("INNER JOIN eg_user u ON u.uuid = asg.assignee"));
+        assertTrue(idsSql.contains("u.active = true"));
+
+        String countSql = queryBuilder.getActiveAssignedProcessInstanceCountQuery(criteria, new ArrayList<>());
+        assertTrue(countSql.contains("INNER JOIN eg_user u ON u.uuid = asg.assignee"));
+        assertTrue(countSql.contains("u.active = true"));
+    }
+
     private User buildAssignee() {
         User user = User.builder().uuid("assignee-1").build();
         user.setName("Test Officer");

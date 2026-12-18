@@ -2,7 +2,9 @@ package org.egov.wscalculation.service;
 
 import java.util.ArrayList;
 
+import java.util.LinkedHashMap;
 import org.egov.tracer.model.CustomException;
+import org.egov.wscalculation.repository.builder.WSCalculatorQueryBuilder;
 import org.egov.wscalculation.validator.MDMSValidator;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -27,6 +29,7 @@ import org.egov.wscalculation.web.models.CancelDemandReq;
 import org.egov.wscalculation.web.models.MeterConnectionRequest;
 import org.egov.wscalculation.web.models.MeterConnectionRequests;
 import org.egov.wscalculation.web.models.MeterReading;
+import org.egov.wscalculation.web.models.MeterReadingDeletionRequest;
 import org.egov.wscalculation.web.models.MeterReadingList;
 import org.egov.wscalculation.web.models.MeterReadingSearchCriteria;
 import org.egov.wscalculation.web.models.MeterReading.MeterStatusEnum;
@@ -487,6 +490,80 @@ public class MeterServicesImpl implements MeterService {
 		List<BulkMeterReading> bulkMeterReadings = wSCalculationDao.searchMeterReadingsV2(criteria);
 		enrichmentService.enrichBulkMeterUserNames(bulkMeterReadings, requestInfo, criteria.getTenantId());
 		return bulkMeterReadings;
+	}
+
+	public List<MeterReading> deleteMeterReading(MeterConnectionRequest meterConnectionRequest) {
+
+		if (meterConnectionRequest == null || meterConnectionRequest.getMeterReading() == null) {
+			throw new CustomException("INVALID_METER_READING", "Meter reading is required for deletion.");
+		}
+
+		MeterReading requestedReading = meterConnectionRequest.getMeterReading();
+		String tenantId = requestedReading.getTenantId();
+		String connectionNo = requestedReading.getConnectionNo();
+
+		if (tenantId == null || tenantId.trim().isEmpty() || connectionNo == null || connectionNo.trim().isEmpty()) {
+			throw new CustomException("INVALID_METER_READING", "Tenant ID and connection number are required.");
+		}
+
+		String latestReadingId = wSCalculationDao.getLatestMeterReadingId(tenantId, connectionNo);
+		if (latestReadingId == null || latestReadingId.trim().isEmpty()) {
+			throw new CustomException("METER_READING_NOT_FOUND", "Meter reading was not found for this connection.");
+		}
+
+		String requestedMeterReadingId = requestedReading.getId();
+		if (requestedMeterReadingId != null && !requestedMeterReadingId.trim().isEmpty() && !requestedMeterReadingId.equals(latestReadingId)) {
+			throw new CustomException("METER_READING_NOT_LATEST", "Only the latest meter reading for the connection can be deleted.");
+		}
+
+		MeterReading meterReading = wSCalculationDao.getMeterReadingById(tenantId, connectionNo, latestReadingId);
+		if (meterReading == null) {
+			throw new CustomException("METER_READING_NOT_FOUND", "Meter reading was not found for this connection.");
+		}
+
+		if (meterConnectionRequest.getRequestInfo() == null || meterConnectionRequest.getRequestInfo().getUserInfo() == null || meterConnectionRequest.getRequestInfo().getUserInfo().getUuid() == null) {
+			throw new CustomException("INVALID_USER_INFO", "Logged-in user information is required for meter reading deletion.");
+		}
+		String userUuid = meterConnectionRequest.getRequestInfo().getUserInfo().getUuid();
+		Long currentTime = System.currentTimeMillis();
+		String meterReadingId = latestReadingId;
+
+		List<Map<String, Object>> waterDemands = wSCalculationDao.getDemandsForMeterReadingDeletion(tenantId, meterReading.getLastReadingDate(), meterReading.getCurrentReadingDate(), connectionNo, "WS");
+
+		String relatedSwConnection = wSCalculationDao.getSwConnection(tenantId, connectionNo);
+		List<Map<String, Object>> sewerageDemands = Collections.emptyList();
+		if (relatedSwConnection != null && !relatedSwConnection.isEmpty()) {
+			sewerageDemands = wSCalculationDao.getDemandsForMeterReadingDeletion(tenantId, meterReading.getLastReadingDate(), meterReading.getCurrentReadingDate(), relatedSwConnection, "SW");
+		}
+
+		demandService.validateNoCollectionBeforeMeterReadingDeletion(connectionNo, relatedSwConnection, waterDemands, sewerageDemands);
+
+		Map<String, CancelDemandReq> demandById = new LinkedHashMap<>();
+
+		addDemandCancellations(demandById, waterDemands, tenantId, connectionNo, "WS");
+
+		addDemandCancellations(demandById, sewerageDemands, tenantId, relatedSwConnection, "SW");
+
+		MeterReadingDeletionRequest deletionRequest = MeterReadingDeletionRequest.builder().meterReadingId(meterReadingId).tenantId(tenantId).connectionNo(connectionNo).relatedSwConnection(relatedSwConnection).demands(new ArrayList<>(demandById.values())).createdBy(userUuid).lastModifiedBy(userUuid).createdTime(currentTime).lastModifiedTime(currentTime).build();
+
+		wSCalculationDao.deleteMeterReading(deletionRequest);
+
+		List<MeterReading> deletedReading = new ArrayList<>();
+		deletedReading.add(meterReading);
+		return deletedReading;
+	}
+
+	private void addDemandCancellations(Map<String, CancelDemandReq> demandById, List<Map<String, Object>> rows, String tenantId, String consumerCode, String businessService){
+		if (rows == null || rows.isEmpty()){
+			return;
+		}
+		for (Map<String, Object> row : rows){
+			Object demandId = row.get("demandId");
+			if (demandId!= null){
+				String id = demandId.toString();
+				demandById.putIfAbsent(businessService + ":"+id, new CancelDemandReq(id,tenantId,consumerCode,businessService));
+			}
+		}
 	}
 
 }

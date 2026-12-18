@@ -186,6 +186,11 @@
 			<name>eGov Public Repository Group</name>
 			<url>https://mseva.lgpunjab.gov.in/nexus/content/groups/public/</url>
 		</repository>
+		<repository>
+			<id>repo.egovernments.org.repositories.snapshots</id>
+			<name>eGov ERP Releases Repository</name>
+			<url>https://mseva.lgpunjab.gov.in/nexus/repository/maven-snapshots/</url>
+		</repository>
 	</repositories>
 	<build>
 		<sourceDirectory>src/main/java</sourceDirectory>

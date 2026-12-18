@@ -232,6 +232,9 @@ public class BPAConfiguration {
 	
 	@Value("${workflow.escalate.search.autoescalation.path}")
 	private String wfAutoEscalationPath;
+	
+	@Value("${workflow.autojumpconfig.search.path}")
+	private String wfAutoJumpConfigPath;
 
 	// USER EVENTS
 	@Value("${egov.ui.app.host}")

@@ -126,7 +126,7 @@ public class WorkflowController {
     @PostMapping("/escalate/_searchautoescalationeligibleapp")
     public ResponseEntity<ProcessInstanceResponse> searchAutoEscalationEligibleApplications(@Valid @RequestBody RequestInfoWrapper requestInfoWrapper,
                                                           @Valid @ModelAttribute ProcessInstanceSearchCriteria criteria) {
-        List<ProcessInstance> processInstances = workflowService.getAutoEscalationEligibleApplications(criteria);
+        List<ProcessInstance> processInstances = workflowService.getAutoEscalationEligibleApplications(requestInfoWrapper.getRequestInfo() ,criteria);
         ProcessInstanceResponse response  = ProcessInstanceResponse.builder()
         		.processInstances(processInstances)
         		.totalCount(processInstances.size())

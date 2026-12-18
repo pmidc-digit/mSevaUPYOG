@@ -334,10 +334,13 @@ public class WorkflowService {
         return count;
     }
     
-    public List<ProcessInstance> getAutoEscalationEligibleApplications(ProcessInstanceSearchCriteria criteria) {
+    public List<ProcessInstance> getAutoEscalationEligibleApplications(RequestInfo requestInfo ,ProcessInstanceSearchCriteria criteria) {
     	workflowValidator.validateAutoEscalationEligibleRequest(criteria);
-    	
-        return workflowRepository.getAutoEscalationEligibleApplications(criteria);
+    	List<ProcessInstance> processInstances = workflowRepository.getAutoEscalationEligibleApplications(criteria);
+    	if(!CollectionUtils.isEmpty(processInstances)) {
+    		enrichmentService.enrichUsersFromSearch(requestInfo,processInstances);
+    	}
+        return processInstances;
     }
     
     /**

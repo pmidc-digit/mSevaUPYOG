@@ -404,6 +404,7 @@ const ApplicationDetails = (props) => {
                   onActionSelect={onActionSelect}
                   setDisplayMenu={setDisplayMenu}
                   businessService={businessService}
+                  moduleCode={moduleCode}
                   forcedActionPrefix={forcedActionPrefix}
                   ActionBarStyle={ActionBarStyle}
                   MenuStyle={MenuStyle}

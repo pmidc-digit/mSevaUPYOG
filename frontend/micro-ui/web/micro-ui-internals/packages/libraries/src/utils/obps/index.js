@@ -139,3 +139,13 @@ export const getBlockFloorOccupancyRows = (block, t, { includeDeduction = true, 
 
   return floors;
 };
+
+/**
+ * Hides FORWARD* workflow actions when APPROVE is already available in the user's role-filtered actions.
+ */
+export const filterForwardWhenApprovePresent = (actions) => {
+  if (!Array.isArray(actions) || actions.length === 0) return actions;
+  const hasApprove = actions.some((act) => (act?.action || "").trim().toUpperCase() === "APPROVE");
+  if (!hasApprove) return actions;
+  return actions.filter((act) => !(act?.action || "").trim().toUpperCase().includes("FORWARD"));
+};

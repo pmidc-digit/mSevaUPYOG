@@ -306,13 +306,17 @@ const LayoutEmployeeApplicationOverview = () => {
   }
 
   const userRoles = user?.info?.roles?.map((e) => e.code);
-  const actions =
+  const rawActions =
     workflowDetails?.data?.actionState?.nextActions?.filter((e) => {
       return userRoles?.some((role) => e.roles?.includes(role)) || !e.roles;
     }) ||
     workflowDetails?.data?.nextActions?.filter((e) => {
       return userRoles?.some((role) => e.roles?.includes(role)) || !e.roles;
     });
+
+  const actions = Digit?.Utils?.obps?.filterForwardWhenApprovePresent
+    ? Digit.Utils.obps.filterForwardWhenApprovePresent(rawActions)
+    : rawActions;
 
 
 

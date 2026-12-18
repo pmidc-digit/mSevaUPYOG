@@ -2,7 +2,7 @@ import React, {useEffect, useRef} from "react";
 import { useTranslation } from "react-i18next";
 import { SubmitBar, ActionBar, Menu } from "@mseva/digit-ui-react-components";
 
-function ApplicationDetailsActionBar({ workflowDetails, displayMenu, onActionSelect, setDisplayMenu, businessService, forcedActionPrefix,ActionBarStyle={},MenuStyle={} }) {
+function ApplicationDetailsActionBar({ workflowDetails, displayMenu, onActionSelect, setDisplayMenu, businessService, moduleCode, forcedActionPrefix,ActionBarStyle={},MenuStyle={} }) {
   const { t } = useTranslation();
   let user = Digit.UserService.getUser();
   const menuRef = useRef();
@@ -19,6 +19,14 @@ function ApplicationDetailsActionBar({ workflowDetails, displayMenu, onActionSel
   }) || workflowDetails?.data?.nextActions?.filter((e) => {
     return userRoles?.some((role) => e.roles?.includes(role)) || !e.roles;
   });
+
+  if (
+    (moduleCode === "BPAREG" || moduleCode === "NOC") &&
+    window.location.pathname.includes("/employee") &&
+    Digit?.Utils?.obps?.filterForwardWhenApprovePresent
+  ) {
+    actions = Digit.Utils.obps.filterForwardWhenApprovePresent(actions);
+  }
 
 
 

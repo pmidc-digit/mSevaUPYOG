@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.egov.bpa.service.BPAAutoEscalationService;
+import org.egov.bpa.web.model.AutoJumpConfig;
 import org.egov.bpa.web.model.workflow.ProcessInstance;
 import org.egov.common.contract.request.RequestInfo;
 import org.quartz.Job;
@@ -38,13 +39,14 @@ public class BPAAutoEscalationScheduler implements Job {
 		List<Map<String, Object>> autoEscalationMdmsDataList = bpaAutoEscalationService
 				.fetchAutoEscalationMdmsData(mdmsdata);
 		Set<LocalDate> holidayList = bpaAutoEscalationService.getHolidayList(mdmsdata);
-
+		List<AutoJumpConfig> autoJumpConfigs = bpaAutoEscalationService.getAutoJumpConfig(requestInfo);
+		
 		autoEscalationMdmsDataList.forEach(autoEscalationMdmsData -> {
 
 			List<ProcessInstance> processInstances = bpaAutoEscalationService
 					.fetchAutoEscalationApplications(autoEscalationMdmsData, holidayList, requestInfo);
 
-			bpaAutoEscalationService.startProcess(processInstances, autoEscalationMdmsData, requestInfo);
+			bpaAutoEscalationService.startProcess(processInstances, autoEscalationMdmsData, autoJumpConfigs, requestInfo);
 
 		});
 

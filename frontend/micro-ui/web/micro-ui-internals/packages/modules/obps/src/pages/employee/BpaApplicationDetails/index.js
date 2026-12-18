@@ -2031,6 +2031,10 @@ const BpaApplicationDetail = () => {
       return e.roles?.includes(getOBPSRoles) || !e.roles;
     });
 
+  if (Digit?.Utils?.obps?.filterForwardWhenApprovePresent) {
+    actions = Digit.Utils.obps.filterForwardWhenApprovePresent(actions);
+  }
+
   console.log("actions====", actions);
   console.log("userRoles====", userRoles);
 

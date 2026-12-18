@@ -744,6 +744,10 @@ const NOCEmployeeApplicationOverview = () => {
       return e.roles?.includes(getOBPSRoles) || !e.roles;
     });
 
+  if (Digit?.Utils?.obps?.filterForwardWhenApprovePresent) {
+    actions = Digit.Utils.obps.filterForwardWhenApprovePresent(actions);
+  }
+
   // let actions =
   //   workflowDetails?.data?.actionState?.nextActions?.filter((e) => {
   //     return userRoles?.some((role) => e.roles?.includes(role)) || !e.roles;

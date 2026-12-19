@@ -1,4 +1,3 @@
-
 /*
  * eGov  SmartCity eGovernance suite aims to improve the internal efficiency,transparency,
  * accountability and the service delivery of the government  organizations.
@@ -190,194 +189,219 @@ private class FrontYardResult {
 		String occupancyCode;
 	}
 
-	public void processFrontYard(Plan pl, List<ScrutinyDetail> scrutinyDetailList) {
-		Plot plot = pl.getPlot();
-		HashMap<String, String> errors = new HashMap<>();
-		if (plot == null)
-			return;
-		// each blockwise, check height , floor area, buildup area. check most restricve
-		// based on occupancy and front yard values
-		// of occupancies.
-		// If floor area less than 150 mt and occupancy type D, then consider as
-		// commercial building.
-		// In output show blockwise required and provided information.
+public void processFrontYard(Plan pl, List<ScrutinyDetail> scrutinyDetailList) {
+	Plot plot = pl.getPlot();
+	HashMap<String, String> errors = new HashMap<>();
+	if (plot == null)
+		return;
+	// each blockwise, check height , floor area, buildup area. check most restricve
+	// based on occupancy and front yard values
+	// of occupancies.
+	// If floor area less than 150 mt and occupancy type D, then consider as
+	// commercial building.
+	// In output show blockwise required and provided information.
 
-		validateFrontYard(pl);
+	validateFrontYard(pl);
 
-		if (plot != null && !pl.getBlocks().isEmpty()) {
-			for (Block block : pl.getBlocks()) { // for each block
+	if (plot != null && !pl.getBlocks().isEmpty()) {
+		for (Block block : pl.getBlocks()) { // for each block
 
-				ScrutinyDetail scrutinyDetail = new ScrutinyDetail();
-				scrutinyDetail = new ScrutinyDetail();
-				scrutinyDetail.addColumnHeading(1, RULE_NO);
-				scrutinyDetail.addColumnHeading(2, LEVEL);
-				scrutinyDetail.addColumnHeading(3, OCCUPANCY);
-				scrutinyDetail.addColumnHeading(4, FIELDVERIFIED);
-				scrutinyDetail.addColumnHeading(5, PERMISSIBLE);
-				scrutinyDetail.addColumnHeading(6, PROVIDED);
-				scrutinyDetail.addColumnHeading(7, STATUS);
-				scrutinyDetail.setHeading(FRONT_YARD_DESC);
+			ScrutinyDetail scrutinyDetail = new ScrutinyDetail();
+			scrutinyDetail = new ScrutinyDetail();
+			scrutinyDetail.addColumnHeading(1, RULE_NO);
+			scrutinyDetail.addColumnHeading(2, LEVEL);
+			scrutinyDetail.addColumnHeading(3, OCCUPANCY);
+			scrutinyDetail.addColumnHeading(4, FIELDVERIFIED);
+			scrutinyDetail.addColumnHeading(5, PERMISSIBLE);
+			scrutinyDetail.addColumnHeading(6, PROVIDED);
+			scrutinyDetail.addColumnHeading(7, STATUS);
+			scrutinyDetail.setHeading(FRONT_YARD_DESC);
 
-				FrontYardResult frontYardResult = new FrontYardResult();
+			FrontYardResult frontYardResult = new FrontYardResult();
 
-				for (SetBack setback : block.getSetBacks()) {
-					BigDecimal min;
-					BigDecimal mean;
-					// consider height,floor area,buildup area, different occupancies of block
-					// Get occupancies of perticular block and use the same.
+			for (SetBack setback : block.getSetBacks()) {
+				BigDecimal min;
+				BigDecimal mean;
+				// consider height,floor area,buildup area, different occupancies of block
+				// Get occupancies of perticular block and use the same.
 
-					if (setback.getFrontYard() != null) {
-						min = setback.getFrontYard().getMinimumDistance();
-						mean = setback.getFrontYard().getMean();
+				if (setback.getFrontYard() != null) {
+					// CHANGE 1: each setback level gets its own result, so a basement value
+					// can no longer carry over into the next level (and vice versa).
+					frontYardResult = new FrontYardResult();
 
-						// if height defined at frontyard level, then use else use buidling height.
-						BigDecimal buildingHeight = setback.getFrontYard().getHeight() != null
-								&& setback.getFrontYard().getHeight().compareTo(BigDecimal.ZERO) > 0
-										? setback.getFrontYard().getHeight()
-										: block.getBuilding().getBuildingHeight();
-								
-						BigDecimal buildingHeightExcludeMP = block.getBuilding().getBuildingHeightExcludingMP();
-					    if (buildingHeight != null) {
-					      buildingHeight = buildingHeight.setScale(2, RoundingMode.HALF_UP);
-					    }
+					min = setback.getFrontYard().getMinimumDistance();
+					mean = setback.getFrontYard().getMean();
 
-					    if (buildingHeight != null && (min.doubleValue() > 0 || mean.doubleValue() > 0)
-					            && block.getBuilding().getTotalArea() != null
-					            && !block.getBuilding().getTotalArea().isEmpty()) {
-							for (final Occupancy occupancy : block.getBuilding().getTotalArea()) {
-								scrutinyDetail.setKey("Block_" + block.getName() + "_" + FRONT_YARD_DESC);
+					// if height defined at frontyard level, then use else use buidling height.
+					BigDecimal buildingHeight = setback.getFrontYard().getHeight() != null
+							&& setback.getFrontYard().getHeight().compareTo(BigDecimal.ZERO) > 0
+									? setback.getFrontYard().getHeight()
+									: block.getBuilding().getBuildingHeight();
+							
+					BigDecimal buildingHeightExcludeMP = block.getBuilding().getBuildingHeightExcludingMP();
+				    if (buildingHeight != null) {
+				      buildingHeight = buildingHeight.setScale(2, RoundingMode.HALF_UP);
+				    }
 
-								if (setback.getLevel() < 0) {
-									scrutinyDetail.setKey("Block_" + block.getName() + "_" + "Basement Front Yard");
-									checkFrontYardBasement(pl, block.getBuilding(), block.getName(), setback.getLevel(),
-											plot, BSMT_FRONT_YARD_DESC, min, mean, occupancy.getTypeHelper(),
-											frontYardResult);
+				    if (buildingHeight != null && (min.doubleValue() > 0 || mean.doubleValue() > 0)
+				            && block.getBuilding().getTotalArea() != null
+				            && !block.getBuilding().getTotalArea().isEmpty()) {
+						for (final Occupancy occupancy : block.getBuilding().getTotalArea()) {
+							scrutinyDetail.setKey("Block_" + block.getName() + "_" + FRONT_YARD_DESC);
 
+							if (setback.getLevel() < 0) {
+								scrutinyDetail.setKey("Block_" + block.getName() + "_" + "Basement Front Yard");
+
+								// CHANGE 2a: height of THIS basement level (own height if defined,
+								// else building height excluding mumty/machine room).
+								BigDecimal basementHeight = setback.getFrontYard().getHeight() != null
+										&& setback.getFrontYard().getHeight().compareTo(BigDecimal.ZERO) > 0
+												? setback.getFrontYard().getHeight()
+												: buildingHeightExcludeMP;
+
+								checkFrontYardBasement(pl, block.getBuilding(), block.getName(), setback.getLevel(),
+										plot, BSMT_FRONT_YARD_DESC, min, mean, occupancy.getTypeHelper(),
+										frontYardResult, basementHeight);
+
+								// CHANGE 2b: Group Housing (A-AF) basement is fully evaluated above;
+								// do not let the above-ground check overwrite it.
+								if (occupancy.getTypeHelper().getSubtype() != null
+										&& A_AF.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())) {
+									continue;
 								}
-
-								/*if ((occupancy.getTypeHelper().getSubtype() != null
-										&& (A_R.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
-												|| A_AF.equalsIgnoreCase(
-														occupancy.getTypeHelper().getSubtype().getCode())
-												|| A_PO.equalsIgnoreCase(
-														occupancy.getTypeHelper().getSubtype().getCode()))
-										|| F.equalsIgnoreCase(occupancy.getTypeHelper().getType().getCode()))) {*/
-								// updated by Bimal 18-March-2924 type F condition is removed
-								if ((occupancy.getTypeHelper().getSubtype() != null
-										&& (A_R.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
-												|| A_AF.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
-												|| A_FH.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
-												|| A_AIF.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
-												|| A_PO.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())))) {
-									//Added by Bimal 18-March-2924 to check front yard based on plotarea not on height
-									checkFrontYardResidentialCommon(pl, block.getBuilding(), block.getName(),
-											setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
-											occupancy.getTypeHelper(), frontYardResult, errors, buildingHeightExcludeMP);
-									// Commented by Bimal 18-March-2924 to check front yard based on plot are not on height
-									/*
-									 * if (buildingHeight.compareTo(BigDecimal.valueOf(10)) <= 0 &&
-									 * block.getBuilding() .getFloorsAboveGround().compareTo(BigDecimal.valueOf(3))
-									 * <= 0) { checkFrontYardUptoTenMts(pl, block.getBuilding(), block.getName(),
-									 * setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
-									 * occupancy.getTypeHelper(), frontYardResult, errors); } else if
-									 * (buildingHeight.compareTo(BigDecimal.valueOf(12)) <= 0 &&
-									 * block.getBuilding().getFloorsAboveGround() .compareTo(BigDecimal.valueOf(4))
-									 * <= 0) { checkFrontYardUptoTwelveMts(setback, block.getBuilding(), pl,
-									 * setback.getLevel(), block.getName(), plot, FRONT_YARD_DESC, min, mean,
-									 * occupancy.getTypeHelper(), frontYardResult, errors); } else if
-									 * (buildingHeight.compareTo(BigDecimal.valueOf(16)) <= 0) {
-									 * checkFrontYardUptoSixteenMts(setback, block.getBuilding(), buildingHeight,
-									 * pl, setback.getLevel(), block, plot, FRONT_YARD_DESC, min, mean,
-									 * occupancy.getTypeHelper(), frontYardResult, errors); } else if
-									 * (buildingHeight.compareTo(BigDecimal.valueOf(16)) > 0) {
-									 * checkFrontYardAboveSixteenMts(setback, block.getBuilding(), buildingHeight,
-									 * pl, setback.getLevel(), block.getName(), plot, FRONT_YARD_DESC, min, mean,
-									 * occupancy.getTypeHelper(), frontYardResult); }
-									 */
-								 	// Condition removed by Bimal 18-March-2924 type to calculate frontyard for residential occupancy only 
-									/*
-									 * else if (G.equalsIgnoreCase(occupancy.getTypeHelper().getType().getCode())) {
-									 * checkFrontYardForIndustrial(pl, block.getBuilding(), block.getName(),
-									 * setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
-									 * occupancy.getTypeHelper(), frontYardResult); }
-									 */
-									
-								}else { 
-									min = setback.getFrontYard().getArea();
-									checkFrontYardOtherOccupancies(pl, block.getBuilding(),
-									  block.getName(), setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
-									  occupancy.getTypeHelper(), frontYardResult, errors, buildingHeight, setback); 
-									 }
-									 
 
 							}
 
-							//if (errors.isEmpty()) {
-								Map<String, String> details = new HashMap<>();
-								details.put(RULE_NO, frontYardResult.subRule);
-								details.put(LEVEL,
-										frontYardResult.level != null ? frontYardResult.level.toString() : "");
+							/*if ((occupancy.getTypeHelper().getSubtype() != null
+									&& (A_R.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
+											|| A_AF.equalsIgnoreCase(
+													occupancy.getTypeHelper().getSubtype().getCode())
+											|| A_PO.equalsIgnoreCase(
+													occupancy.getTypeHelper().getSubtype().getCode()))
+									|| F.equalsIgnoreCase(occupancy.getTypeHelper().getType().getCode()))) {*/
+							// updated by Bimal 18-March-2924 type F condition is removed
+							if ((occupancy.getTypeHelper().getSubtype() != null
+									&& (A_R.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
+											|| A_AF.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
+											|| A_FH.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
+											|| A_AIF.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
+											|| A_PO.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())))) {
+								//Added by Bimal 18-March-2924 to check front yard based on plotarea not on height
+								checkFrontYardResidentialCommon(pl, block.getBuilding(), block.getName(),
+										setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
+										occupancy.getTypeHelper(), frontYardResult, errors, buildingHeightExcludeMP);
+								// Commented by Bimal 18-March-2924 to check front yard based on plot are not on height
+								/*
+								 * if (buildingHeight.compareTo(BigDecimal.valueOf(10)) <= 0 &&
+								 * block.getBuilding() .getFloorsAboveGround().compareTo(BigDecimal.valueOf(3))
+								 * <= 0) { checkFrontYardUptoTenMts(pl, block.getBuilding(), block.getName(),
+								 * setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
+								 * occupancy.getTypeHelper(), frontYardResult, errors); } else if
+								 * (buildingHeight.compareTo(BigDecimal.valueOf(12)) <= 0 &&
+								 * block.getBuilding().getFloorsAboveGround() .compareTo(BigDecimal.valueOf(4))
+								 * <= 0) { checkFrontYardUptoTwelveMts(setback, block.getBuilding(), pl,
+								 * setback.getLevel(), block.getName(), plot, FRONT_YARD_DESC, min, mean,
+								 * occupancy.getTypeHelper(), frontYardResult, errors); } else if
+								 * (buildingHeight.compareTo(BigDecimal.valueOf(16)) <= 0) {
+								 * checkFrontYardUptoSixteenMts(setback, block.getBuilding(), buildingHeight,
+								 * pl, setback.getLevel(), block, plot, FRONT_YARD_DESC, min, mean,
+								 * occupancy.getTypeHelper(), frontYardResult, errors); } else if
+								 * (buildingHeight.compareTo(BigDecimal.valueOf(16)) > 0) {
+								 * checkFrontYardAboveSixteenMts(setback, block.getBuilding(), buildingHeight,
+								 * pl, setback.getLevel(), block.getName(), plot, FRONT_YARD_DESC, min, mean,
+								 * occupancy.getTypeHelper(), frontYardResult); }
+								 */
+							 	// Condition removed by Bimal 18-March-2924 type to calculate frontyard for residential occupancy only 
+								/*
+								 * else if (G.equalsIgnoreCase(occupancy.getTypeHelper().getType().getCode())) {
+								 * checkFrontYardForIndustrial(pl, block.getBuilding(), block.getName(),
+								 * setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
+								 * occupancy.getTypeHelper(), frontYardResult); }
+								 */
 								
-								String occupancy = frontYardResult.occupancy;
-								if (occupancy != null && occupancy.contains(",")) {
-								    occupancy = occupancy.split(",")[0].trim();
-								}
-								details.put(OCCUPANCY, occupancy);
-
-								//details.put(OCCUPANCY, frontYardResult.occupancy);
-								details.put(FIELDVERIFIED, MINIMUMLABEL);
-								
-								String permissableValueWithPercentage;
-								String providedValue;
-								
-								if(frontYardResult.occupancyCode.equalsIgnoreCase("A") || 
-										frontYardResult.occupancyCode.equalsIgnoreCase("A-R")	||
-										frontYardResult.occupancyCode.equalsIgnoreCase("A-AF") ||
-										frontYardResult.occupancyCode.equalsIgnoreCase("A-AIF") ||
-										frontYardResult.occupancyCode.equalsIgnoreCase("G") || 
-										frontYardResult.occupancyCode.equalsIgnoreCase("L")
-//										frontYardResult.occupancyCode.equalsIgnoreCase("G-GTKS") ||
-//										frontYardResult.occupancyCode.equalsIgnoreCase("G-IT") ||
-//										frontYardResult.occupancyCode.equalsIgnoreCase("G-F")
-										) {
-//									permissableValueWithPercentage = frontYardResult.expectedminimumDistance.abs().stripTrailingZeros().toPlainString();
-//								    providedValue = frontYardResult.actualMinDistance.abs().stripTrailingZeros().toPlainString();
-									permissableValueWithPercentage = formatSetback(frontYardResult.expectedminimumDistance);
-									providedValue = formatSetback(frontYardResult.actualMinDistance);
-								    details.put("OccCode", frontYardResult.occupancyCode);
-								}else if (frontYardResult.setBackPercentage != null 
-								        && frontYardResult.setBackPercentage.contains("m")) {							    
-								    permissableValueWithPercentage = frontYardResult.setBackPercentage;
-								    providedValue = frontYardResult.actualMeanDistance.toString() + "m";
-								    details.put("OccCode", frontYardResult.occupancyCode);
-								} else {								
-								    permissableValueWithPercentage = frontYardResult.setBackPercentage 
-								            + "% of the plot area (" 
-								            + frontYardResult.expectedminimumDistance.toPlainString() + ")";
-								    //providedValue = frontYardResult.actualMinDistance.toString();
-								    providedValue = frontYardResult.actualMinDistance.setScale(2, RoundingMode.HALF_UP).toString();
-								    details.put("OccCode", frontYardResult.occupancyCode);
-								}
-								
-								details.put(PERMISSIBLE, permissableValueWithPercentage);
-								details.put(PROVIDED, providedValue);
-
-								if (frontYardResult.status) {
-									details.put(STATUS, Result.Accepted.getResultVal());
-								} else {
-									details.put(STATUS, Result.Not_Accepted.getResultVal());
-								}
-								scrutinyDetail.getDetail().add(details);
-								scrutinyDetailList.add(scrutinyDetail);
-								//pl.getReportOutput().getScrutinyDetails().add(scrutinyDetail);
-							//}
+							}else { 
+								min = setback.getFrontYard().getArea();
+								checkFrontYardOtherOccupancies(pl, block.getBuilding(),
+								  block.getName(), setback.getLevel(), plot, FRONT_YARD_DESC, min, mean,
+								  occupancy.getTypeHelper(), frontYardResult, errors, buildingHeight, setback); 
+								 }
+								 
 
 						}
+
+						// CHANGE 3: nothing was evaluated for this level -> skip instead of
+						// throwing a NullPointerException on occupancyCode.
+						if (frontYardResult.subRule == null || frontYardResult.occupancyCode == null) {
+							continue;
+						}
+
+						//if (errors.isEmpty()) {
+							Map<String, String> details = new HashMap<>();
+							details.put(RULE_NO, frontYardResult.subRule);
+							details.put(LEVEL,
+									frontYardResult.level != null ? frontYardResult.level.toString() : "");
+							
+							String occupancy = frontYardResult.occupancy;
+							if (occupancy != null && occupancy.contains(",")) {
+							    occupancy = occupancy.split(",")[0].trim();
+							}
+							details.put(OCCUPANCY, occupancy);
+
+							//details.put(OCCUPANCY, frontYardResult.occupancy);
+							details.put(FIELDVERIFIED, MINIMUMLABEL);
+							
+							String permissableValueWithPercentage;
+							String providedValue;
+							
+							if(frontYardResult.occupancyCode.equalsIgnoreCase("A") || 
+									frontYardResult.occupancyCode.equalsIgnoreCase("A-R")	||
+									frontYardResult.occupancyCode.equalsIgnoreCase("A-AF") ||
+									frontYardResult.occupancyCode.equalsIgnoreCase("A-AIF") ||
+									frontYardResult.occupancyCode.equalsIgnoreCase("G") || 
+									frontYardResult.occupancyCode.equalsIgnoreCase("L")
+//									frontYardResult.occupancyCode.equalsIgnoreCase("G-GTKS") ||
+//									frontYardResult.occupancyCode.equalsIgnoreCase("G-IT") ||
+//									frontYardResult.occupancyCode.equalsIgnoreCase("G-F")
+									) {
+//								permissableValueWithPercentage = frontYardResult.expectedminimumDistance.abs().stripTrailingZeros().toPlainString();
+//							    providedValue = frontYardResult.actualMinDistance.abs().stripTrailingZeros().toPlainString();
+								permissableValueWithPercentage = formatSetback(frontYardResult.expectedminimumDistance);
+								providedValue = formatSetback(frontYardResult.actualMinDistance);
+							    details.put("OccCode", frontYardResult.occupancyCode);
+							}else if (frontYardResult.setBackPercentage != null 
+							        && frontYardResult.setBackPercentage.contains("m")) {							    
+							    permissableValueWithPercentage = frontYardResult.setBackPercentage;
+							    providedValue = frontYardResult.actualMeanDistance.toString() + "m";
+							    details.put("OccCode", frontYardResult.occupancyCode);
+							} else {								
+							    permissableValueWithPercentage = frontYardResult.setBackPercentage 
+							            + "% of the plot area (" 
+							            + frontYardResult.expectedminimumDistance.toPlainString() + ")";
+							    //providedValue = frontYardResult.actualMinDistance.toString();
+							    providedValue = frontYardResult.actualMinDistance.setScale(2, RoundingMode.HALF_UP).toString();
+							    details.put("OccCode", frontYardResult.occupancyCode);
+							}
+							
+							details.put(PERMISSIBLE, permissableValueWithPercentage);
+							details.put(PROVIDED, providedValue);
+
+							if (frontYardResult.status) {
+								details.put(STATUS, Result.Accepted.getResultVal());
+							} else {
+								details.put(STATUS, Result.Not_Accepted.getResultVal());
+							}
+							scrutinyDetail.getDetail().add(details);
+							scrutinyDetailList.add(scrutinyDetail);
+							//pl.getReportOutput().getScrutinyDetails().add(scrutinyDetail);
+						//}
+
 					}
 				}
 			}
 		}
 	}
+}
 
 	// Added by Bimal 18-March-2924 to check front yard based on plot are not on height
 	private Boolean checkFrontYardResidentialCommon(Plan pl, Building building, String blockName, Integer level,
@@ -831,12 +855,15 @@ private class FrontYardResult {
 
 	private Boolean checkFrontYardBasement(Plan plan, Building building, String blockName, Integer level, Plot plot,
 			String frontYardFieldName, BigDecimal min, BigDecimal mean, OccupancyTypeHelper mostRestrictiveOccupancy,
-			FrontYardResult frontYardResult) {
+			FrontYardResult frontYardResult, BigDecimal basementHeight) {
 		Boolean valid = false;
 		String subRule = RULE;
 		String rule = FRONT_YARD_DESC;
 		BigDecimal minVal = BigDecimal.ZERO;
 		BigDecimal meanVal = BigDecimal.ZERO;
+
+		// Basement levels below -1 need proportionally larger setbacks: -1 = 1x, -2 = 2x, -3 = 3x ...
+		BigDecimal levelFactor = BigDecimal.valueOf(level != null && level != 0 ? Math.abs(level) : 1);
 
 		// Null-safe: UnitFA / group housing occupancies can have no subtype
 		String subtypeCode = mostRestrictiveOccupancy.getSubtype() != null
@@ -848,8 +875,14 @@ private class FrontYardResult {
 
 		if (A_R.equalsIgnoreCase(subtypeCode) || A_AF.equalsIgnoreCase(subtypeCode)
 				|| A_PO.equalsIgnoreCase(subtypeCode) || F.equalsIgnoreCase(typeCode)) {
-			if (plot.getArea().compareTo(BigDecimal.valueOf(PLOTAREA_300)) <= 0) {
-				minVal = FRONTYARDMINIMUM_DISTANCE_3;
+
+			if (A_AF.equalsIgnoreCase(subtypeCode)) {
+				minVal = BigDecimal.valueOf(5.0).multiply(levelFactor); // 5 m at -1, 10 m at -2, 15 m at -3 ...
+				valid = validateMinimumAndMeanValue(min, mean, minVal, meanVal);
+
+			} else if (plot.getArea().compareTo(BigDecimal.valueOf(PLOTAREA_300)) <= 0) {
+				// UNCHANGED for A-R, A-PO and type F
+				minVal = FRONTYARDMINIMUM_DISTANCE_3.multiply(levelFactor);
 				valid = validateMinimumAndMeanValue(min, mean, minVal, meanVal);
 			}
 

@@ -263,7 +263,12 @@ public class SideYardService extends GeneralRule {
                     if (basement) {
                         checkSideYardBasement(pl, block.getBuilding(), buildingHeight, block.getName(),
                                 setback.getLevel(), plot, minlength, max, minMeanlength, maxMeanLength,
-                                th, sideYard1Result, sideYard2Result);
+                                th, sideYard1Result, sideYard2Result, minDist(sideYard1), minDist(sideYard2));
+                        // Group Housing (A-AF) basement is fully evaluated above; do not let the
+                        // above-ground check overwrite it.
+                        if (A_AF.equalsIgnoreCase(subCode)) {
+                            continue;
+                        }
                     }
 
                     if (A_R.equalsIgnoreCase(subCode) || A_AF.equalsIgnoreCase(subCode)
@@ -1108,10 +1113,21 @@ public class SideYardService extends GeneralRule {
                 level);
     }
 
+    // Overload kept for callers that do not pass the individual side values (e.g. processSideYardOld):
+    // side 1 is taken as the larger side and side 2 as the smaller one, exactly as before.
     private void checkSideYardBasement(final Plan pl, Building building, BigDecimal buildingHeight, String blockName,
             Integer level, final Plot plot, final double min, final double max, double minMeanlength,
             double maxMeanLength, final OccupancyTypeHelper mostRestrictiveOccupancy, SideYardResult sideYard1Result,
             SideYardResult sideYard2Result) {
+        checkSideYardBasement(pl, building, buildingHeight, blockName, level, plot, min, max, minMeanlength,
+                maxMeanLength, mostRestrictiveOccupancy, sideYard1Result, sideYard2Result,
+                BigDecimal.valueOf(max), BigDecimal.valueOf(min));
+    }
+
+    private void checkSideYardBasement(final Plan pl, Building building, BigDecimal buildingHeight, String blockName,
+            Integer level, final Plot plot, final double min, final double max, double minMeanlength,
+            double maxMeanLength, final OccupancyTypeHelper mostRestrictiveOccupancy, SideYardResult sideYard1Result,
+            SideYardResult sideYard2Result, BigDecimal actualSide1, BigDecimal actualSide2) {
 
         String rule = SIDE_YARD_DESC;
         String subRule = RULE_47;
@@ -1119,6 +1135,9 @@ public class SideYardService extends GeneralRule {
         Boolean valid1 = false;
         BigDecimal side2val = BigDecimal.ZERO;
         BigDecimal side1val = BigDecimal.ZERO;
+
+        // Basement levels below -1 need proportionally larger setbacks: -1 = 1x, -2 = 2x, -3 = 3x ...
+        BigDecimal levelFactor = BigDecimal.valueOf(level != null && level != 0 ? Math.abs(level) : 1);
 
         // Null-safe: UnitFA / group housing occupancies can have no subtype
         String subtypeCode = mostRestrictiveOccupancy.getSubtype() != null
@@ -1128,11 +1147,28 @@ public class SideYardService extends GeneralRule {
                 ? mostRestrictiveOccupancy.getType().getCode()
                 : null;
 
-        if (A_R.equalsIgnoreCase(subtypeCode) || A_PO.equalsIgnoreCase(subtypeCode)
+        if (A_AF.equalsIgnoreCase(subtypeCode)) {
+            // Group Housing: 5 m at -1, 10 m at -2, 15 m at -3 ... ; each side judged on its OWN value
+            subRule = "4.4.4";
+            rule = BSMT_SIDE_YARD_DESC;
+            BigDecimal required = BigDecimal.valueOf(3.0).multiply(levelFactor);
+            if (actualSide1 != null && actualSide1.compareTo(BigDecimal.ZERO) > 0) {
+                valid1 = actualSide1.compareTo(required) >= 0;
+                compareSideYard1Result(blockName, required, actualSide1, BigDecimal.ZERO,
+                        BigDecimal.valueOf(maxMeanLength), mostRestrictiveOccupancy, sideYard1Result, valid1,
+                        subRule, rule, level);
+            }
+            if (actualSide2 != null && actualSide2.compareTo(BigDecimal.ZERO) > 0) {
+                valid2 = actualSide2.compareTo(required) >= 0;
+                compareSideYard2Result(blockName, required, actualSide2, BigDecimal.ZERO,
+                        BigDecimal.valueOf(minMeanlength), mostRestrictiveOccupancy, sideYard2Result, valid2,
+                        subRule, rule, level);
+            }
+        } else if (A_R.equalsIgnoreCase(subtypeCode) || A_PO.equalsIgnoreCase(subtypeCode)
                 || F.equalsIgnoreCase(typeCode)) {
             if (plot.getArea().compareTo(BigDecimal.valueOf(PLOTAREA_300)) <= 0) {
-                side2val = SIDEVALUE_THREE;
-                side1val = SIDEVALUE_THREE;
+                side2val = SIDEVALUE_THREE.multiply(levelFactor);
+                side1val = SIDEVALUE_THREE.multiply(levelFactor);
 
                 if (max >= side1val.doubleValue())
                     valid1 = true;

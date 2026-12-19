@@ -206,6 +206,9 @@ public class RearYardService extends GeneralRule {
 						min = setback.getRearYard().getMinimumDistance();						
 						mean = setback.getRearYard().getMean();
 
+						// each setback level gets its own result, so a basement value cannot carry over to another level
+						rearYardResult = new RearYardResult();
+
 						// if height defined at rear yard level, then use elase use buidling height.
 						BigDecimal buildingHeight = setback.getRearYard().getHeight() != null
 								&& setback.getRearYard().getHeight().compareTo(BigDecimal.ZERO) > 0
@@ -226,6 +229,13 @@ public class RearYardService extends GeneralRule {
 									checkRearYardBasement(pl, block.getBuilding(), block.getName(), setback.getLevel(),
 											plot, BSMT_REAR_YARD_DESC, min, mean, occupancy.getTypeHelper(),
 											rearYardResult);
+
+									// Group Housing (A-AF) basement is fully evaluated above; do not let the
+									// above-ground check overwrite it.
+									if (occupancy.getTypeHelper().getSubtype() != null
+											&& A_AF.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())) {
+										continue;
+									}
 								}
 								if ((occupancy.getTypeHelper().getSubtype() != null
 										&& (A_R.equalsIgnoreCase(occupancy.getTypeHelper().getSubtype().getCode())
@@ -296,6 +306,10 @@ public class RearYardService extends GeneralRule {
 								else if(occupancy.getTypeHelper().getSubtype()!=null && L.equalsIgnoreCase(occupancy.getTypeHelper().getType().getCode()))
 									rearYardResult.subRule = RULE_L;
 								
+							}
+							// nothing evaluated for this level -> skip (avoids NullPointerException on occupancyCode)
+							if (rearYardResult.subRule == null || rearYardResult.occupancyCode == null) {
+								continue;
 							}
 							Map<String, String> details = new HashMap<>();
 							details.put(RULE_NO, rearYardResult.subRule);
@@ -704,6 +718,9 @@ public class RearYardService extends GeneralRule {
 		BigDecimal minVal = BigDecimal.ZERO;
 		BigDecimal meanVal = BigDecimal.ZERO;
 
+		// Basement levels below -1 need proportionally larger setbacks: -1 = 1x, -2 = 2x, -3 = 3x ...
+		BigDecimal levelFactor = BigDecimal.valueOf(level != null && level != 0 ? Math.abs(level) : 1);
+
 		// Null-safe: UnitFA / group housing occupancies can have no subtype
 		String subtypeCode = mostRestrictiveOccupancy.getSubtype() != null
 				? mostRestrictiveOccupancy.getSubtype().getCode()
@@ -714,8 +731,12 @@ public class RearYardService extends GeneralRule {
 
 		if (A_R.equalsIgnoreCase(subtypeCode) || A_AF.equalsIgnoreCase(subtypeCode)
 				|| A_PO.equalsIgnoreCase(subtypeCode) || F.equalsIgnoreCase(typeCode)) {
-			if (plot.getArea().compareTo(BigDecimal.valueOf(PLOTAREA_300)) <= 0) {
-				minVal = REARYARDMINIMUM_DISTANCE_3;
+			if (A_AF.equalsIgnoreCase(subtypeCode)) {
+				subRule = "4.4.4";
+				minVal = BigDecimal.valueOf(3.0).multiply(levelFactor); // 5 m at -1, 10 m at -2, 15 m at -3 ...
+				valid = validateMinimumAndMeanValue(min, mean, minVal, meanVal);
+			} else if (plot.getArea().compareTo(BigDecimal.valueOf(PLOTAREA_300)) <= 0) {
+				minVal = REARYARDMINIMUM_DISTANCE_3.multiply(levelFactor);
 				valid = validateMinimumAndMeanValue(min, mean, minVal, meanVal);
 			}
 

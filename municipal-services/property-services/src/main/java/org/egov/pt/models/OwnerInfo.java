@@ -91,6 +91,7 @@ public class OwnerInfo extends User {
 	 * @param user User object obtained from user service
 	 */
 	public void addUserDetail(User user) {
+		this.setId(user.getId());
 		this.setLastModifiedDate(user.getLastModifiedDate());
 		this.setLastModifiedBy(user.getLastModifiedBy());
 		this.setCreatedBy(user.getCreatedBy());

@@ -136,10 +136,16 @@ public class NocQueryBuilder {
 
 		StringBuilder builder = new StringBuilder(QUERY);
 
-		if (criteria.getTenantId() != null) {
-	        addClauseIfRequired(builder);
-	        builder.append(" noc.tenantid=? ");
-	        preparedStmtList.add(criteria.getTenantId());
+		if (criteria.getTenantId() != null && !criteria.getTenantId().equalsIgnoreCase("pb.punjab")) {
+			if (criteria.getTenantId().split("\\.").length == 1) {
+				addClauseIfRequired(builder);
+				builder.append(" noc.tenantid like ?");
+				preparedStmtList.add('%' + criteria.getTenantId() + '%');
+			} else {
+				addClauseIfRequired(builder);
+				builder.append(" noc.tenantid=? ");
+				preparedStmtList.add(criteria.getTenantId());
+			}
 			log.info(criteria.getTenantId());
 		}
 

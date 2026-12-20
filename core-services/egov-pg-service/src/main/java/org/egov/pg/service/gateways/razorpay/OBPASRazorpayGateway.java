@@ -22,6 +22,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -99,9 +100,16 @@ public class OBPASRazorpayGateway implements Gateway{
 				ObjectNode additionDetails = (ObjectNode)transaction.getAdditionalDetails();
 				if(additionDetails.has("serviceCode")) {
 					notesData.put("ServiceCode",additionDetails.get("serviceCode").asText());
-					notesData.put("ULBType",additionDetails.get("ulbType").asText());
-					notesData.put("ULBCode",additionDetails.get("ulbCode").asText());
-					notesData.put("ULBName",additionDetails.get("ulbName").asText());
+					String ulbName = additionDetails.get("ulbName").asText();
+				    if (ulbName.toLowerCase().startsWith("it")) {
+				        notesData.put("ULBType", "Improvement Trust");
+				        // Remove "it" prefix and capitalize the ULB name
+				        ulbName = ulbName.substring(2);
+				        notesData.put("ULBName", StringUtils.capitalize(ulbName.toLowerCase()));
+				    } else {
+				        notesData.put("ULBType", additionDetails.get("ulbType").asText());
+				        notesData.put("ULBName", ulbName);
+				    }	
 				}
 			}
 	        	request.put("notes", notesData);

@@ -1,0 +1,260 @@
+.employee .employee-dashboard-container .pending-task-list {
+  // lets the table scroll inside its wrapper instead of widening the dashboard
+  min-width: 0;
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+
+  .pending-task-list__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 20px;
+    border-bottom: 1px solid #e5e7eb;
+
+    h2 {
+      margin: 0;
+      color: #074b98;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    p {
+      margin: 2px 0 0;
+      color: #475569;
+      font-size: 14px;
+    }
+  }
+
+  .pending-task-list__toggle {
+    flex-shrink: 0;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid #074b98;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #074b98;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: #e9f2fc;
+    }
+  }
+
+  .pending-task-list__summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  #pending-task-list-details {
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .pending-task-list__stat {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 20px;
+
+    & + .pending-task-list__stat {
+      border-left: 1px solid #e5e7eb;
+    }
+  }
+
+  .pending-task-list__stat-value {
+    color: #074b98;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .pending-task-list__stat--danger .pending-task-list__stat-value {
+    color: #b42318;
+  }
+
+  .pending-task-list__stat--warning .pending-task-list__stat-value {
+    color: #8a4b00;
+  }
+
+  .pending-task-list__stat--success .pending-task-list__stat-value {
+    color: #176b1d;
+  }
+
+  .pending-task-list__stat-label {
+    color: #475569;
+    font-size: 13px;
+  }
+
+  .pending-task-list__toolbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 20px;
+  }
+
+  .pending-task-list__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    button {
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 18px;
+      background: #ffffff;
+      color: #334155;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+
+      span {
+        margin-left: 4px;
+        color: #64748b;
+      }
+
+      &[aria-pressed="true"] {
+        border-color: #074b98;
+        background: #074b98;
+
+        &,
+        span {
+          color: #ffffff;
+        }
+      }
+    }
+  }
+
+  .pending-task-list__search {
+    flex: 0 0 240px;
+    height: 36px;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1e293b;
+    font-size: 14px;
+  }
+
+  .pending-task-list__sla {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: #eef8eb;
+    color: #176b1d;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .pending-task-list__sla--over {
+    background: #fef3f2;
+    color: #b42318;
+  }
+
+  // Table sets its look with inline styles, hence the !important
+  .ndc-new-table-wrapper {
+    overflow-x: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .ndc-new-table {
+    max-width: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0 !important;
+    box-shadow: none;
+
+    th {
+      padding: 10px 20px !important;
+      border-radius: 0 !important;
+      letter-spacing: 0.04em !important;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 11px 20px !important;
+    }
+
+    .link {
+      color: #0b63be;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    a {
+      text-decoration: none;
+    }
+  }
+
+  .pagination {
+    width: auto;
+    margin: 0;
+    padding: 10px 20px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 14px;
+  }
+
+  .pending-task-list__message {
+    padding: 32px 20px;
+    color: #475569;
+    text-align: center;
+
+    button {
+      border: 0;
+      background: none;
+      color: #074b98;
+      font-weight: 600;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+  }
+
+  .pending-task-list__note {
+    margin: 0;
+    padding: 10px 20px;
+    background: #fff8ed;
+    color: #8a4b00;
+    font-size: 14px;
+  }
+
+  @media (max-width: 768px) {
+    .pending-task-list__summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pending-task-list__stat:nth-child(3) {
+      border-left: 0;
+    }
+
+    .pending-task-list__stat:nth-child(n + 3) {
+      border-top: 1px solid #e5e7eb;
+    }
+
+    .pending-task-list__toolbar {
+      flex-direction: column;
+    }
+
+    .pending-task-list__search {
+      flex: none;
+      width: 100%;
+    }
+  }
+}

@@ -3,7 +3,7 @@ import { ImageViewer } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
 import EXIF from "exif-js";
 
-const NocUploadedDocument = ({ filestoreId, documentType, documentName, latitude, longitude }) => {
+const NocUploadedDocument = ({ filestoreId, documentType, documentName }) => {
   const stateCode = Digit.ULBService.getStateId();
   const { t } = useTranslation();
   const [docUrl, setDocUrl] = useState(null);
@@ -51,13 +51,6 @@ const NocUploadedDocument = ({ filestoreId, documentType, documentName, latitude
           }}
           onClick={() => docUrl && setZoomUrl(docUrl)}
         />
-
-        {(latitude || longitude) && (
-          <div>
-            {latitude && <div>Lat: {latitude}</div>}
-            {longitude && <div>Long: {longitude}</div>}
-          </div>
-        )}
 
         {dateTaken && (
           <div style={{ marginTop: "4px", fontSize: "12px", color: "#666" }}>

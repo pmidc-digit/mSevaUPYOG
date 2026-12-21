@@ -31,7 +31,6 @@ import FireNOCApplicantDetails from "./pageComponents/FireNOCApplicantDetails";
 import NOCDocumentsRequired from "./pageComponents/NOCDocumentsRequired";
 import FireNOCDocuments from "./pageComponents/FireNOCDocuments";
 import NOCSummary from "./pageComponents/NOCSummary";
-import NOCDocumentWithLatLong from "./pageComponents/NOCDocumentWithLatLong";
 import EditApplication from "./pageComponents/EditApplication/EditApplication";
 
 import MyApplications from "./pages/citizen/Applications/MyApplications";
@@ -118,7 +117,6 @@ const componentsToRegister = {
   FIRENOCDocumentsRequired: NOCDocumentsRequired,
   FireNOCDocuments,
   FIRENOCSummary: NOCSummary,
-  FIRENOCDocumentWithLatLong: NOCDocumentWithLatLong,
   FIRENOCResponseCitizen: NOCResponseCitizen,
   FIRENOCEsignResponse: NOCEsignResponse,
   NOCCitizenMyApplications: MyApplications,

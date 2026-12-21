@@ -356,3 +356,9 @@ export const downloadPdfFromURL = async (receiptUrl) => {
 
 
 
+
+/* Property ID is mandatory only for Urban applications having at least one Commercial building */
+export const isPropertyIdRequired = ({ areaType, buildings } = {}) => {
+  const getCode = (value) => String(value?.code || value || "").toUpperCase();
+  return getCode(areaType) === "URBAN" && (buildings || []).some((building) => getCode(building?.buildingUsageType) === "COMMERCIAL");
+};

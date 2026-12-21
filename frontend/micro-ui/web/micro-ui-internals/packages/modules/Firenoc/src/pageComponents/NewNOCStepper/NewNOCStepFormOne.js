@@ -204,8 +204,8 @@ const NewNOCStepFormOne = ({ config, onGoNext, onBackClick }) => {
       landmark: site.landmarkName || "",
       pincode: site.pincode || "",
       locality: site.mohalla ? { code: site.mohalla.code || site.mohalla } : { code: "UNKNOWN" },
-      latitude: site.geoLocation?.latitude ? Number(site.geoLocation.latitude) : 0,
-      longitude: site.geoLocation?.longitude ? Number(site.geoLocation.longitude) : 0,
+      latitude: 0,
+      longitude: 0,
     };
 
     const payload = {

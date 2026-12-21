@@ -107,4 +107,7 @@ public class InvestPunjabConfiguration {
 
     @Value("${egov.pdfservice.create.endpoint:/pdf-service/v1/_create}")
     private String pdfServiceCreateEndpoint;
+
+    @Value("${egov.pdfservice.tl.key:tlcertificate}")
+    private String pdfServiceTlKey;
 }

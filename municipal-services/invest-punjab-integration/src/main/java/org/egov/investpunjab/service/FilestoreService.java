@@ -162,7 +162,7 @@ public class FilestoreService {
         String url = UriComponentsBuilder
                 .fromHttpUrl(joinUrl(config.getPdfServiceHost(), config.getPdfServiceCreateEndpoint()))
                 .queryParam("tenantId", tenantId.trim())
-                .queryParam("key", "tlcertificate")
+                .queryParam("key", config.getPdfServiceTlKey())
                 .toUriString();
 
         try {

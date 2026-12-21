@@ -14,6 +14,8 @@ const useEDCRForm = ({ formData }) => {
   const [schemeArea, setSchemeArea] = useState(formData?.Scrutiny?.[0]?.schemeType || null);
   const [cluApprove, setCluApproved] = useState(formData?.Scrutiny?.[0]?.isCluApproved || null);
   const [coreArea, setcoreArea] = useState(formData?.Scrutiny?.[0]?.coreArea);
+  const [isAffordable, setIsAffordable] = useState(formData?.Scrutiny?.[0]?.isAffordable || null);
+  const [nonSchemeArea, setNonSchemeArea] = useState(formData?.Scrutiny?.[0]?.nonSchemeArea || null);
   const [purchasableFar, setPurchasableFar] = useState(formData?.Scrutiny?.[0]?.purchasableFar || "");
   const [siteReserved, setSiteReserved] = useState(formData?.Scrutiny?.[0]?.siteReserved || null);
   const [approvedCS, setApprovedCS] = useState(formData?.Scrutiny?.[0]?.approvedControlSheet || null);
@@ -48,6 +50,15 @@ const useEDCRForm = ({ formData }) => {
   const schemeAreaOptions = edcrMaster?.schemeArea?.filter((o) => o.active) || [];
   const cluApproveOptions = edcrMaster?.cluApprove?.filter((o) => o.active) || [];
   const coreAreaOptions = edcrMaster?.coreArea?.filter((o) => o.active) || [];
+  const mdmsNonSchemeArea = edcrMaster?.nonSchemeArea?.filter((o) => o.active) || [];
+  const nonSchemeAreaOptions =
+    mdmsNonSchemeArea.length > 0
+      ? mdmsNonSchemeArea
+      : [{ code: "AFFORDABLE", value: "Affordable", active: true }];
+  const isAffordableOptions = [
+    { code: "YES", value: "Yes" },
+    { code: "NO", value: "No" },
+  ];
   // const purchasableFarOptions = edcrMaster?.purchasableFar?.filter((o) => o.active) || [];
 
   const siteReservedOptions = [
@@ -125,6 +136,15 @@ const useEDCRForm = ({ formData }) => {
     setSchemeArea(null);
     setCluApproved(null);
     setcoreArea(null);
+    setIsAffordable(null);
+    setNonSchemeArea(null);
+  };
+
+  const handleIsAffordableChange = (value) => {
+    setIsAffordable(value);
+    if (value?.code !== "YES") {
+      setNonSchemeArea(null);
+    }
   };
 
   const selectFile = (e) => {
@@ -208,6 +228,8 @@ const useEDCRForm = ({ formData }) => {
       if (cluApprove?.code !== "NO") {
         if (!coreArea) return false;
       }
+      if (!isAffordable) return false;
+      if (isAffordable?.code === "YES" && !nonSchemeArea) return false;
 
       return !!dxfFile;
     }
@@ -232,6 +254,8 @@ const useEDCRForm = ({ formData }) => {
     } else {
       data.isCluApproved = cluApprove;
       data.coreType = coreArea;
+      data.isAffordable = isAffordable;
+      if (isAffordable?.code === "YES") data.nonSchemeArea = nonSchemeArea;
     }
 
     return data;
@@ -255,13 +279,18 @@ const useEDCRForm = ({ formData }) => {
     file,
     getFormData,
     handleAreaTypeChange,
+    handleIsAffordableChange,
     handleDXFUpload,
     handleLayoutUpload,
+    isAffordable,
+    isAffordableOptions,
     isFormValid,
     isLoading,
     layoutFile,
     layoutMessage,
     name,
+    nonSchemeArea,
+    nonSchemeAreaOptions,
     schName,
     schemeArea,
     schemeAreaOptions,
@@ -270,6 +299,8 @@ const useEDCRForm = ({ formData }) => {
     setCitymoduleList,
     setCluApproved,
     setcoreArea,
+    setIsAffordable,
+    setNonSchemeArea,
     setDxfFile,
     setDxfFileStoreId,
     setError,

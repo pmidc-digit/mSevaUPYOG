@@ -370,6 +370,15 @@ public class Parking extends FeatureProcess {
             }
         }
 
+        // basement covered parking of levels that have no Floor object is kept at plan level by ParkingExtract
+        if (pl.getParkingDetails() != null && pl.getParkingDetails().getBasementCars() != null) {
+            basementParkingArea = basementParkingArea.add(pl.getParkingDetails().getBasementCars().stream()
+                    .filter(Objects::nonNull)
+                    .map(Measurement::getArea)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
+        }
+
         coverParkingArea = coverParkingArea.setScale(2, RoundingMode.HALF_UP);
         basementParkingArea = basementParkingArea.setScale(2, RoundingMode.HALF_UP);
 

@@ -10,6 +10,7 @@ import org.egov.investpunjab.models.InvestPunjabEventResult;
 import org.egov.investpunjab.models.InvestPunjabStatusUpdatePayload;
 import org.egov.investpunjab.models.InvestPunjabStatusUpdateRequest;
 import org.egov.investpunjab.producer.InvestPunjabKafkaProducer;
+import org.egov.investpunjab.service.FilestoreService;
 import org.egov.investpunjab.service.InvestPunjabStatusService;
 import org.egov.investpunjab.service.MunicipalServiceStatusMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -29,6 +30,7 @@ public class InvestPunjabKafkaConsumer {
     private final InvestPunjabStatusService statusService;
     private final InvestPunjabKafkaProducer kafkaProducer;
     private final MunicipalServiceStatusMapper statusMapper;
+    private final FilestoreService filestoreService;
     private final ObjectMapper objectMapper;
     private final InvestPunjabConfiguration config;
 
@@ -39,11 +41,13 @@ public class InvestPunjabKafkaConsumer {
     public InvestPunjabKafkaConsumer(InvestPunjabStatusService statusService,
                                      InvestPunjabKafkaProducer kafkaProducer,
                                      MunicipalServiceStatusMapper statusMapper,
+                                     FilestoreService filestoreService,
                                      ObjectMapper objectMapper,
                                      InvestPunjabConfiguration config) {
         this.statusService = statusService;
         this.kafkaProducer = kafkaProducer;
         this.statusMapper = statusMapper;
+        this.filestoreService = filestoreService;
         this.objectMapper = objectMapper;
         this.config = config;
     }
@@ -129,6 +133,7 @@ public class InvestPunjabKafkaConsumer {
             JsonNode root = parseToJsonNode(record);
             if (root == null) return;
 
+            JsonNode requestInfoNode = root.has("RequestInfo") ? root.get("RequestInfo") : root.get("requestInfo");
             JsonNode licensesNode = root.has("Licenses") ? root.get("Licenses") : root.get("licenses");
             if (licensesNode == null || !licensesNode.isArray()) {
                 log.debug("No Licenses array found in TL message.");
@@ -136,14 +141,14 @@ public class InvestPunjabKafkaConsumer {
             }
 
             for (JsonNode license : licensesNode) {
-                processTradeLicenseNode(license);
+                processTradeLicenseNode(license, requestInfoNode);
             }
         } catch (Exception e) {
             log.error("Error parsing Trade License event in Invest Punjab consumer: {}", e.getMessage(), e);
         }
     }
 
-    private void processTradeLicenseNode(JsonNode license) {
+    private void processTradeLicenseNode(JsonNode license, JsonNode requestInfoNode) {
         try {
             JsonNode detailNode = license.has("tradeLicenseDetail") ? license.get("tradeLicenseDetail") : null;
             if (detailNode == null) return;
@@ -186,6 +191,11 @@ public class InvestPunjabKafkaConsumer {
             log.info("Detected Invest Punjab Trade License application! iPin: {}, AppId: {}, Status: {} -> StatusId: {}",
                     iPin, appId, rawStatus, statusId);
 
+            String clearanceFile = "NA";
+            if (Integer.valueOf(InvestPunjabConstants.STATUS_APPROVED).equals(statusId)) {
+                clearanceFile = resolveTlClearanceFileUrl(license, requestInfoNode, tenantId, appNumber);
+            }
+
             InvestPunjabStatusUpdatePayload payload = InvestPunjabStatusUpdatePayload.builder()
                     .iPin(iPin.trim())
                     .appId(appId.trim())
@@ -197,6 +207,7 @@ public class InvestPunjabKafkaConsumer {
                     .receiverDesignation("Officer")
                     .comments("Status synced from Trade License: " + rawStatus)
                     .licenseNo(StringUtils.isNotBlank(licenseNumber) && !"null".equalsIgnoreCase(licenseNumber) ? licenseNumber : "NA")
+                    .clearanceFile(clearanceFile)
                     .statusDate(LocalDateTime.now().format(DATE_TIME_FORMATTER))
                     .integrationSource(config.getDefaultSource())
                     .deemedApproval("false")
@@ -217,6 +228,22 @@ public class InvestPunjabKafkaConsumer {
         } catch (Exception e) {
             log.error("Failed to process Invest Punjab Trade License record: {}", e.getMessage(), e);
         }
+    }
+
+    private String resolveTlClearanceFileUrl(JsonNode license, JsonNode requestInfoNode, String tenantId, String appNumber) {
+        String fileStoreId = extractFieldCaseInsensitive(license, "fileStoreId");
+        if (StringUtils.isBlank(fileStoreId)) {
+            fileStoreId = filestoreService.fetchTlFileStoreId(tenantId, appNumber, requestInfoNode);
+        }
+        if (StringUtils.isBlank(fileStoreId)) {
+            fileStoreId = filestoreService.generateTlCertificateFileStoreId(tenantId, requestInfoNode, license);
+        }
+        if (StringUtils.isBlank(fileStoreId)) {
+            log.info("No fileStoreId found for TL applicationNumber: {}. Using clearanceFile=NA", appNumber);
+            return "NA";
+        }
+        String resolvedUrl = filestoreService.getFileUrl(tenantId, fileStoreId);
+        return StringUtils.isNotBlank(resolvedUrl) ? resolvedUrl : "NA";
     }
 
     /**
@@ -455,22 +482,22 @@ public class InvestPunjabKafkaConsumer {
         }
 
         if (node.isObject()) {
-        	 JsonNode exact = node.get(targetKey);
-             if (exact != null) {
-                 return extractNonNullText(exact);
+            JsonNode exact = node.get(targetKey);
+            if (exact != null) {
+                return extractNonNullText(exact);
             }
             // Check case-insensitively
             java.util.Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> entry = fields.next();
                 if (entry.getKey().equalsIgnoreCase(targetKey)) {
-                    return extractNonNullText(entry.getValue());                }
+                    return extractNonNullText(entry.getValue());
+                }
             }
         }
         return null;
     }
 
-    
     private String extractNonNullText(JsonNode valNode) {
         if (valNode == null || valNode.isNull()) {
             return null;
@@ -478,7 +505,7 @@ public class InvestPunjabKafkaConsumer {
         String val = valNode.asText();
         return (StringUtils.isNotBlank(val) && !"null".equalsIgnoreCase(val.trim())) ? val.trim() : null;
     }
-    
+
     private void publishKafkaError(InvestPunjabStatusUpdateRequest request, String errorMsg) {
         InvestPunjabEventResult failureEvent = InvestPunjabEventResult.builder()
                 .eventId(UUID.randomUUID().toString())

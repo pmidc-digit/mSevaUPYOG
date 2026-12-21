@@ -88,4 +88,26 @@ public class InvestPunjabConfiguration {
 
     @Value("${invest.punjab.default.source:${pdc.default.source:LG}}")
     private String defaultSource;
+
+    // Filestore & Trade License Search (Internal K8s Service Defaults)
+    @Value("${egov.filestore.host:http://egov-filestore:8080}")
+    private String filestoreHost;
+
+    @Value("${egov.filestore.url.endpoint:/filestore/v1/files/url}")
+    private String filestoreUrlEndpoint;
+
+    @Value("${egov.tl.host:http://tl-services:8080}")
+    private String tlHost;
+
+    @Value("${egov.tl.search.endpoint:/tl-services/v1/_search}")
+    private String tlSearchEndpoint;
+
+    @Value("${egov.pdfservice.host:http://pdf-service:8080}")
+    private String pdfServiceHost;
+
+    @Value("${egov.pdfservice.create.endpoint:/pdf-service/v1/_create}")
+    private String pdfServiceCreateEndpoint;
+
+    @Value("${egov.pdfservice.tl.key:tlcertificate}")
+    private String pdfServiceTlKey;
 }

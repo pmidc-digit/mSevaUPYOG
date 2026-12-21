@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   TextInput,
   CardLabel,
@@ -85,7 +85,14 @@ const RentAndLeasePropertyDetails = ({
 
   const { data, isLoading, isError } = Digit.Hooks.rentandlease.useRentAndLeaseProperties(filters);
 
-  const { data: rentANDLeaseArea = [], isLoading: RLAreaLoading } = Digit.Hooks.useCustomMDMS(tenantId, "rentAndLease", [{ name: "Area" }]);
+  // const { data: rentANDLeaseArea = [], isLoading: RLAreaLoading } = Digit.Hooks.useCustomMDMS(tenantId, "rentAndLease", [{ name: "Area" }]);
+  const { data: areaSearchResponse, isLoading: RLAreaLoading } = Digit.Hooks.rentandlease.useRentAndLeaseAreaSearch({
+    tenantId,
+    isActive: true,
+    limit: 5000,
+    offset: 0,
+  });
+  const areaOptions = useMemo(() => areaSearchResponse?.Areas || [], [areaSearchResponse]);
   const { data: rentANDLeaseTaxRates = [], isLoading: RLTaxRatesLoading } = Digit.Hooks.useCustomMDMS(tenantId, "rentAndLease", [
     { name: "TaxRates" },
   ]);
@@ -422,7 +429,7 @@ const RentAndLeasePropertyDetails = ({
 
   useEffect(() => {
     if (areaPrefilledRef.current) return;
-    const areas = rentANDLeaseArea?.rentAndLease?.Area;
+    const areas = areaOptions;
     const pd = currentStepData?.propertyDetails;
     if (!areas?.length || !pd) return;
 
@@ -439,7 +446,7 @@ const RentAndLeasePropertyDetails = ({
       setPrefilledArea(match);
     }
     areaPrefilledRef.current = true;
-  }, [rentANDLeaseArea, currentStepData, setValue]);
+  }, [areaOptions, currentStepData, setValue]);
 
   useEffect(() => {
     if (propertyOptionsPrefilledRef.current || !prefilledArea || !filteredProperties?.length) return;
@@ -576,7 +583,7 @@ const RentAndLeasePropertyDetails = ({
                 filterProperties(selected);
               }}
               selected={props.value}
-              option={rentANDLeaseArea?.rentAndLease?.Area}
+              option={areaOptions}
               defaultValues
               optionKey="name"
               t={t}

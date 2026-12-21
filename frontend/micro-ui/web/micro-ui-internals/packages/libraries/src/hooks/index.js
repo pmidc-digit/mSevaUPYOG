@@ -20,7 +20,7 @@ import {
 import { usePrintBillReceipt } from "./usePrintBillReceipt";
 import { useMCollectRecieptSearch } from "./mcollect/mCollect";
 import { useChallanGenerationRecieptSearch } from "./challanGeneration/challanGeneration";
-import { useRentAndLeaseRecieptSearch, useRentAndLeaseProperties } from "./rentAndLease/rentAndLease";
+import { useRentAndLeaseRecieptSearch, useRentAndLeaseProperties, useRentAndLeaseAreaSearch } from "./rentAndLease/rentAndLease";
 
 import { useUserSearch } from "./userSearch";
 import { useApplicationsForBusinessServiceSearch } from "./useApplicationForBillSearch";
@@ -827,6 +827,7 @@ const challangeneration = {
 const rentandlease = {
   useRentAndLeaseRecieptSearch,
   useRentAndLeaseProperties,
+  useRentAndLeaseAreaSearch,
   useRentAndLeaseMDMS,
   useRALPropertyMDMS,
   useRALDocumentsMDMS,

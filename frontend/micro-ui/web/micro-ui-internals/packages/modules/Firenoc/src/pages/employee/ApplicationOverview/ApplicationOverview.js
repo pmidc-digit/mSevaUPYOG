@@ -1,5 +1,4 @@
 import {
-  CardSectionHeader,
   Header,
   MultiUploadWrapper,
   PDFSvg,
@@ -33,7 +32,6 @@ import NOCFeeEstimationDetails from "../../../pageComponents/NOCFeeEstimationDet
 import NewApplicationTimeline from "../../../../../templates/ApplicationDetails/components/NewApplicationTimeline";
 import NOCImageView from "../../../pageComponents/NOCImageView";
 import { SiteInspection } from "../../../pageComponents/SiteInspection";
-import CustomLocationSearch from "../../../components/CustomLocationSearch";
 import NocSitePhotographs from "../../../components/NocSitePhotographs";
 import { EmployeeData } from "../../../utils/index";
 import getNOCSanctionLetter from "../../../utils/getNOCSanctionLetter";
@@ -43,7 +41,6 @@ import NOCDocumentChecklist from "../../../components/NOCDocumentChecklist";
 import InspectionReport from "../../../pageComponents/InsectionReport";
 import InspectionReportDisplay from "../../../pageComponents/InspectionReportDisplay";
 import { getNOCAcknowledgementData } from "../../../utils/getNOCAcknowledgementData";
-//import { getDrivingDistance } from "../../../utils/getdistance";
 import ZoneModal from "../../../components/ZoneModal";
 import PdfPreviewModal from "../../../components/PdfPreviewModal";
 const getTimelineCaptions = (checkpoint, index, arr, t) => {
@@ -128,11 +125,9 @@ const NOCEmployeeApplicationOverview = () => {
   const [showOptions, setShowOptions] = useState(false);
   const [fieldInspectionPending, setFieldInspectionPending] = useState(applicationDetails?.Noc?.[0]?.nocDetails?.additionalDetails?.fieldinspection_pending || [])
   const mutation = Digit.Hooks.noc.useNocCreateAPI(tenantId, false);
-  const [distances, setDistances] = useState([]);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [showPdfModal, setShowPdfModal] = useState(false);
   const stateId = Digit.ULBService.getStateId();
-  const { data: allowedDistance, isLoading: isDistanceLoading } = Digit.Hooks.useCommonMDMS(stateId, "common-masters", ["AllowedDistance"]);
   const businessServiceCode = applicationDetails?.Noc?.[0]?.nocDetails?.additionalDetails?.businessService != null ? applicationDetails.Noc[0].nocDetails.additionalDetails.businessService : null;
 
 
@@ -164,28 +159,9 @@ const NOCEmployeeApplicationOverview = () => {
     }
   }, [eSignError]);
 
-  let nocDistance;
-
-  if (!isDistanceLoading) {
-    const _nocDistVal = allowedDistance?.["common-masters"]?.AllowedDistance?.find((item) => item?.module === "NOC" && item?.active)?.value;
-    nocDistance = _nocDistVal != null ? _nocDistVal : null;
-  }
-  const geoLocations = useMemo(() => {
-    if (siteImages?.documents && siteImages?.documents.length > 0) {
-      return siteImages?.documents?.map((img) => {
-        return {
-          latitude: img?.latitude || "",
-          longitude: img?.longitude || "",
-        }
-      })
-    }
-  }, [siteImages]);
-
   const documentData = useMemo(() => siteImages?.documents?.map((value, index) => ({
     title: value?.documentType,
     fileStoreId: value?.filestoreId,
-    latitude: value?.latitude,
-    longitude: value?.longitude,
   })), [siteImages])
 
   // const documentsColumnsSiteImage = [
@@ -539,7 +515,6 @@ const NOCEmployeeApplicationOverview = () => {
   const remainingDocs = displayData?.Documents?.filter(
     (doc) => !(doc?.documentType === "OWNER.SITEPHOTOGRAPHONE" || doc?.documentType === "OWNER.SITEPHOTOGRAPHTWO")
   );
-  const coordinates = applicationDetails?.Noc?.[0]?.nocDetails?.additionalDetails?.coordinates;
 
 
 
@@ -594,8 +569,6 @@ const NOCEmployeeApplicationOverview = () => {
 
       const siteDetails = nocObject?.nocDetails?.additionalDetails?.siteDetails;
 
-      const coordinates = nocObject?.nocDetails?.additionalDetails?.coordinates;
-
       const Documents = nocObject?.documents || [];
 
       const ownerPhotoList = nocObject?.nocDetails?.additionalDetails?.ownerPhotos || [];
@@ -604,7 +577,6 @@ const NOCEmployeeApplicationOverview = () => {
       const finalDisplayData = {
         applicantDetails: applicantDetails ? [applicantDetails] : [],
         siteDetails: siteDetails ? [siteDetails] : [],
-        coordinates: coordinates ? [coordinates] : [],
         Documents: Documents.length > 0 ? Documents : [],
         ownerPhotoList: ownerPhotoList,
       };
@@ -656,19 +628,12 @@ const NOCEmployeeApplicationOverview = () => {
     setImageUrl(null);
   }
   function onActionSelect(action) {
-    const validationMsg = validateSiteImages(action);
     const appNo = applicationDetails?.Noc?.[0]?.applicationNo;
     const allDocumentsUploaded = siteImages?.documents?.every((doc) => doc?.filestoreId != null && doc?.filestoreId !== "");
     const filterNexState = action?.state?.actions?.filter((item) => item.action == action?.action);
     const filterRoles = getWorkflowService?.filter((item) => item?.uuid == filterNexState[0]?.nextState);
     setEmployees(filterRoles?.[0]?.actions);
 
-
-    if (validationMsg) {
-
-      alert(validationMsg);
-
-    }
 
     const payload = {
       Licenses: [action],
@@ -703,65 +668,13 @@ const NOCEmployeeApplicationOverview = () => {
         action?.action == "SEND_FOR_INSPECTION_REPORT" &&
         (!siteImages?.documents || siteImages?.documents?.length < 4)
       ) {
-        setShowToast({ key: "true", error: true, message: "Please_Add_Site_Images_With_Geo_Location" });
+        setShowToast({ key: "true", error: true, message: "Please add all the site images before submitting" });
         return;
       }
       setShowModal(true);
       setSelectedAction(action);
     }
   }
-
-  // useEffect(() => {
-  //   const fetchDistances = async () => {
-  //     if (coordinates?.Latitude1 && coordinates?.Latitude2 && geoLocations?.length > 0 && applicationDetails?.Noc?.[0]?.applicationStatus === "FIELDINSPECTION_INPROGRESS") {
-  //       try {
-  //         const results = await Promise.all(
-  //           geoLocations.map(async (loc, idx) => {
-  //             const d1 = await getDrivingDistance(
-  //               parseFloat(coordinates?.Latitude1),
-  //               parseFloat(coordinates?.Longitude1),
-  //               parseFloat(loc?.latitude),
-  //               parseFloat(loc?.longitude)
-  //             );
-  //             const d2 = await getDrivingDistance(
-  //               parseFloat(coordinates?.Latitude2),
-  //               parseFloat(coordinates?.Longitude2),
-  //               parseFloat(loc?.latitude),
-  //               parseFloat(loc?.longitude)
-  //             );
-  //             const minDistance = Math.min(d1, d2);
-  //             return minDistance;
-  //           })
-  //         );
-  //         setDistances(results);
-  //       } catch (err) {
-  //       }
-  //     }
-  //   };
-
-  //   fetchDistances();
-  // }, [coordinates, geoLocations]);
-
-  // validation util
-  const validateSiteImages = (action) => {
-    if (
-      applicationDetails?.Noc?.[0]?.applicationStatus === "FIELDINSPECTION_INPROGRESS" &&
-      action?.action === "SEND_FOR_INSPECTION_REPORT"
-    ) {
-
-      // Check distances
-      if (distances?.length > 0) {
-        for (let i = 0; i < distances.length; i++) {
-          const d = distances[i];
-          if (d > nocDistance) {
-            // return with index (human-friendly: +1)
-            return `Site image ${i + 1} is not within ${nocDistance} meters`;
-          }
-        }
-      }
-    }
-    return null; // no error
-  };
 
 
   const isFeeDisabled = applicationDetails?.Noc?.[0]?.applicationStatus === "FIELDINSPECTION_INPROGRESS";
@@ -1264,7 +1177,6 @@ const NOCEmployeeApplicationOverview = () => {
                 key={doc?.filestoreId || doc?.uuid}
                 filestoreId={doc?.filestoreId || doc?.uuid}
                 documentType={doc?.documentType}
-                coordinates={coordinates}
               />
             ))}
         </StatusTable>
@@ -1273,7 +1185,7 @@ const NOCEmployeeApplicationOverview = () => {
       {applicationDetails?.Noc?.[0]?.applicationStatus === "FIELDINSPECTION_INPROGRESS" && hasRole && (
         <Card>
           <div id="fieldInspection"></div>
-          <SiteInspection siteImages={siteImages} setSiteImages={setSiteImages} geoLocations={geoLocations} customOpen={routeToImage} />
+          <SiteInspection siteImages={siteImages} setSiteImages={setSiteImages} customOpen={routeToImage} />
         </Card>
       )}
       {applicationDetails?.Noc?.[0]?.applicationStatus !== "FIELDINSPECTION_INPROGRESS" && siteImages?.documents?.length > 0 && (
@@ -1294,18 +1206,9 @@ const NOCEmployeeApplicationOverview = () => {
                   filestoreId={doc?.fileStoreId || doc?.uuid}
                   documentType={doc?.title}
                   documentName={doc?.title}
-                  latitude={doc?.latitude}
-                  longitude={doc?.longitude}
                 />
               ))}
           </StatusTable>
-
-          {geoLocations?.length > 0 && (
-            <>
-              <CardSectionHeader style={{ marginBottom: "16px", marginTop: "32px" }}>{t("SITE_INSPECTION_IMAGES_LOCATIONS")}</CardSectionHeader>
-              <CustomLocationSearch position={geoLocations} />
-            </>
-          )}
         </Card>
       )}
 

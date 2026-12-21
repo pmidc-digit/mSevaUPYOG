@@ -1,7 +1,6 @@
 import React, { use, useEffect, useState } from "react";
 import { CardLabel, Dropdown, UploadFile, Toast, FormStep, LabelFieldPair, SubmitBar } from "@mseva/digit-ui-react-components";
 import { Loader } from "./Loader";
-import EXIF from "exif-js";
 import ImageCaptureModal from "../pageComponents/ImageCaptureModal";
 
 const maxImageSize = process.env.IMAGE_MAX_UPLOAD_SIZE || 11534336;
@@ -158,74 +157,14 @@ function PTRSelectDocument({ t, document: doc, setDocuments, setError, documents
 
   const handlePTRSelectDocument = (value) => setSelectedDocument(value);
 
-  function selectfile(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const fileType = file.type.toLowerCase();
-
-    // ✅ Case 1: Handle image files with EXIF
-    if (fileType.includes("image/jpeg") || fileType.includes("image/jpg") || fileType.includes("image/png")) {
-      const reader = new FileReader();
-      reader.onload = function () {
-        const img = new Image();
-        img.onload = function () {
-          EXIF.getData(img, function () {
-            const lat = EXIF.getTag(this, "GPSLatitude");
-            const lon = EXIF.getTag(this, "GPSLongitude");
-            const latRef = EXIF.getTag(this, "GPSLatitudeRef") || "N";
-            const lonRef = EXIF.getTag(this, "GPSLongitudeRef") || "E";
-
-            let latitude = null;
-            let longitude = null;
-
-            if (lat && lon) {
-              latitude = convertDMSToDD(lat, latRef);
-              longitude = convertDMSToDD(lon, lonRef);
-            } else {
-              alert("⚠️ No GPS data found in image.");
-              return;
-            }
-
-            // ✅ Save file + coordinates
-            setFile(file);
-            updateDocument(selectedDocument, { latitude, longitude });
-          });
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    }
-    // ✅ Case 2: Handle PDFs or other file types
-    else {
-      setFile(file);
-      updateDocument(selectedDocument, {}); // no lat/long
-    }
-  }
-
-  // helper function to avoid repeating code
   function updateDocument(selectedDocument, extraFields = {}) {
-    setDocuments((prev = []) => {
-      const updated = prev.map((item) => (item?.documentType === selectedDocument?.code ? { ...item, ...extraFields } : item));
-
-      if (!updated.some((i) => i?.documentType === selectedDocument?.code)) {
-        updated.push({
-          documentType: selectedDocument?.code,
-          filestoreId: null,
-          documentUid: null,
-          ...extraFields,
-        });
-      }
-
-      return updated;
-    });
-  }
-
-  function convertDMSToDD(dms, ref) {
-    const [degrees, minutes, seconds] = dms;
-    let dd = degrees + minutes / 60 + seconds / 3600;
-    if (ref === "S" || ref === "W") dd *= -1;
-    return dd;
+    // Replace rather than merge, so a re-captured photo does not keep metadata of the previous one
+    const newDocument = { documentType: selectedDocument?.code, filestoreId: null, documentUid: null, ...extraFields };
+    setDocuments((prev = []) =>
+      prev.some((item) => item?.documentType === selectedDocument?.code)
+        ? prev.map((item) => (item?.documentType === selectedDocument?.code ? newDocument : item))
+        : [...prev, newDocument]
+    );
   }
 
   const { dropdownData } = doc;
@@ -262,7 +201,7 @@ function PTRSelectDocument({ t, document: doc, setDocuments, setError, documents
       setDocuments((prev) => {
         return prev.map((item) => {
           if (item?.documentType === selectedDocument?.code) {
-            // ✅ Preserve existing fields (like latitude, longitude)
+            // ✅ Preserve existing fields (like timestamp)
             return {
               ...item,
               filestoreId: uploadedFile,
@@ -337,7 +276,7 @@ function PTRSelectDocument({ t, document: doc, setDocuments, setError, documents
 
   const onCapture = (file, meta) => {
     setFile(file);
-    updateDocument(selectedDocument, { latitude: Number(meta.latitude), longitude: Number(meta.longitude), timestamp: meta.timestamp });
+    updateDocument(selectedDocument, { timestamp: meta.timestamp });
     setShowCameraModal(false);
   };
 

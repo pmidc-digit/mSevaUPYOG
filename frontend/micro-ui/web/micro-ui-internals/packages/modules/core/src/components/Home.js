@@ -22,6 +22,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import EmployeeQuickServicesCard from "../EmployeeQuickServicesCard";
 import EmployeeTenantSelection from "./EmployeeTenantSelection";
+import PendingTaskList from "./PendingTaskList";
 import { hasConfirmedEmployeeTenant } from "./employeeTenant";
 import CitizenHomeCardWithExternalLink from "../pages/citizen/CitizenHomeCardWithExternalLink";
 import CitizenHomeCardAccordian from "../pages/citizen/CitizenHomeCardAccordian";
@@ -209,9 +210,11 @@ const EmployeeHome = ({ modules }) => {
   const obpsModuleCodes = ["OBPS", "BPAStakeholder", "Layout", "CLU", "NOC"];
   const hasOBPSModule = modules?.some((moduleData) => obpsModuleCodes.includes(moduleData?.code));
 
+  const needsTenantSelection = userName?.info?.tenantId === "pb.punjab" && !hasConfirmedEmployeeTenant(userName);
+
   return (
     <div className="employee-app-container employee-dashboard-container">
-      {userName?.info?.tenantId === "pb.punjab" && !hasConfirmedEmployeeTenant(userName) && <EmployeeTenantSelection />}
+      {needsTenantSelection && <EmployeeTenantSelection />}
       <section className="employee-dashboard-hero" aria-labelledby="employee-dashboard-welcome">
         <div className="employee-dashboard-hero__content">
           <h1 id="employee-dashboard-welcome">mSeva Employee Portal</h1>
@@ -253,6 +256,7 @@ const EmployeeHome = ({ modules }) => {
               return <EmployeeQuickServicesCard key={index} moduleData={moduleData} />;
             })}
           </div>
+          {!needsTenantSelection && <PendingTaskList />}
           <div style={{ marginTop: "70px" }}></div>
         </div>
       </div>

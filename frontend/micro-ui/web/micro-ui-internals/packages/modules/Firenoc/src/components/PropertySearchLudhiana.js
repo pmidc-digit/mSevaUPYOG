@@ -276,7 +276,7 @@ useEffect(() => {
         <LabelFieldPair>
           <CardLabel className="card-label-smaller ndc_card_labels" style={getInputStyles()}>
             {`${t(propertyIdInput.label)}`}
-            {propertyIdInput.isMandatory ? "*" : null}
+            {propertyIdInput.isMandatory ? <span className="requiredField">*</span> : null}
           </CardLabel>
           <div
             className="field ndc_property_search"

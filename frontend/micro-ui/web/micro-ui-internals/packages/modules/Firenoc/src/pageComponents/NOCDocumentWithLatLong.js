@@ -388,7 +388,7 @@ const SelectDocument = React.memo(function MyComponent({
 
   return (
     <div /* style={{ marginBottom: "24px" }} */>
-      <CardLabel>{doc?.required ? `${t(doc?.code)} *` : `${t(doc?.code)}`}</CardLabel>
+      <CardLabel>{t(doc?.code)} {doc?.required && <span className="requiredField">*</span>}</CardLabel>
       {/* <Dropdown
                 t={t}
                 isMandatory={false}

@@ -114,7 +114,8 @@ export const ModalConfig = ({
         body: [
           action?.action === "CANCEL"
             ? {
-                label: `${t("WF_ASSIGNEE_NAME_LABEL")}*`,
+                label: t("WF_ASSIGNEE_NAME_LABEL"),
+                labelChildren: <span className="requiredField">*</span>,
                 type: "text",
                 populators: {
                   name: "assigneeName",
@@ -124,7 +125,8 @@ export const ModalConfig = ({
                 },
               }
             : {
-                label: !checkCondtions ? null : `${t("WF_ASSIGNEE_NAME_LABEL")}*`,
+                label: !checkCondtions ? null : t("WF_ASSIGNEE_NAME_LABEL"),
+                labelChildren: checkCondtions && <span className="requiredField">*</span>,
                 placeholder: !checkCondtions ? null : t("WF_ASSIGNEE_NAME_PLACEHOLDER"),
                 type: "dropdown",
                 populators: !checkCondtions ? null : (
@@ -139,7 +141,8 @@ export const ModalConfig = ({
                 ),
               },
           {
-            label: isFieldInspection ? `${t("WF_COMMON_COMMENTS_LABEL")}*` : t("WF_COMMON_COMMENTS_LABEL"),
+            label: t("WF_COMMON_COMMENTS_LABEL"),
+            labelChildren: isFieldInspection && <span className="requiredField">*</span>,
             type: "textarea",
             populators: {
               name: "comments",
@@ -151,13 +154,15 @@ export const ModalConfig = ({
             },
           },
           {
-            label: isFieldInspection ? `${t("NOC_OWNER_NAME")}*` : t("NOC_OWNER_NAME"),
+            label: t("NOC_OWNER_NAME"),
+            labelChildren: isFieldInspection && <span className="requiredField">*</span>,
             type: "text",
             populators: { name: "applicantName" },
             validation: { required: isFieldInspection },
           },
           {
-            label: isFieldInspection ? `${t("NOC_APPLICATION_DATE")}*` : t("NOC_APPLICATION_DATE"),
+            label: t("NOC_APPLICATION_DATE"),
+            labelChildren: isFieldInspection && <span className="requiredField">*</span>,
             type: "date",
             populators: { name: "resubmitDate" },
             validation: { required: isFieldInspection },
@@ -177,7 +182,8 @@ export const ModalConfig = ({
             }
             : null,
           {
-            label: isFieldInspection ? `${t("TL_APPROVAL_CHECKLIST_BUTTON_UP_FILE")}*` : t("TL_APPROVAL_CHECKLIST_BUTTON_UP_FILE"),
+            label: t("TL_APPROVAL_CHECKLIST_BUTTON_UP_FILE"),
+            labelChildren: isFieldInspection && <span className="requiredField">*</span>,
             populators: (
               <UploadFile
                 id={"workflow-doc"}

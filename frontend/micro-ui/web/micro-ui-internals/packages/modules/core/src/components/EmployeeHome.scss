@@ -69,8 +69,8 @@
 
 .employee .employee-dashboard-container .employee-dashboard-hero {
   box-sizing: border-box;
-  min-height: 160px;
-  padding: 24px 36px;
+  min-height: 96px;
+  padding: 16px 28px;
 
   h1 {
     position: static;
@@ -78,7 +78,40 @@
   }
 
   @media (max-width: 768px) {
-    min-height: 120px;
-    padding: 20px 24px;
+    min-height: 80px;
+    padding: 14px 20px;
+  }
+}
+// Compact service cards, so the pending tasks stay close to the top of the page
+.employee .employee-dashboard-container .employee-dashboard-module-card-wrapper {
+  gap: 14px !important;
+
+  @media (min-width: 1200px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .employee-quick-service-card {
+    min-height: 76px;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+
+  .card-icon-container {
+    width: 64px;
+    min-width: 64px;
+    padding: 12px;
+  }
+
+  .card-background-circle {
+    display: none;
+  }
+
+  .card-content-container {
+    padding: 12px 14px;
+  }
+
+  .card-module-title {
+    margin: 0;
+    font-size: 0.95rem;
   }
 }

@@ -1,11 +1,10 @@
 // reducers/employeeFormReducer.js
-import { UPDATE_NOCNewApplication_FORMType, SET_NOCNewApplication_STEPType, RESET_NOC_NEW_APPLICATION_FORMType, UPDATE_NOCNewApplication_CoOrdinatesType, UPDATE_NOC_OwnerPhotosType, UPDATE_NOC_OwnerIdsType} from "../action/types";
+import { UPDATE_NOCNewApplication_FORMType, SET_NOCNewApplication_STEPType, RESET_NOC_NEW_APPLICATION_FORMType, UPDATE_NOC_OwnerPhotosType, UPDATE_NOC_OwnerIdsType} from "../action/types";
 
 const initialState = {
   step: 1,
   isValid: false,
   formData: {},
-  coordinates:{},
   ownerPhotos:[],
   ownerIds:[]
 };
@@ -27,15 +26,6 @@ const NOCNewApplicationFormReducer = (state = initialState, action) => {
       };
     case RESET_NOC_NEW_APPLICATION_FORMType:
       return initialState;
-
-    case UPDATE_NOCNewApplication_CoOrdinatesType:
-      return {
-        ...state,
-        coordinates: {
-          ...state.coordinates,
-          [action.payload.key]: action.payload.value,
-        },
-      };
 
     case UPDATE_NOC_OwnerPhotosType:
       return {

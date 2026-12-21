@@ -180,11 +180,9 @@ const InspectionReportForm = (_props) => {
 
     const isIndividualTypeOwner = useMemo(() => formData?.ownershipCategory?.code.includes("INDIVIDUAL"), [formData?.ownershipCategory?.code]);
     const siteImages = JSON.parse(sessionStorage.getItem("Field_Inspection_siteImages"))
-    // const geoLocations = JSON.parse(sessionStorage.getItem("Field_Inspection_geoLocations"))
     const documentData = siteImages?.map((value, index) => ({
         title: `SITE_IMAGE_${index+1}`,
         imageFileStoreId: value,
-        // geoLocation: geoLocations[index] 
     }))
     const today = new Date().toISOString().split("T")[0];
 
@@ -224,10 +222,6 @@ const InspectionReportForm = (_props) => {
         }
     }
 
-    const routeToGeo = (geoLocation) => {
-           window.open(`https://bharatmaps.gov.in/BharatMaps/Home/Map?lat=${Number(geoLocation.latitude).toFixed(6)}&long=${Number(geoLocation.longitude).toFixed(6)}`, "_blank")
-    }
-
     const documentsColumns = [
         {
           Header: t("BPA_DOCUMENT_DETAILS_LABEL"),
@@ -248,20 +242,6 @@ const InspectionReportForm = (_props) => {
               t("CS_NA")
             )},
         },
-        // {
-        //   Header: t(" "),
-        //   accessor: "geoLocation",
-        //   Cell: ({ value }) =>
-        //     {          
-        //       return value ? (
-        //       <LinkButton style={{ float: "right", display: "inline" }}
-        //         label={t("View Location")}
-        //         onClick={() => routeToGeo(value)}
-        //       />
-        //     ) : (
-        //       t("CS_NA")
-        //     )},
-        // },
       ];
 
     useEffect(() => {

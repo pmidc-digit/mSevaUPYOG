@@ -23,7 +23,7 @@ import NDCModal from "../../../pageComponents/NDCModal";
 import { Loader } from "../../../components/Loader";
 import NewApplicationTimeline from "../../../../../templates/ApplicationDetails/components/NewApplicationTimeline";
 import getAcknowledgementData from "../../../getAcknowlegment";
-import { EmployeeData } from "../../../utils";
+import { EmployeeData, getPropertyLandArea } from "../../../utils";
 const availableOptions = [
 { code: "yes", name: "Yes" },
 { code: "no", name: "No" }];
@@ -311,7 +311,7 @@ const ApplicationOverview = () => {
       const propertyOwnerMobiles = owners.map((owner) => owner?.mobileNumber).filter(Boolean);
       Property.propertyOwnerNames = propertyOwnerNames;
       Property.propertyOwnerMobiles = propertyOwnerMobiles;
-      const landArea = propertyDetailsFetch?.Properties?.[0]?.landArea;
+      const landArea = getPropertyLandArea(propertyDetailsFetch?.Properties?.[0]);
       const surveyId = propertyDetailsFetch?.Properties[0]?.surveyId || 'NA';
       const tenantInfo = tenants?.find((tenant) => tenant?.code === Property?.Applications?.[0]?.tenantId);
       const ulbType = tenantInfo?.city?.ulbType;
@@ -658,7 +658,14 @@ const ApplicationOverview = () => {
 
                     )} />
 
-                    <Row label={t("Area")} text={`${propertyDetailsFetch?.Properties?.[0]?.landArea} sq. yd.` || "N/A"} />
+                    <Row
+                      label={t("Area")}
+                      text={
+                        getPropertyLandArea(propertyDetailsFetch?.Properties?.[0])
+                          ? `${getPropertyLandArea(propertyDetailsFetch?.Properties?.[0])} sq. yd.`
+                          : "N/A"
+                      }
+                    />
                     <Row label={t("Vasika Number")} text={detail?.vashikaNumber || "N/A"} />
                     <Row label={t("City")} text={propertyDetailsFetch?.Properties?.[0]?.address?.city} />
                     <Row label={t("House No")} text={propertyDetailsFetch?.Properties?.[0]?.address?.doorNo} />

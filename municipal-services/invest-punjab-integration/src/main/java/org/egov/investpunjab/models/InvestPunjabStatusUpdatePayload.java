@@ -97,7 +97,7 @@ public class InvestPunjabStatusUpdatePayload {
     private String deemedApproval = "false";
 
     @JsonProperty("intAppId")
-    private Integer intAppId;
+    private String intAppId;
 
     @Builder.Default
     @JsonProperty("processDays")

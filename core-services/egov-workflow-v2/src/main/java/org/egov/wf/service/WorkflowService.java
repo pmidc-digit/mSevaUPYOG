@@ -67,6 +67,9 @@ public class WorkflowService {
     
     @Autowired
     private AutoSkipStateService autoSkipStateService;
+    
+    @Autowired
+    private AutoJumpConfigService autoJumpConfigService;
 
 
     @Autowired
@@ -148,6 +151,53 @@ public class WorkflowService {
         List<ProcessStateAndAction> processStateAndActions = enrichmentService.enrichNextActionForSearch(requestInfo,processInstances);
     //    workflowValidator.validateSearch(requestInfo,processStateAndActions);
         enrichmentService.enrichAndUpdateSlaForSearch(processInstances);
+        
+        if(!CollectionUtils.isEmpty(processInstances)) {
+        	String moduleName = processInstances.get(0).getModuleName();
+        	String businessServiceName = processInstances.get(0).getBusinessService();
+        	String tenantId = processInstances.get(0).getTenantId();
+        	 Map<String, Object> applicationdata = new HashMap<String, Object>();
+        	AutoJumpConfigSearchCriteria autoJumpConfigSearchCriteria = AutoJumpConfigSearchCriteria.builder()
+        			.module(moduleName)
+        			.tenantId(tenantId).build();
+        	List<AutoJumpConfig> autoJumpConfigs = autoJumpConfigService.search(autoJumpConfigSearchCriteria);
+        	
+        	if(CollectionUtils.isEmpty(autoJumpConfigs))
+        		return processInstances;
+        	
+        	List<Map<String, Object>> autoSkipStepsMdmsDataList = mdmsService.getAutoSkipStatesMDMS(moduleName, businessServiceName);
+        	
+        	if(!autoSkipStepsMdmsDataList.isEmpty()) {
+        		Map<String, Object> autoSkipStepsMdmsData = autoSkipStepsMdmsDataList.get(0);
+        		Map<String, Object> hrmsSearchPathConfig = (Map<String, Object>) autoSkipStepsMdmsData.get("hrmsSearchPath");
+                applicationdata = getApplicationData(hrmsSearchPathConfig, requestInfo, tenantId
+                		, processInstances.get(0).getBusinessId());
+        	}
+        	
+        	List<String> categories = (List<String>)applicationdata.getOrDefault("categories", new ArrayList<>());
+            List<String> subcategories = (List<String>)applicationdata.getOrDefault("subcategories", new ArrayList<>());
+            
+            List<AutoJumpConfig> filteredAutoJumpConfigs = autoJumpConfigs.stream()
+        	.filter(autoJumpConfig -> categories.contains(autoJumpConfig.getCategory()) && subcategories.contains(autoJumpConfig.getSubcategory()))
+        	.collect(Collectors.toList());
+            
+            if(!CollectionUtils.isEmpty(filteredAutoJumpConfigs))
+        		return processInstances;
+            
+            if(!CollectionUtils.isEmpty(processInstances.get(0).getNextActions())) {
+            	List<Action> updatedNextActions = new ArrayList<Action>();
+				for (Action action : processInstances.get(0).getNextActions()) {
+					autoJumpConfigs.forEach(autoJumpConfig -> {
+						if (action.getRoles() != null && !action.getRoles().contains(autoJumpConfig.getRoleCode()))
+							updatedNextActions.add(action);
+					});
+
+				}
+				processInstances.get(0).setNextActions(updatedNextActions);
+            }
+            
+        }
+        
         return processInstances;
     }
 
@@ -516,6 +566,49 @@ public class WorkflowService {
     	
     	
     	return hrmsSearchPath.toString();
+    }
+    
+    
+    private Map<String, Object> getApplicationData(Map<String, Object> hrmsSearchPathConfig, RequestInfo requestInfo, String tenantId, String applicationNo) {
+    	if(hrmsSearchPathConfig == null)
+    		return null;
+    	
+    	Map<String, Object> applicationDataMap = new HashMap<String, Object>();
+    	Object mdmsData = null;
+    	StringBuilder applicationSearchUrl = new StringBuilder(hrmsSearchPathConfig.get("searchUrl").toString().replace("{0}", tenantId).replace("{1}", applicationNo));
+    	Object applicationObj = serviceRequestRepository.fetchResult(applicationSearchUrl, new HashMap<String, Object>(){{
+    		put("RequestInfo", requestInfo);
+    	}});
+    	
+    	if(hrmsSearchPathConfig.get("mdmsPath") != null) {
+    		String mdmsPath[] = hrmsSearchPathConfig.get("mdmsPath").toString().split("\\.");
+    		mdmsData = mdmsService.getMdmsData(requestInfo, tenantId, mdmsPath[0], mdmsPath[1]);
+    	}
+    	
+    	List<Map<String, String>> paramsMaps = (List<Map<String, String>>) hrmsSearchPathConfig.get("params");
+    	
+    	for(Map<String, String> map : paramsMaps) {
+
+    		String value = map.get("value");
+    		String key = map.get("key");
+    		if(value.startsWith("$")) {
+    			List<String> values = JsonPath.read(applicationObj, value);
+    			if(map.get("mdmsMapping") == null) {
+    				List<String> finalValues = values.stream().map(val -> val.toString()).collect(Collectors.toList());
+    				applicationDataMap.put(key, finalValues);
+    			}else {
+    				String mdmsMapping = map.get("mdmsMapping").toString();
+    				String finalValues = values.stream().map(val -> val.toString()).collect(Collectors.joining(","));
+    				values = JsonPath.read(mdmsData, mdmsMapping.replace("{0}", finalValues));
+    				applicationDataMap.put(key, values);
+    			}
+    		}else
+    			applicationDataMap.put(key, value);
+    		    	
+    	}
+    	
+    	
+    	return applicationDataMap;
     }
     
 }

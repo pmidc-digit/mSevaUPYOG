@@ -386,4 +386,14 @@ public class BPAUtil {
 		return date;
 	}
 
+	public StringBuilder getAutoJumpConfigSearchURL() {
+		StringBuilder uri = new StringBuilder(config.getWfHost());
+		uri.append(config.getWfAutoJumpConfigPath());
+		uri.append("?modules=");
+		uri.append(BPAConstants.MODULENAME);
+		uri.append("&isActive=");
+		uri.append(true);
+		return uri;
+	}
+	
 }

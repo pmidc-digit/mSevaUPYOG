@@ -2,6 +2,7 @@ package org.egov.bpa.service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.stream.Collectors;
 import org.egov.bpa.repository.ServiceRequestRepository;
 import org.egov.bpa.util.BPAErrorConstants;
 import org.egov.bpa.util.BPAUtil;
+import org.egov.bpa.web.model.AutoJumpConfig;
+import org.egov.bpa.web.model.AutoJumpConfigResponse;
 import org.egov.bpa.web.model.BPA;
 import org.egov.bpa.web.model.BPARequest;
 import org.egov.bpa.web.model.BPASearchCriteria;
@@ -31,6 +34,7 @@ import org.egov.tracer.model.CustomException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
@@ -79,7 +83,7 @@ public class BPAAutoEscalationService {
 	 * @param requestInfo
 	 */
 	public void startProcess(List<ProcessInstance> processInstances, Map<String, Object> autoEscalationMdmsData,
-			RequestInfo requestInfo) {
+			List<AutoJumpConfig> autoJumpConfigs, RequestInfo requestInfo) {
 		List<String> terminateRoles = (List<String>) autoEscalationMdmsData.get("terminateRoles");
 		processInstances.forEach(processInstance -> {
 			BPASearchCriteria criteria = new BPASearchCriteria();
@@ -96,18 +100,30 @@ public class BPAAutoEscalationService {
 					bpa.getWorkflow().setAssignes(getAssignees(bpa, requestInfo));
 				});
 
-				List<String> terminateEmployees = new ArrayList<String>();
+				List<String> currentAssigneeRoles = CollectionUtils.isEmpty(processInstance.getAssignes()) ? new ArrayList<String>()  : processInstance.getAssignes().stream()
+						.flatMap(assignee -> assignee.getRoles().stream())
+						.filter(role -> role.getTenantId().equalsIgnoreCase(processInstance.getTenantId()))
+						.map(role -> role.getCode()).collect(Collectors.toList());
+				
+				Map<String, Object> additionalDetails = (Map<String, Object>)bpas.get(0).getAdditionalDetails();
+				String categories = StringUtils.isEmpty(additionalDetails.get("categories")) ? null : additionalDetails.get("categories").toString();
+		    	String subcategories = StringUtils.isEmpty(additionalDetails.get("subcategories")) ? null : additionalDetails.get("subcategories").toString();
+				
+		    	List<AutoJumpConfig> matchedAutoJumpConfigs = autoJumpConfigs.stream()
+		    			.filter(autoJumpConfig -> autoJumpConfig.getTenantId().equalsIgnoreCase(processInstance.getTenantId())
+		    					&& autoJumpConfig.getCategory().equalsIgnoreCase(categories)
+		    					&& autoJumpConfig.getSubcategory().equalsIgnoreCase(subcategories))
+		    			.collect(Collectors.toList());
+		    	
 				boolean isTerminate = false;
-				if(!CollectionUtils.isEmpty(terminateRoles)) {
-					terminateEmployees = userService.getAssigneeFromBPA(bpas.get(0), terminateRoles, requestInfo, false);
-					if(!CollectionUtils.isEmpty(terminateEmployees)){
-						for(User assignee : processInstance.getAssignes()) {
-							if(terminateEmployees.contains(assignee.getUuid())) {
-								isTerminate = true;
-								break;
-							}
+				if(!CollectionUtils.isEmpty(matchedAutoJumpConfigs) && !CollectionUtils.isEmpty(currentAssigneeRoles)) {
+					for(AutoJumpConfig autoJumpConfig : matchedAutoJumpConfigs) {
+						if(currentAssigneeRoles.contains(autoJumpConfig.getRoleCode())) {
+							isTerminate = true;
+							break;
 						}
 					}
+				
 				}
 				if(!isTerminate) {
 					bpaService.update(BPARequest.builder().requestInfo(requestInfo).BPA(bpas.get(0)).build());
@@ -258,11 +274,27 @@ public class BPAAutoEscalationService {
 		User user = mapper.convertValue(ownerInfo, User.class);
 
 		requestInfo.setApiId("Rainmaker");
-		requestInfo.setAuthToken("f2761e66-1e35-4b3f-ac9a-a29e9968763c");
+		requestInfo.setAuthToken("1353ff67-b016-47fe-a2b8-5a209f159dbc");
 		requestInfo.setUserInfo(user);
 		return requestInfo;
 
 	}
 
-	
+	public List<AutoJumpConfig> getAutoJumpConfig(RequestInfo requestInfo) {
+		
+		StringBuilder url = bpaUtil.getAutoJumpConfigSearchURL();
+		List<AutoJumpConfig> autoJumpConfigs = new ArrayList<>();
+		RequestInfoWrapper requestInfoWrapper = RequestInfoWrapper.builder().requestInfo(requestInfo)
+				.build();
+		LinkedHashMap<String, Object> responseMap = null;
+		try {
+			responseMap = (LinkedHashMap<String, Object>) serviceRequestRepository.fetchResult(url, requestInfoWrapper);
+			AutoJumpConfigResponse autoJumpConfigResponse = mapper.convertValue(responseMap, AutoJumpConfigResponse.class);
+			autoJumpConfigs = autoJumpConfigResponse.getAutoJumpConfigs();
+		} catch (Exception e) {
+			throw new CustomException(BPAErrorConstants.EG_WF_ERROR, " Unable to fetch the Auto Jump Config.");
+		}
+		
+		return autoJumpConfigs;
+	}
 }

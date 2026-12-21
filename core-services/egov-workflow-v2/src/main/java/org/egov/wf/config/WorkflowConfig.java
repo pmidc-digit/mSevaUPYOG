@@ -75,6 +75,11 @@ public class WorkflowConfig {
     @Value("${persister.update.auto.skip.state.topic}")
     private String updateAutoSkipStateTopic;
 
+    @Value("${persister.save.autojumpconfig.topic:save-obpas-auto-jump-config}")
+    private String saveAutoJumpConfigTopic;
+
+    @Value("${persister.update.autojumpconfig.topic:update-obpas-auto-jump-config}")
+    private String updateAutoJumpConfigTopic;
 
 
     //MDMS

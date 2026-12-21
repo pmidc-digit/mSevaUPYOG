@@ -119,6 +119,17 @@ const FireNOCApplicationOverview = () => {
     applicationNumber: applicationNo,
   });
 
+  const appStatus = fireNOC?.fireNOCDetails?.status || fireNOC?.status || fireNOC?.applicationStatus || "";
+  const isPendingPayment = appStatus === "PENDINGPAYMENT";
+
+  // No receipt exists until the fee is paid, so the amount due comes from the bill.
+  const { data: billData, isLoading: isBillLoading } = Digit.Hooks.useFetchBillsForBuissnessService(
+    { tenantId: fireNOC?.tenantId || tenantId, businessService: "FIRENOC", consumerCode: applicationNo },
+    { enabled: isPendingPayment && !!applicationNo, staleTime: 0 }
+  );
+  const bill = billData?.Bill?.[0];
+  const billTaxHeads = bill?.billDetails?.flatMap((detail) => detail?.billAccountDetails || []) || [];
+
   const { data: storeData } = Digit.Hooks.useStore.getInitData();
   const { tenants } = storeData || {};
 
@@ -322,8 +333,6 @@ const FireNOCApplicationOverview = () => {
     }));
 
   const paymentDetail = payment?.paymentDetails?.[0];
-  const appStatus = details?.status || fireNOC?.status || fireNOC?.applicationStatus || "";
-  const isPendingPayment = appStatus === "PENDINGPAYMENT";
   const isEditable =
     appStatus === "CITIZENACTIONREQUIRED" ||
     appStatus === "SENDBACKTOCITIZEN" ||
@@ -484,6 +493,14 @@ const FireNOCApplicationOverview = () => {
                   {translateWithFallback(t, "COMMON_EDIT", "Edit")}
                 </button>
               )}
+              {isPendingPayment && !payment && bill && (
+                <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
+                  <span className="digit-details-kv-label">{translateWithFallback(t, "PAYMENT_CS_TOTAL_AMOUNT_DUE", "Total Amount Due")}</span>
+                  <strong style={{ fontSize: "1.5rem", fontWeight: 700, color: "#0f172a" }}>
+                    ₹ {(bill.totalAmount ?? 0).toLocaleString("en-IN")}
+                  </strong>
+                </div>
+              )}
               {isPendingPayment && (
                 <button type="button" className="digit-details-btn digit-details-btn--success" onClick={() => onActionSelect({ action: "PAY" })}>
                   {t("NOC_PAY_NOW")}
@@ -604,6 +621,25 @@ const FireNOCApplicationOverview = () => {
               <DetailItem label={t("PAYMENT_RECEIPT_NUMBER")} value={paymentDetail?.receiptNumber} />
               <DetailItem label={t("PAYMENT_TRANSACTION_DATE")} value={formatDate(payment.transactionDate)} />
             </div>
+          </DetailCard>
+        )}
+
+        {/* Outstanding bill, shown until the fee is paid */}
+        {isPendingPayment && !payment && (isBillLoading || bill) && (
+          <DetailCard title={t("NOC_PAYMENT_DETAILS")}>
+            {isBillLoading ? (
+              <Loader />
+            ) : (
+              <div className="digit-details-kv-grid digit-details-kv-grid--four">
+                {billTaxHeads.map((head, index) => (
+                  <DetailItem key={head.id || index} label={t(head.taxHeadCode)} value={`₹ ${(head.amount ?? 0).toLocaleString("en-IN")}`} />
+                ))}
+                <DetailItem
+                  label={translateWithFallback(t, "PAYMENT_CS_TOTAL_AMOUNT_DUE", "Total Amount Due")}
+                  value={`₹ ${(bill.totalAmount ?? 0).toLocaleString("en-IN")}`}
+                />
+              </div>
+            )}
           </DetailCard>
         )}
 

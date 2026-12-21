@@ -72,6 +72,9 @@ public class Service   {
   
   private String dgrPgrId;
 
+@JsonProperty("swachhata_complaint_id")
+  private String swachhataComplaintId;
+
 @JsonProperty("dgr_employee_name")
 
 private String dgrEmployeeName;

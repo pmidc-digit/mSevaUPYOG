@@ -733,7 +733,7 @@ const EmpMaping = ({ hideMappingControls = false, showRoles = false, showExport 
       });
       setTimeout(() => {
         setModalToast(null);
-      }, 5000);
+      }, 15000);
     } finally {
       setLoading(false);
     }

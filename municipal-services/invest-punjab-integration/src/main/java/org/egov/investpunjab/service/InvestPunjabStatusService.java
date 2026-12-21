@@ -271,8 +271,8 @@ public class InvestPunjabStatusService {
         if (StringUtils.isBlank(payload.getDeemedApproval())) {
             payload.setDeemedApproval("false");
         }
-        if (payload.getIntAppId() == null) {
-            payload.setIntAppId(1);
+        if (StringUtils.isBlank(payload.getIntAppId())) {
+            payload.setIntAppId("1");
         }
         if (payload.getAppActionLogId() == null) {
             payload.setAppActionLogId(1);

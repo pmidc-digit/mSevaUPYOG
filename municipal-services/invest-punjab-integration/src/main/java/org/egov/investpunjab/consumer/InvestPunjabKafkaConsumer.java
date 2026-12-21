@@ -211,6 +211,7 @@ public class InvestPunjabKafkaConsumer {
                     .statusDate(LocalDateTime.now().format(DATE_TIME_FORMATTER))
                     .integrationSource(config.getDefaultSource())
                     .deemedApproval("false")
+                    .intAppId(resolveIntAppId(appNumber))
                     .processDays(0)
                     .actionSlno(1)
                     .totalActionsOnApplication(1)
@@ -341,6 +342,7 @@ public class InvestPunjabKafkaConsumer {
                     .statusDate(LocalDateTime.now().format(DATE_TIME_FORMATTER))
                     .integrationSource(config.getDefaultSource())
                     .deemedApproval("false")
+                    .intAppId(resolveIntAppId(appNo))
                     .processDays(0)
                     .actionSlno(1)
                     .totalActionsOnApplication(1)
@@ -446,6 +448,7 @@ public class InvestPunjabKafkaConsumer {
                     .statusDate(LocalDateTime.now().format(DATE_TIME_FORMATTER))
                     .integrationSource(config.getDefaultSource())
                     .deemedApproval("false")
+                    .intAppId(resolveIntAppId(appNo))
                     .processDays(0)
                     .actionSlno(1)
                     .totalActionsOnApplication(1)
@@ -523,5 +526,11 @@ public class InvestPunjabKafkaConsumer {
         }
 
         kafkaProducer.pushErrorEvent(failureEvent);
+    }
+
+    private String resolveIntAppId(String applicationNumber) {
+        return (StringUtils.isNotBlank(applicationNumber) && !"null".equalsIgnoreCase(applicationNumber.trim()))
+                ? applicationNumber.trim()
+                : "1";
     }
 }

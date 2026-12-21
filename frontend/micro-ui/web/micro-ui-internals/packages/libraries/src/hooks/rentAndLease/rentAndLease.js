@@ -12,3 +12,10 @@ export const useRentAndLeaseProperties = (filters, config = {}) => {
     ...config,
   });
 };
+
+export const useRentAndLeaseAreaSearch = (searchCriteria, config = {}) => {
+  return useQuery(["rentAndLease_Area_Search", searchCriteria], () => Digit.RentAndLeaseService.areaSearch(searchCriteria), {
+    enabled: !!searchCriteria?.tenantId,
+    ...config,
+  });
+};

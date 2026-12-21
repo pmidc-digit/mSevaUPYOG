@@ -44,6 +44,17 @@ export const RentAndLeaseService = {
       userService: true,
     }),
 
+  areaSearch: (searchCriteria) =>
+    Request({
+      url: Urls.rentAndLease.areaSearch,
+      data: { searchCriteria },
+      useCache: false,
+      method: "POST",
+      params: {},
+      auth: true,
+      userService: true,
+    }),
+
   search_bill: (tenantId, filters) =>
     Request({
       url: filters?.businesService !== "PT" ? Urls.rentAndLease.search_bill : Urls.rentAndLease.search_bill_pt,

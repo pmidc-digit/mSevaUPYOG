@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { InboxPagination, InboxWrapper } from "../../../../templates/Inbox/components";
 import RALInboxFilters from "./RALInboxFilters";
 import RALInboxSearch from "./RALInboxSearch";
@@ -116,11 +117,24 @@ const Inbox = ({ parentRoute, initialStates = {}, moduleCode = "RAL" }) => {
   );
 
   const tableProps = useRALInboxTableConfig({ parentRoute, table, totalCount });
+  const allotPropertyLabel = t("RAL_ALLOT_NEW_PROPERTY");
+  const headerAction = (
+    <Link
+      to={parentRoute ? `${parentRoute}/allot-property` : "/digit-ui/employee/rentandlease/allot-property"}
+      className="digit-inbox-primary-action-btn"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 5V19M5 12H19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+      <span>{allotPropertyLabel !== "RAL_ALLOT_NEW_PROPERTY" ? allotPropertyLabel : "Allot Property"}</span>
+    </Link>
+  );
 
   return (
     <InboxWrapper
       title={t("ES_COMMON_INBOX")}
       totalCount={totalCount}
+      headerAction={headerAction}
       isLoading={isLoading || isFetching}
       tableData={table}
       tableProps={tableProps}

@@ -310,25 +310,6 @@ function NOCSummary({ currentStepData: formData, t }) {
           }
           <Row label={t("Landmark Name")} text={val(site.landmarkName || apiFireNOC?.fireNOCDetails?.propertyDetails?.address?.landmark || site.landmark)} />
           <Row label={t("Pincode")} text={val(site.pincode)} />
-          <Row label={t("Locate on Map")} text={
-            (() => {
-              const lat = site.geoLocation?.latitude || 
-                          site.geoLocation?.lat ||
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.geoLocation?.latitude || 
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.geoLocation?.lat ||
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.address?.latitude || 
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.latitude;
-              const lng = site.geoLocation?.longitude || 
-                          site.geoLocation?.lng ||
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.geoLocation?.longitude || 
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.geoLocation?.lng ||
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.address?.longitude || 
-                          apiFireNOC?.fireNOCDetails?.propertyDetails?.longitude;
-              const hasLat = lat !== undefined && lat !== null && lat !== "";
-              const hasLng = lng !== undefined && lng !== null && lng !== "";
-              return hasLat && hasLng ? `${lat}, ${lng}` : NA;
-            })()
-          } />
           <Row label={t("Applicable Fire Station")} text={val(
             (() => {
               const rawStation = site.fireStationId || apiFireNOC?.fireNOCDetails?.firestationId || apiFireNOC?.fireNOCDetails?.fireStationId;

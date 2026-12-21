@@ -166,7 +166,6 @@ const EmployeeQuickServicesCard = ({ moduleData }) => {
         <div className="card-content-container">
           <div className="card-text-content">
             <h3 className="card-module-title">{updatedModuleData[0]?.moduleName}</h3>
-            <p className="card-module-description">Quick access to module</p>
           </div>
 
           {/* Arrow Icon with Animation */}

@@ -7,7 +7,7 @@ import Stepper from "../../../../../react-components/src/customComponents/Steppe
 import { stepperConfig } from "../../config/Create/stepperConfig";
 import {
   SET_NOCNewApplication_STEP, RESET_NOC_NEW_APPLICATION_FORM,
-  UPDATE_NOCNewApplication_FORM, UPDATE_NOCNewApplication_CoOrdinates, UPDATE_NOC_OwnerIds, UPDATE_NOC_OwnerPhotos
+  UPDATE_NOCNewApplication_FORM, UPDATE_NOC_OwnerIds, UPDATE_NOC_OwnerPhotos
 } from "../../redux/action/NOCNewApplicationActions";
 import { CardHeader, Toast } from "@mseva/digit-ui-react-components";
 import { Loader } from "../../components/Loader";
@@ -124,7 +124,6 @@ const EditApplication = () => {
     propertyId: fireNOCDetails?.propertyDetails?.propertyId || "",
   };
   const documents = nocObject?.documents || fireNOCDetails?.applicantDetails?.additionalDetail?.ownerAuditionalDetail?.documents || [];
-  const coordinates = fireNOCDetails?.additionalDetail?.coordinates || {};
   const ownerPhotoList = fireNOCDetails?.additionalDetail?.ownerPhotos || [];
   const ownerIdList = fireNOCDetails?.additionalDetail?.ownerIds || [];
 
@@ -192,10 +191,6 @@ const EditApplication = () => {
           })
         }
       };
-
-      Object.entries(coordinates).forEach(([key, value]) => {
-        dispatch(UPDATE_NOCNewApplication_CoOrdinates(key, value));
-      });
 
       dispatch(UPDATE_NOC_OwnerIds("ownerIdList", ownerIdList));
       dispatch(UPDATE_NOC_OwnerPhotos("ownerPhotoList", ownerPhotoList));
@@ -290,10 +285,6 @@ const EditApplication = () => {
         landmarkName: address?.landmark || "",
         propertyId: fireNOCDetails?.propertyDetails?.propertyId || fireNOCDetails?.propertyId || "",
         plotSurveyNo: address?.doorNo || "",
-        geoLocation: fireNOCDetails?.propertyDetails?.geoLocation || 
-                     (fireNOCDetails?.propertyDetails?.latitude && fireNOCDetails?.propertyDetails?.longitude ? { latitude: Number(fireNOCDetails.propertyDetails.latitude), longitude: Number(fireNOCDetails.propertyDetails.longitude) } : null) ||
-                     (address?.latitude && address?.longitude ? { latitude: Number(address.latitude), longitude: Number(address.longitude) } : null) ||
-                     (coordinates?.latitude && coordinates?.longitude ? { latitude: Number(coordinates.latitude), longitude: Number(coordinates.longitude) } : null) || null,
         fireStationId: fireNOCDetails?.firestationId || "",
         noOfBuildings: fireNOCDetails?.noOfBuildings || "SINGLE",
         buildings: formattedBuildings,

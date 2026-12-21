@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useLocation, useHistory } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Header, Loader, Card, CardSectionHeader, StatusTable, Row, SubmitBar, ActionBar, MultiLink, Menu, Toast } from "@mseva/digit-ui-react-components";
+import { DocumentSVG, Header, Loader, SubmitBar, ActionBar, MultiLink, Menu, Toast } from "@mseva/digit-ui-react-components";
 import { getNOCAcknowledgementData } from "../utils/getNOCAcknowledgementData";
 import getNOCSanctionLetter from "../utils/getNOCSanctionLetter"
 import NOCModal from "./NOCModal";
-import NOCDocumentTableView from "./NOCDocumentTableView";
 import NewApplicationTimeline from "../../../templates/ApplicationDetails/components/NewApplicationTimeline";
 
 const formatDate = (epoch) => {
@@ -15,29 +14,81 @@ const formatDate = (epoch) => {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 };
 
-const StatusBadge = ({ status }) => {
-  const colorMap = {
-    INITIATED: "#f0a500",
-    APPLIED: "#1858b8",
-    APPROVED: "#00703c",
-    REJECTED: "#d4351c",
-    CANCELLED: "#888",
+const getInitials = (name) => {
+  const parts = typeof name === "string" ? name.trim().split(/\s+/).filter(Boolean) : [];
+  if (parts.length === 0) return "FN";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+const translateWithFallback = (t, key, fallback) => {
+  const value = t(key);
+  return value && value !== key ? value : fallback;
+};
+
+const StatusPill = ({ status }) => {
+  const modifierMap = {
+    APPROVED: "digit-details-status-pill--active",
+    REJECTED: "digit-details-status-pill--inactive",
+    CANCELLED: "digit-details-status-pill--inactive",
   };
-  const color = colorMap[status] || "#505A5F";
+  const modifier = modifierMap[status];
+  // In-progress statuses have no shared modifier class, so they get a neutral amber tone.
+  const style = modifier ? undefined : { background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a" };
   return (
-    <span
-      style={{
-        background: `${color}1a`,
-        color,
-        border: `1px solid ${color}`,
-        borderRadius: "12px",
-        padding: "2px 10px",
-        fontSize: "13px",
-        fontWeight: "600",
-      }}
-    >
+    <span className={`digit-details-status-pill ${modifier || ""}`} style={style}>
+      <span className="digit-details-status-dot" />
       {status || "-"}
     </span>
+  );
+};
+
+const DetailItem = ({ label, value, full }) => (
+  <div className={`digit-details-kv-item ${full ? "digit-details-kv-item--full" : ""}`}>
+    <span className="digit-details-kv-label">{label}</span>
+    <span className="digit-details-kv-value">{value || "-"}</span>
+  </div>
+);
+
+const DetailCard = ({ title, count, children }) => (
+  <div className="digit-details-card">
+    <div className="digit-details-card-header">
+      <h3 className="digit-details-card-title">{title}</h3>
+      {count ? <span className="digit-details-count-badge">{count}</span> : null}
+    </div>
+    {children}
+  </div>
+);
+
+const DocumentCards = ({ documents, t }) => {
+  const workflowDocs = documents.map((doc) => ({
+    documentType: doc?.documentType || "",
+    filestoreId: doc?.filestoreId || "",
+    documentUid: doc?.documentUid || "",
+    documentAttachment: doc?.documentAttachment || "",
+    order: doc?.order || null,
+  }));
+  const { data: urlsList, isLoading } = Digit.Hooks.noc.useNOCDocumentSearch({ value: { workflowDocs } }, { enabled: documents.length > 0 });
+
+  if (isLoading) return <Loader />;
+
+  // Documents without an order go last
+  const sortedDocs = [...workflowDocs].sort((a, b) => (a.order || Number.MAX_SAFE_INTEGER) - (b.order || Number.MAX_SAFE_INTEGER));
+
+  return (
+    <div className="digit-details-docs">
+      {sortedDocs.map((doc, index) => {
+        const url = urlsList?.pdfFiles?.[doc.documentUid];
+        const linkProps = url ? { href: url, target: "_blank", rel: "noopener noreferrer" } : { style: { cursor: "default" } };
+        return (
+          <a key={doc.documentUid || index} className="digit-details-doc-card" {...linkProps}>
+            <DocumentSVG width={64} height={76} />
+            <p className="digit-details-doc-name">{doc.documentType ? t(doc.documentType.replaceAll(".", "_")) : t("CS_NA")}</p>
+            {!url && <span className="digit-details-kv-label">{t("CS_NA")}</span>}
+          </a>
+        );
+      })}
+    </div>
   );
 };
 
@@ -244,9 +295,11 @@ const FireNOCApplicationOverview = () => {
   if (isLoading || loading) return <Loader />;
   if (!fireNOC)
     return (
-      <Card style={{ textAlign: "center", marginTop: "40px" }}>
-        {t("COMMON_NO_DATA_FOUND")}
-      </Card>
+      <div className="digit-details-page">
+        <div className="digit-details-card" style={{ textAlign: "center", color: "#64748b" }}>
+          {t("COMMON_NO_DATA_FOUND")}
+        </div>
+      </div>
     );
 
   const details = fireNOC.fireNOCDetails;
@@ -390,7 +443,7 @@ const FireNOCApplicationOverview = () => {
       ];
 
   return (
-    <div className="employee-main-application-details" style={{ paddingBottom: "80px" }}>
+    <div className="employee-main-application-details">
       <div className="cardHeaderWithOptions">
         <Header>{t("NOC_APPLICATION_DETAILS")}</Header>
         <MultiLink
@@ -400,157 +453,167 @@ const FireNOCApplicationOverview = () => {
           options={dowloadOptions}
         />
       </div>
-      <div style={{ padding: "24px" }}>
+      <div className="digit-details-page">
+        {/* Hero Summary Card */}
+        <div className="digit-details-hero">
+          <div className="digit-details-hero-left">
+            <div className="digit-details-avatar">{getInitials(owners[0]?.name)}</div>
+            <div className="digit-details-hero-meta">
+              <div className="digit-details-name-row">
+                <h2 className="digit-details-name">{owners[0]?.name || "-"}</h2>
+                <StatusPill status={appStatus} />
+              </div>
+              <div className="digit-details-sub-row">
+                <span className="digit-details-id-chip">
+                  {t("NOC_APPLICATION_NUMBER")}: {details?.applicationNumber || "-"}
+                </span>
+                {owners[0]?.mobileNumber && (
+                  <span>
+                    {t("NOC_MOBILE_NUMBER")}: +91 {owners[0].mobileNumber}
+                  </span>
+                )}
+                {details?.fireNOCType && <span>{details.fireNOCType}</span>}
+              </div>
+            </div>
+          </div>
 
-        {/* Application Summary */}
-        <Card>
-          <CardSectionHeader>{t("NOC_APPLICATION_SUMMARY")}</CardSectionHeader>
-          <StatusTable>
-            <Row label={t("NOC_APPLICATION_NUMBER")} text={details?.applicationNumber || "-"} />
-            <Row label={t("NOC_FIRENOC_NUMBER")} text={fireNOC.fireNOCNumber || "-"} />
-            <Row
-              label={t("NOC_APPLICATION_STATUS")}
-              text={<StatusBadge status={details?.status} />}
-            />
-            <Row label={t("NOC_FIRENOC_TYPE")} text={details?.fireNOCType || "-"} />
-            <Row label={t("NOC_FIRESTATION_ID")} text={details?.firestationId || "-"} />
-            <Row label={t("NOC_APPLICATION_DATE")} text={formatDate(details?.applicationDate)} />
-            {details?.additionalDetail?.validityYears && (
-              <Row label={t("NOC_VALID_TILL")} text={`${details?.additionalDetail?.validityYears} Year(s)`} />
-            )}
-          </StatusTable>
-        </Card>
+          {(isEditable || isPendingPayment) && (
+            <div className="digit-details-hero-actions">
+              {isEditable && (
+                <button type="button" className="digit-details-btn digit-details-btn--primary" onClick={() => onActionSelect({ action: "EDIT" })}>
+                  {translateWithFallback(t, "COMMON_EDIT", "Edit")}
+                </button>
+              )}
+              {isPendingPayment && (
+                <button type="button" className="digit-details-btn digit-details-btn--success" onClick={() => onActionSelect({ action: "PAY" })}>
+                  {t("NOC_PAY_NOW")}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Application Summary & Site Details */}
+        <div className="digit-details-grid-two">
+          <DetailCard title={t("NOC_APPLICATION_SUMMARY")}>
+            <div className="digit-details-kv-grid">
+              <DetailItem label={t("NOC_APPLICATION_NUMBER")} value={details?.applicationNumber} />
+              <DetailItem label={t("NOC_FIRENOC_NUMBER")} value={fireNOC.fireNOCNumber} />
+              <DetailItem label={t("NOC_APPLICATION_STATUS")} value={appStatus} />
+              <DetailItem label={t("NOC_FIRENOC_TYPE")} value={details?.fireNOCType} />
+              <DetailItem label={t("NOC_FIRESTATION_ID")} value={details?.firestationId} />
+              <DetailItem label={t("NOC_APPLICATION_DATE")} value={formatDate(details?.applicationDate)} />
+              {details?.additionalDetail?.validityYears && (
+                <DetailItem label={t("NOC_VALID_TILL")} value={`${details.additionalDetail.validityYears} Year(s)`} />
+              )}
+            </div>
+          </DetailCard>
+
+          <DetailCard title={t("NOC_SITE_DETAILS")}>
+            <div className="digit-details-kv-grid">
+              <DetailItem label={t("NOC_CITY")} value={address?.city || address?.tenantId} />
+              <DetailItem label={t("NOC_AREA_TYPE")} value={address?.areaType} />
+              <DetailItem label={t("NOC_LOCALITY")} value={selectedLocality} full />
+            </div>
+          </DetailCard>
+        </div>
 
         {/* Applicant Details */}
-        <Card style={{ marginTop: "16px" }}>
-          <CardSectionHeader>{t("NOC_APPLICANT_DETAILS")}</CardSectionHeader>
-          <StatusTable>
-            <Row
-              label={t("PT_OWNERSHIP_TYPE")}
-              text={details?.applicantDetails?.ownerShipType?.replace("INDIVIDUAL.", "") || "-"}
-            />
-          </StatusTable>
-          {owners.map((owner, index) => (
-            <div key={index} style={index > 0 ? { marginTop: "20px", borderTop: "1px solid #efefef", paddingTop: "16px" } : { marginTop: "12px" }}>
-              <div style={{ fontWeight: "700", fontSize: "16px", marginBottom: "12px", color: "#505A5F" }}>
-                {owners.length > 1 ? `${t("NOC_OWNER")} ${index + 1}` : ""}
+        <DetailCard title={t("NOC_APPLICANT_DETAILS")} count={owners.length}>
+          <div className="digit-details-kv-grid" style={{ marginBottom: "14px" }}>
+            <DetailItem label={t("PT_OWNERSHIP_TYPE")} value={details?.applicantDetails?.ownerShipType?.replace("INDIVIDUAL.", "")} full />
+          </div>
+          <div className={`digit-details-subcards ${owners.length === 1 ? "digit-details-subcards--single" : ""}`}>
+            {owners.map((owner, index) => (
+              <div key={index} className="digit-details-subcard">
+                {owners.length > 1 && (
+                  <div className="digit-details-subcard-top">
+                    <span className="digit-details-subcard-index">
+                      {t("NOC_OWNER")} #{index + 1}
+                    </span>
+                  </div>
+                )}
+                <div className="digit-details-kv-grid digit-details-kv-grid--three">
+                  <DetailItem label={t("NOC_OWNER_NAME")} value={owner?.name} />
+                  <DetailItem label={t("NOC_MOBILE_NUMBER")} value={owner?.mobileNumber} />
+                  <DetailItem label={t("NOC_GENDER")} value={owner?.gender} />
+                  <DetailItem label={t("NOC_FATHER_HUSBAND_NAME")} value={owner?.fatherOrHusbandName} />
+                  <DetailItem label={t("NOC_RELATIONSHIP")} value={owner?.relationship} />
+                  <DetailItem label={t("NOC_EMAIL_ID")} value={owner?.emailId} />
+                  <DetailItem label={t("NOC_CORRESPONDENCE_ADDRESS")} value={owner?.correspondenceAddress} full />
+                </div>
               </div>
-              <StatusTable>
-                <Row label={t("NOC_OWNER_NAME")} text={owner?.name || "-"} />
-                <Row label={t("NOC_MOBILE_NUMBER")} text={owner?.mobileNumber || "-"} />
-                <Row label={t("NOC_GENDER")} text={owner?.gender || "-"} />
-                <Row label={t("NOC_FATHER_HUSBAND_NAME")} text={owner?.fatherOrHusbandName || "-"} />
-                <Row label={t("NOC_RELATIONSHIP")} text={owner?.relationship || "-"} />
-                <Row label={t("NOC_EMAIL_ID")} text={owner?.emailId || "-"} />
-                <Row label={t("NOC_CORRESPONDENCE_ADDRESS")} text={owner?.correspondenceAddress || "-"} />
-              </StatusTable>
-            </div>
-          ))}
-        </Card>
+            ))}
+          </div>
+        </DetailCard>
 
-        {/* Site / Property Details */}
-        <Card style={{ marginTop: "16px" }}>
-          <CardSectionHeader>{t("NOC_SITE_DETAILS")}</CardSectionHeader>
-          <StatusTable>
-            <Row label={t("NOC_CITY")} text={address?.city || address?.tenantId || "-"} />
-            <Row label={t("NOC_AREA_TYPE")} text={address?.areaType || "-"} />
-            <Row label={t("NOC_LOCALITY")} text={selectedLocality || "-"} />
-          </StatusTable>
-        </Card>
-
-        {/* Building Details */}
         {/* Building Details */}
         {buildings.length > 0 && (
-          <Card style={{ marginTop: "16px" }}>
-            <CardSectionHeader>{t("NOC_BUILDING_DETAILS")}</CardSectionHeader>
-            {buildings.map((b, index) => {
-              const uomMap = {};
-              b?.uoms?.filter((u) => u.active).forEach((u) => {
-                uomMap[u.code] = u.value;
-              });
+          <DetailCard title={t("NOC_BUILDING_DETAILS")} count={buildings.length}>
+            <div className={`digit-details-subcards ${buildings.length === 1 ? "digit-details-subcards--single" : ""}`}>
+              {buildings.map((b, index) => {
+                const uomMap = {};
+                b?.uoms?.filter((u) => u.active).forEach((u) => {
+                  uomMap[u.code] = u.value;
+                });
 
-              return (
-                <div key={b.id || index} style={index > 0 ? { marginTop: "20px", borderTop: "1px solid #efefef", paddingTop: "16px" } : {}}>
-                  {buildings.length > 1 && (
-                    <div style={{ fontWeight: "700", fontSize: "16px", marginBottom: "12px", color: "#505A5F" }}>
-                      {`${t("NOC_BUILDING")} ${index + 1}`}
+                return (
+                  <div key={b.id || index} className="digit-details-subcard">
+                    {buildings.length > 1 && (
+                      <div className="digit-details-subcard-top">
+                        <span className="digit-details-subcard-index">
+                          {t("NOC_BUILDING")} #{index + 1}
+                        </span>
+                      </div>
+                    )}
+                    <div className={`digit-details-kv-grid ${buildings.length === 1 ? "digit-details-kv-grid--four" : ""}`}>
+                      <DetailItem label={t("NOC_BUILDING_NAME")} value={b.name} />
+                      <DetailItem label={t("NOC_USAGE_TYPE")} value={b.usageType} />
+                      <DetailItem label={t("NOC_USAGE_SUB_TYPE")} value={b.usageSubType} />
+                      {uomMap["NO_OF_FLOORS"] !== undefined && <DetailItem label={t("NOC_NO_OF_FLOORS")} value={String(uomMap["NO_OF_FLOORS"])} />}
+                      {uomMap["NO_OF_BASEMENTS"] !== undefined && (
+                        <DetailItem label={t("NOC_NO_OF_BASEMENTS")} value={String(uomMap["NO_OF_BASEMENTS"])} />
+                      )}
+                      {uomMap["BUILTUP_AREA"] !== undefined && (
+                        <DetailItem label={t("NOC_GROUND_FLOOR_BUILTUP_AREA")} value={`${uomMap["BUILTUP_AREA"]} sq.m`} />
+                      )}
+                      {uomMap["HEIGHT_OF_BUILDING"] !== undefined && (
+                        <DetailItem label={t("NOC_HEIGHT_OF_BUILDING")} value={`${uomMap["HEIGHT_OF_BUILDING"]} m`} />
+                      )}
+                      {b.landArea ? <DetailItem label={t("NOC_PLOT_AREA")} value={`${b.landArea} sq.m`} /> : null}
+                      {b.totalCoveredArea ? <DetailItem label={t("NOC_COVERED_AREA")} value={`${b.totalCoveredArea} sq.m`} /> : null}
+                      {b.parkingArea ? <DetailItem label={t("NOC_PARKING_AREA")} value={`${b.parkingArea} sq.m`} /> : null}
+                      {b.leftSurrounding && <DetailItem label={t("NOC_LEFT_SURROUNDING")} value={b.leftSurrounding} />}
+                      {b.rightSurrounding && <DetailItem label={t("NOC_RIGHT_SURROUNDING")} value={b.rightSurrounding} />}
+                      {b.frontSurrounding && <DetailItem label={t("NOC_FRONT_SURROUNDING")} value={b.frontSurrounding} />}
+                      {b.backSurrounding && <DetailItem label={t("NOC_BACK_SURROUNDING")} value={b.backSurrounding} />}
                     </div>
-                  )}
-                  <StatusTable>
-                    <Row label={t("NOC_BUILDING_NAME")} text={b.name || "-"} />
-                    <Row label={t("NOC_USAGE_TYPE")} text={b.usageType || "-"} />
-                    <Row label={t("NOC_USAGE_SUB_TYPE")} text={b.usageSubType || "-"} />
-                    {uomMap["NO_OF_FLOORS"] !== undefined && (
-                      <Row label={t("NOC_NO_OF_FLOORS")} text={String(uomMap["NO_OF_FLOORS"])} />
-                    )}
-                    {uomMap["NO_OF_BASEMENTS"] !== undefined && (
-                      <Row label={t("NOC_NO_OF_BASEMENTS")} text={String(uomMap["NO_OF_BASEMENTS"])} />
-                    )}
-                    {uomMap["BUILTUP_AREA"] !== undefined && (
-                      <Row label={t("NOC_GROUND_FLOOR_BUILTUP_AREA")} text={`${uomMap["BUILTUP_AREA"]} sq.m`} />
-                    )}
-                    {uomMap["HEIGHT_OF_BUILDING"] !== undefined && (
-                      <Row label={t("NOC_HEIGHT_OF_BUILDING")} text={`${uomMap["HEIGHT_OF_BUILDING"]} m`} />
-                    )}
-                    {b.landArea && (
-                      <Row label={t("NOC_PLOT_AREA")} text={`${b.landArea} sq.m`} />
-                    )}
-                    {b.totalCoveredArea && (
-                      <Row label={t("NOC_COVERED_AREA")} text={`${b.totalCoveredArea} sq.m`} />
-                    )}
-                    {b.parkingArea && (
-                      <Row label={t("NOC_PARKING_AREA")} text={`${b.parkingArea} sq.m`} />
-                    )}
-                    {b.leftSurrounding && (
-                      <Row label={t("NOC_LEFT_SURROUNDING")} text={b.leftSurrounding} />
-                    )}
-                    {b.rightSurrounding && (
-                      <Row label={t("NOC_RIGHT_SURROUNDING")} text={b.rightSurrounding} />
-                    )}
-                    {b.frontSurrounding && (
-                      <Row label={t("NOC_FRONT_SURROUNDING")} text={b.frontSurrounding} />
-                    )}
-                    {b.backSurrounding && (
-                      <Row label={t("NOC_BACK_SURROUNDING")} text={b.backSurrounding} />
-                    )}
-                  </StatusTable>
-                </div>
-              );
-            })}
-          </Card>
+                  </div>
+                );
+              })}
+            </div>
+          </DetailCard>
         )}
 
         {/* Payment Details */}
         {payment && (
-          <Card style={{ marginTop: "16px" }}>
-            <CardSectionHeader>{t("NOC_PAYMENT_DETAILS")}</CardSectionHeader>
-            <StatusTable>
-              <Row
-                label={t("PAYMENT_AMOUNT_PAID")}
-                text={`₹ ${payment.totalAmountPaid?.toLocaleString("en-IN") || "-"}`}
-              />
-              <Row label={t("PAYMENT_MODE")} text={payment.paymentMode || "-"} />
-              <Row
-                label={t("PAYMENT_RECEIPT_NUMBER")}
-                text={paymentDetail?.receiptNumber || "-"}
-              />
-              <Row
-                label={t("PAYMENT_TRANSACTION_DATE")}
-                text={formatDate(payment.transactionDate)}
-              />
-            </StatusTable>
-          </Card>
+          <DetailCard title={t("NOC_PAYMENT_DETAILS")}>
+            <div className="digit-details-kv-grid digit-details-kv-grid--four">
+              <DetailItem label={t("PAYMENT_AMOUNT_PAID")} value={`₹ ${payment.totalAmountPaid?.toLocaleString("en-IN") || "-"}`} />
+              <DetailItem label={t("PAYMENT_MODE")} value={payment.paymentMode} />
+              <DetailItem label={t("PAYMENT_RECEIPT_NUMBER")} value={paymentDetail?.receiptNumber} />
+              <DetailItem label={t("PAYMENT_TRANSACTION_DATE")} value={formatDate(payment.transactionDate)} />
+            </div>
+          </DetailCard>
         )}
 
         {/* Documents */}
         {remainingDocs?.length > 0 && (
-          <Card style={{ marginTop: "16px" }}>
-            <CardSectionHeader>{t("NOC_DOCUMENTS")}</CardSectionHeader>
-            <StatusTable>
-              <NOCDocumentTableView documents={remainingDocs} />
-            </StatusTable>
-          </Card>
+          <DetailCard title={t("NOC_DOCUMENTS")} count={remainingDocs.length}>
+            <DocumentCards documents={remainingDocs} t={t} />
+          </DetailCard>
         )}
+
         {/* Application Timeline */}
         <NewApplicationTimeline workflowDetails={workflowDetails} tenantId={fireNOC?.fireNOCDetails?.tenantId || tenantId} t={t} />
         {/* {workflow.length > 0 && (

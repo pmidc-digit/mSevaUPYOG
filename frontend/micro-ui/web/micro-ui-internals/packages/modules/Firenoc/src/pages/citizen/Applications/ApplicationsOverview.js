@@ -1,5 +1,4 @@
 import {
-  CardSectionHeader,
   Header,
   MultiUploadWrapper,
   PDFSvg,
@@ -35,7 +34,6 @@ import NewApplicationTimeline from "../../../../../templates/ApplicationDetails/
 import NOCImageView from "../../../pageComponents/NOCImageView";
 import NocSitePhotographs from "../../../components/NocSitePhotographs";
 import { convertToDDMMYYYY, formatDuration, amountToWords, downloadPdfFromURL } from "../../../utils/index";
-import CustomLocationSearch from "../../../components/CustomLocationSearch";
 import NocUploadedDocument from "../../../components/NocUploadedDocument";
 
 const getTimelineCaptions = (checkpoint, index, arr, t) => {
@@ -122,23 +120,10 @@ const CitizenApplicationOverview = () => {
 
   const userRoles = user?.info?.roles?.map((e) => e.code);
 
-  const geoLocations = useMemo(() => {
-    if (siteImages?.documents && siteImages?.documents.length > 0) {
-      return siteImages?.documents?.map((img) => {
-        return {
-          latitude: img?.latitude || "",
-          longitude: img?.longitude || "",
-        }
-      })
-    }
-  }, [siteImages]);
-
 
   const documentData = useMemo(() => siteImages?.documents?.map((value, index) => ({
     title: value?.documentType,
     fileStoreId: value?.filestoreId,
-    latitude: value?.latitude,
-    longitude: value?.longitude,
   })), [siteImages])
 
   useEffect(() => {
@@ -149,8 +134,6 @@ const CitizenApplicationOverview = () => {
 
       const siteDetails = nocObject?.nocDetails?.additionalDetails?.siteDetails;
 
-      const coordinates = nocObject?.nocDetails?.additionalDetails?.coordinates;
-
       const Documents = nocObject?.documents || [];
 
       const ownerPhotoList = nocObject?.nocDetails?.additionalDetails?.ownerPhotos || [];
@@ -158,7 +141,6 @@ const CitizenApplicationOverview = () => {
       const finalDisplayData = {
         applicantDetails: applicantDetails ? [applicantDetails] : [],
         siteDetails: siteDetails ? [siteDetails] : [],
-        coordinates: coordinates ? [coordinates] : [],
         Documents: Documents.length > 0 ? Documents : [],
         ownerPhotoList: ownerPhotoList,
       };
@@ -523,7 +505,6 @@ const CitizenApplicationOverview = () => {
     const [year, month, day] = dateString.split("-");
     return `${day}/${month}/${year}`;
   };
-  const coordinates = applicationDetails?.Noc?.[0]?.nocDetails?.additionalDetails?.coordinates;
 
 
   if (isLoading) {
@@ -715,44 +696,6 @@ const CitizenApplicationOverview = () => {
           </div>
         ))}
       </Card>
-      {/* 
-     <Card>
-        <CardSubHeader>{t("NOC_SITE_COORDINATES_LABEL")}</CardSubHeader>
-        {displayData?.coordinates?.map((detail, index) => {
-          // Find matching documents for this coordinate block
-          const sitePhotos = displayData?.Documents?.filter(
-            (doc) => doc.documentType === "OWNER.SITEPHOTOGRAPHONE" || doc.documentType === "OWNER.SITEPHOTOGRAPHTWO"
-          );
-
-          return (
-            <div
-              key={index}
-              style={{
-                marginBottom: "30px",
-                background: "#FAFAFA",
-                padding: "16px",
-                borderRadius: "4px",
-              }}
-            >
-              <StatusTable>
-                <Row label={t("COMMON_LATITUDE1_LABEL")} text={detail?.Latitude1 || "N/A"} />
-                <Row label={t("COMMON_LONGITUDE1_LABEL")} text={detail?.Longitude1 || "N/A"} />
-
-                <Row label={t("COMMON_LATITUDE2_LABEL")} text={detail?.Latitude2 || "N/A"} />
-                <Row label={t("COMMON_LONGITUDE2_LABEL")} text={detail?.Longitude2 || "N/A"} />
-              </StatusTable>
-
-              {/* Render images for site photographs */}
-      {/* {sitePhotos?.map((photo, idx) => (
-                <div key={photo.uuid}>
-                  <NOCImageView ownerFileStoreId={photo.documentAttachment} ownerName={photo.documentType || `Site Photo ${idx + 1}`} />
-                </div>
-              ))}
-            </div>
-          );
-        })}
-      </Card> */}
-
       <Card>
         <CardSubHeader>{t("BPA_UPLOADED _SITE_PHOTOGRAPHS_LABEL")}</CardSubHeader>
         <StatusTable
@@ -769,7 +712,6 @@ const CitizenApplicationOverview = () => {
                 key={doc?.filestoreId || doc?.uuid}
                 filestoreId={doc?.filestoreId || doc?.uuid}
                 documentType={doc?.documentType}
-                coordinates={coordinates}
               />
             ))}
         </StatusTable>
@@ -793,18 +735,9 @@ const CitizenApplicationOverview = () => {
                   filestoreId={doc?.fileStoreId || doc?.uuid}
                   documentType={doc?.title}
                   documentName={doc?.title}
-                  latitude={doc?.latitude}
-                  longitude={doc?.longitude}
                 />
               ))}
           </StatusTable>
-
-          {geoLocations?.length > 0 && (
-            <>
-              <CardSectionHeader style={{ marginBottom: "16px", marginTop: "32px" }}>{t("SITE_INSPECTION_IMAGES_LOCATIONS")}</CardSectionHeader>
-              <CustomLocationSearch position={geoLocations} />
-            </>
-          )}
         </Card>
       )}
 

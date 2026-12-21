@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Controller, useForm, useFieldArray } from "react-hook-form";
 import FireNOCPropertyLocationDetails from "../FireNOCPropertyLocationDetails";
 import FireNOCPropertyDetails from "../FireNOCPropertyDetails";
+import FireNOCPropertyIdSection from "../FireNOCPropertyIdSection";
+import { isPropertyIdRequired } from "../../utils";
 
 const emptyBuilding = {
   buildingName: "",
@@ -53,7 +55,6 @@ const NewNOCStepFormTwo = ({ config, onBackClick, onGoNext }) => {
       landmarkName: currentStepData?.landmarkName || "",
       mohalla: currentStepData?.mohalla || null,
       pincode: currentStepData?.pincode || "",
-      geoLocation: currentStepData?.geoLocation || null,
       noOfBuildings: currentStepData?.noOfBuildings || "SINGLE",
       buildings: currentStepData?.buildings || [{ ...emptyBuilding }],
     },
@@ -82,6 +83,8 @@ const NewNOCStepFormTwo = ({ config, onBackClick, onGoNext }) => {
     onGoNext();
   };
 
+  const showPropertyIdSection = isPropertyIdRequired({ areaType: watch("areaType"), buildings: watch("buildings") });
+
   const closeToast = () => setShowToast(null);
 
   const commonProps = { Controller, control, setValue, errors, trigger, watch, useFieldArray, getValues, reset, config };
@@ -93,6 +96,7 @@ const NewNOCStepFormTwo = ({ config, onBackClick, onGoNext }) => {
           <FireNOCPropertyLocationDetails t={t} currentStepData={currentStepData} {...commonProps} />
         </div>
         <FireNOCPropertyDetails t={t} currentStepData={currentStepData} {...commonProps} />
+        {showPropertyIdSection && <FireNOCPropertyIdSection t={t} currentStepData={currentStepData} {...commonProps} />}
         <ActionBar>
           <SubmitBar className="submit-bar-back" label="Back" onSubmit={handleBack} />
           <SubmitBar label="Next" submit="submit" />

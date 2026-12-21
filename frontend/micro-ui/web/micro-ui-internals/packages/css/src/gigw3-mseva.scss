@@ -264,6 +264,13 @@ label {
   color: var(--mseva-text) !important;
 }
 
+/* Keep mandatory asterisks red: must outrank the `.card-label span` rule above. */
+.card-label .requiredField,
+.card-label .mandatory-asterisk,
+.card-label span[style*="color: red"] {
+  color: red !important;
+}
+
 .card-label-error,
 .card-label-error *,
 .mseva-error-message,

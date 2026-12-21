@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { ActionBar, Toast, SubmitBar, Loader } from "@mseva/digit-ui-react-components";
 import { useHistory } from "react-router-dom";
 import NOCSummary from "../NOCSummary";
+import { isPropertyIdRequired } from "../../utils";
 const getRelationshipApiValue = (rel) => {
   if (!rel) return "";
   const code = (typeof rel === "object" ? rel.code : rel) || "";
@@ -188,8 +189,8 @@ const NewNOCStepFormFour = ({ config, onGoNext, onBackClick, t }) => {
             landmark: site.landmarkName || fireNOCData?.fireNOCDetails?.propertyDetails?.address?.landmark || "",
             pincode: site.pincode || fireNOCData?.fireNOCDetails?.propertyDetails?.address?.pincode || "",
             locality: site.mohalla ? { code: site.mohalla.code || site.mohalla } : (fireNOCData?.fireNOCDetails?.propertyDetails?.address?.locality || { code: "UNKNOWN" }),
-            latitude: site.geoLocation?.latitude ? Number(site.geoLocation.latitude) : (fireNOCData?.fireNOCDetails?.propertyDetails?.address?.latitude || 0),
-            longitude: site.geoLocation?.longitude ? Number(site.geoLocation.longitude) : (fireNOCData?.fireNOCDetails?.propertyDetails?.address?.longitude || 0),
+            latitude: fireNOCData?.fireNOCDetails?.propertyDetails?.address?.latitude || 0,
+            longitude: fireNOCData?.fireNOCDetails?.propertyDetails?.address?.longitude || 0,
           },
           propertyId: site.propertyId || fireNOCData?.fireNOCDetails?.propertyDetails?.propertyId || "",
         },
@@ -224,6 +225,14 @@ const NewNOCStepFormFour = ({ config, onGoNext, onBackClick, t }) => {
 
       const fireNOCData = currentStepData?.apiData?.FireNOCs?.[0];
       const site = currentStepData?.siteDetails || {};
+
+      // Resumed drafts open directly on a later step, so the Property Details form validation may not have run
+      const propertyId = payload.FireNOCs[0].fireNOCDetails.propertyDetails.propertyId;
+      if (isPropertyIdRequired(site) && !propertyId?.trim()) {
+        setShowToast({ key: "true", error: true, message: "Property ID is mandatory for Urban Commercial properties" });
+        return;
+      }
+
       const selectedStationCode = site.fireStationId || fireNOCData?.fireNOCDetails?.firestationId || "";
       const selectedStationObj = fireStationData?.find(
         (s) => s.code === selectedStationCode || s.id === selectedStationCode

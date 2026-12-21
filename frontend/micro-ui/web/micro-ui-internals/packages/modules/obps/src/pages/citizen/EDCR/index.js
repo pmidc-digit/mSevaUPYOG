@@ -118,6 +118,8 @@ const CreateEDCR = ({ parentRoute }) => {
     const siteReserved = data?.siteReserved?.code === "YES" ? true : false;
     const approvedCS = data?.approvedCS?.code === "YES" ? true : false;
     const cluApprove = data?.cluApprove?.code === "YES" ? true : false;
+    const isAffordable = data?.isAffordable?.code === "YES" ? true : false;
+    const nonSchemeArea = data?.isAffordable?.code === "YES" ? data?.nonSchemeArea?.code : undefined;
     const purchasableFar = data?.purchasableFar?.code === "YES" ? true : false;
     const schemeArea = data?.schemeArea?.code;
     const transactionNumber = uuidv4();
@@ -168,6 +170,8 @@ const CreateEDCR = ({ parentRoute }) => {
     edcrRequest = { ...edcrRequest, approvedCS };
     edcrRequest = { ...edcrRequest, schemeArea };
     edcrRequest = { ...edcrRequest, cluApprove };
+    edcrRequest = { ...edcrRequest, isAffordable };
+    edcrRequest = { ...edcrRequest, nonSchemeArea };
     edcrRequest = { ...edcrRequest, purchasableFar };
     edcrRequest = { ...edcrRequest, additionalDetails };
     edcrRequest = { ...edcrRequest, dxfFileStoreId, ...(isLayoutUpload ? { controlSheet } : {}) };

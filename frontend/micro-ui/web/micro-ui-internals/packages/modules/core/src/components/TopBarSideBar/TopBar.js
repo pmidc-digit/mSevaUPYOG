@@ -1,6 +1,7 @@
 import { Dropdown, Hamburger, NotificationBell, TopBar as TopBarComponent } from "@mseva/digit-ui-react-components";
 import React, { useState, useEffect } from "react";
 import "./EmployeeProfileMenu.scss";
+import "./CitizenTopBar.scss";
 import { useHistory, useLocation } from "react-router-dom";
 import ChangeCity from "../ChangeCity";
 import ChangeLanguage from "../ChangeLanguage";
@@ -80,10 +81,11 @@ const TopBar = ({
 
   const history = useHistory();
   const textScaleSteps = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
+  const textScaleStorageKey = CITIZEN ? "digit_cit_text_scale" : "digit_emp_text_scale";
 
   const [textScale, setTextScale] = useState(() => {
     try {
-      const saved = Number(window.localStorage.getItem("digit_emp_text_scale"));
+      const saved = Number(window.localStorage.getItem(textScaleStorageKey));
       return textScaleSteps.includes(saved) ? saved : 100;
     } catch (e) {
       return 100;
@@ -93,9 +95,9 @@ const TopBar = ({
   useEffect(() => {
     document.documentElement.style.fontSize = textScale === 100 ? "" : `${textScale}%`;
     try {
-      window.localStorage.setItem("digit_emp_text_scale", String(textScale));
+      window.localStorage.setItem(textScaleStorageKey, String(textScale));
     } catch (e) {}
-  }, [textScale]);
+  }, [textScale, textScaleStorageKey]);
 
   const changeTextScale = (delta) => {
     if (delta === 0) {
@@ -181,118 +183,126 @@ const TopBar = ({
   const userName = userInfo?.name || userInfo?.userInfo?.name || "User";
   const loggedin = userDetails?.access_token ? true : false;
 
+  const citizenPortalSubtitle = isUserProfessional
+    ? t("BPA_CITIZEN_PROFESSIONAL_PORTAL") !== "BPA_CITIZEN_PROFESSIONAL_PORTAL"
+      ? t("BPA_CITIZEN_PROFESSIONAL_PORTAL")
+      : "Professional Portal"
+    : t("CS_COMMON_CITIZEN_SERVICES") !== "CS_COMMON_CITIZEN_SERVICES"
+    ? t("CS_COMMON_CITIZEN_SERVICES")
+    : "Citizen Services";
+
   if (CITIZEN) {
     return (
-      <div className="navbar" style={{ padding: "1rem 1.5rem" }}>
-        <div className="center-container_navbar" style={{}}>
-          <div className="left-wrapper_navbar" style={{}}>
-            {isLoggedIn && <Hamburger handleClick={updateSidebar} />}
-            <div className="ulb-info" style={{ display: "flex", gap: "10px", marginLeft: "1rem" }}>
-              <div onClick={() => history.push("/digit-ui/citizen")} className="mseva-brand-mark">
-                <img src="/digit-ui/mseva-punjab-logo.jpeg" alt="mSeva Punjab Local Government" />
+      <div className="navbar digit-cit-topbar">
+        <div className="digit-cit-topbar-inner">
+          <div className="digit-cit-topbar-left">
+            {isLoggedIn && (
+              <div className="digit-cit-hamburger-wrap">
+                <Hamburger handleClick={updateSidebar} color="#166534" />
               </div>
-              {/* <img src={ulbLogo} alt="ULB Logo" className="ulb-logo" style={{minWidth : "25px", height : "25px"}} /> */}
-              {/* <span
-                className="ulb-name"
-                style={
-                  mobileView
-                    ? {
-                        display: "flex",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        fontSize: "12px",
-                        whiteSpace: "nowrap",
-                        maxWidth: "200px",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }
-                    : {}
-                }
-              >
-                {ulbName}
-              </span> */}
+            )}
+            <div onClick={() => history.push("/digit-ui/citizen")} className="digit-cit-brand-mark" role="button" tabIndex={0}>
+              <img src="/digit-ui/mseva-punjab-logo-cropped.jpeg" alt="mSeva Punjab Local Government" />
+            </div>
+            <div className="digit-cit-greeting" title={loggedin ? userName : "mSeva Punjab Citizen Services"}>
+              <div className="digit-cit-greet-main">
+                {loggedin ? (
+                  <React.Fragment>
+                    {t("CS_COMMON_HELLO") !== "CS_COMMON_HELLO" ? t("CS_COMMON_HELLO") : "Hello"},{" "}
+                    <strong>{userName}</strong>
+                  </React.Fragment>
+                ) : (
+                  <strong>mSeva Punjab</strong>
+                )}
+              </div>
+              <div className="digit-cit-portal-pill">
+                <span className="digit-cit-portal-dot" aria-hidden="true" />
+                <span>{loggedin ? citizenPortalSubtitle : "Citizen Portal"}</span>
+              </div>
             </div>
           </div>
 
-          <div className="right-wrapper_navbar" style={{}}>
-            {!urlsToDisableNotificationIcon(pathname) && !mobileView && (
-              <div style={{ marginTop: "20px" }}>{/* <ChangeLanguage dropdown={true} /> */}</div>
+          <div className="digit-cit-topbar-right">
+            {!mobileView && (
+              <div className="digit-cit-text-zoom" role="group" aria-label="Text size controls">
+                <button
+                  type="button"
+                  className={`digit-cit-zoom-btn${textScale < 100 ? " is-active" : ""}`}
+                  onClick={() => changeTextScale(-1)}
+                  disabled={textScale <= 50}
+                  title={`Decrease text size (${textScale}%)`}
+                  aria-label="Decrease text size"
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  className={`digit-cit-zoom-btn${textScale === 100 ? " is-active" : ""}`}
+                  onClick={() => changeTextScale(0)}
+                  title={`Reset text size (${textScale}%)`}
+                  aria-label="Reset text size"
+                >
+                  A
+                </button>
+                <button
+                  type="button"
+                  className={`digit-cit-zoom-btn${textScale > 100 ? " is-active" : ""}`}
+                  onClick={() => changeTextScale(1)}
+                  disabled={textScale >= 200}
+                  title={`Increase text size (${textScale}%)`}
+                  aria-label="Increase text size"
+                >
+                  A+
+                </button>
+              </div>
             )}
-            {/* {(isUserProfessional && loggedin) && (
-              <div className="left">
-                {!window.location.href.includes("employee/user/login") &&
-                  !window.location.href.includes("employee/user/language-selection") && (
-                    <ProfessionalChangeCity dropdown={true} t={t} selectedCity={ulbDetails} userInfo={userInfo} obps={true}/>
-                  )}
-              </div>
-            )} */}
-            {!mobileView && loggedin && !isUserProfessional && (
-              <div className="ulb-name" style={{ paddingRight: "20px", textOverflow: "ellipsis", fontSize: "15px", whiteSpace: "nowrap" }}>
-                {`Hello, ${userName}`}
-              </div>
-            )}
-            {/* Display Tenant ID Dropdown */}
-            {/* {tenantId && !mobileView && (
-              <div style={{
-                paddingRight: "20px",
-                paddingLeft: "20px",
-                borderRight: "1px solid #E0E0E0",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px"
-              }}>
-               
-                <Dropdown
-                  option={cityOptions}
-                  optionKey="displayName"
-                  select={handleTenantChange}
-                  showArrow={true}
-                  freeze={true}
-                  optionCardStyles={{
-                    borderRadius: "8px",
-                    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.15)",
-                    border: "1px solid #E5E7EB",
-                    padding: "8px 0"
-                  }}
-                  customSelector={
-                    <div style={{
-                      cursor: "pointer",
-                      color: "#1F2937",
-                      fontSize: "13px",
-                      fontWeight: "500",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      padding: "6px 10px",
-                      borderRadius: "6px",
-                      transition: "all 0.2s ease",
-                      backgroundColor: "transparent",
-                      border: "1px solid transparent"
-                    }}>
-                      {selectedCity}
-                    </div>
-                  }
-                />
-              </div>
-            )} */}
+
             {tenantId && !mobileView && isCitizen && (
-              <div className="left">
+              <div className="digit-cit-city-wrap">
                 <ProfessionalChangeCity dropdown={true} t={t} selectedCity={ulbDetails} userInfo={userInfo} obps={false} />
               </div>
             )}
+
             {!urlsToDisableNotificationIcon(pathname) && (
-              <div className="notification-wrapper" onClick={onNotificationIconClick}>
-                {notificationCountLoaded && unreadNotificationCount ? (
-                  <span className="notification-count">{unreadNotificationCount < 99 ? unreadNotificationCount : 99}</span>
-                ) : null}
+              <button
+                type="button"
+                className="digit-cit-notif-btn"
+                onClick={onNotificationIconClick}
+                aria-label="Notifications"
+                title={t("CS_HEADER_NOTIFICATIONS") !== "CS_HEADER_NOTIFICATIONS" ? t("CS_HEADER_NOTIFICATIONS") : "Notifications"}
+              >
                 <NotificationBell />
+                {notificationCountLoaded && unreadNotificationCount ? (
+                  <span className="digit-cit-notif-count">{unreadNotificationCount < 99 ? unreadNotificationCount : "99+"}</span>
+                ) : null}
+              </button>
+            )}
+
+            {!mobileView && loggedin && (
+              <div className="digit-cit-profile-wrap">
+                <Dropdown
+                  className="employee-profile-menu digit-cit-profile-menu"
+                  option={userOptions}
+                  optionKey={"name"}
+                  select={handleUserDropdownSelection}
+                  showArrow={true}
+                  freeze={true}
+                  optionCardStyles={{ left: "auto", right: 0 }}
+                  customSelector={
+                    !profilePic ? (
+                      <TextToImg name={userName} />
+                    ) : (
+                      <img
+                        src={profilePic}
+                        alt={userName}
+                        onError={() => setProfilePic(null)}
+                        className="digit-cit-avatar-img"
+                      />
+                    )
+                  }
+                />
               </div>
             )}
-            {/* <img
-              src={'https://in-egov-assets.s3.ap-south-1.amazonaws.com/images/Upyog-logo.png'}
-              alt="mSeva"
-              className="upyog-logo"
-            /> */}
           </div>
         </div>
       </div>

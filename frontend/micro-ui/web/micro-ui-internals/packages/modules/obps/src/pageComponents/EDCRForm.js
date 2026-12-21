@@ -47,13 +47,18 @@ const EDCRForm = ({
     file,
     getFormData,
     handleAreaTypeChange,
+    handleIsAffordableChange,
     handleDXFUpload,
     handleLayoutUpload,
+    isAffordable,
+    isAffordableOptions,
     isFormValid,
 
     layoutFile,
     layoutMessage,
     name,
+    nonSchemeArea,
+    nonSchemeAreaOptions,
     schName,
     schemeArea,
     schemeAreaOptions,
@@ -61,6 +66,8 @@ const EDCRForm = ({
     setApprovedCS,
     setCitymoduleList,
     setCluApproved,
+    setIsAffordable,
+    setNonSchemeArea,
 
     setError,
     setFile,
@@ -209,6 +216,8 @@ const EDCRForm = ({
     data.siteReserved = siteReserved;
     data.approvedCS = approvedCS;
     data.cluApprove = cluApprove;
+    data.isAffordable = isAffordable;
+    data.nonSchemeArea = isAffordable?.code === "YES" ? nonSchemeArea : null;
     data.purchasableFar = purchasableFar;
     data.layoutFile = layoutFile;
     data.roadType = roadType;
@@ -343,6 +352,30 @@ const EDCRForm = ({
 
           {areaType?.code === "NON_SCHEME_AREA" && (
             <React.Fragment>
+              <CardLabel>{t("Is Affordable")}</CardLabel>
+              <Dropdown
+                t={t}
+                isMandatory={true}
+                option={isAffordableOptions}
+                selected={isAffordable}
+                optionKey="value"
+                select={handleIsAffordableChange}
+              />
+
+              {isAffordable?.code === "YES" && (
+                <React.Fragment>
+                  <CardLabel>{t("Non-Scheme Area")}</CardLabel>
+                  <Dropdown
+                    t={t}
+                    isMandatory={true}
+                    option={nonSchemeAreaOptions}
+                    selected={nonSchemeArea}
+                    optionKey="value"
+                    select={setNonSchemeArea}
+                  />
+                </React.Fragment>
+              )}
+
               <CardLabel>{t("EDCR_SCRUTINY_CLU_APPROVED")}</CardLabel>
               <Dropdown t={t} isMandatory={true} option={cluApproveOptions} selected={cluApprove} optionKey="value" select={setCluApproved} />
 

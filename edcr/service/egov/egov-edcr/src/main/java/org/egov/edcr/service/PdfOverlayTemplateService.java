@@ -88,6 +88,14 @@ public class PdfOverlayTemplateService {
 	 * This gives a balanced visual appearance.
 	 */
 	private static final float TARGET_DRAWING_TO_TABLE_HEIGHT_RATIO = 1.00f;
+
+	/*
+	 * Height (mm) of the page the table is rendered on. OpenHTMLToPDF cannot size a page to its content, and a
+	 * section that does not fit the rest of a 297 mm page is moved to the next page, which leaves a blank band
+	 * at the end of every page (visible as big gaps between tables). One very tall page avoids those breaks.
+	 * PDF page limit is about 5080 mm; if the table is still longer it paginates and flattenPanelPages joins it.
+	 */
+	private static final int PANEL_PAGE_HEIGHT_MM = 5000;
 	private static final float LAYOUT_PANEL_WIDTH = 360f;   // 5 inch table in paged mode
 	private static final float LAYOUT_MARGIN = 28.35f;      // 10 mm (left / right of the paged layout)
 
@@ -412,9 +420,9 @@ public class PdfOverlayTemplateService {
 		 * Render using standard 297mm pages and combine multiple pages afterwards.
 		 */
 		String widthCss = compact
-		        ? "<style>@page { size: " + ptToMm(panelWidthPt) + "mm 297mm; margin: 0; } "
+		        ? "<style>@page { size: " + ptToMm(panelWidthPt) + "mm " + PANEL_PAGE_HEIGHT_MM + "mm; margin: 0; } "
 		          + "table { width: 100%; table-layout: fixed; border-collapse: collapse; border-spacing: 0; }</style>"
-		        : "<style>@page { size: " + ptToMm(panelWidthPt) + "mm 297mm; margin: 8pt; }</style>";
+		        : "<style>@page { size: " + ptToMm(panelWidthPt) + "mm " + PANEL_PAGE_HEIGHT_MM + "mm; margin: 8pt; }</style>";
 
 		String htmlWithSize = html.replace("</head>", widthCss + "</head>");
 

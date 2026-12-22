@@ -30,6 +30,10 @@ import {
   POPUP_DIPSPLAY_NAME,
   RAZORPAY_CALLBACK_URL_KEYS,
   RAZORPAY_LOADSCRIPT_URL,
+  RAZORPAY_CURRENCY,
+  RAZORPAY_THEME_COLOR,
+  TRANSACTION_CONSUMERCODE,
+  TRANSACTION_TXNID,
   TRANSACTION_AMMOUNT,
   TRANSACTION_BUSINESSSERVICE,
   TRANSACTION_CALLBACKURL,
@@ -287,8 +291,9 @@ export const SelectPaymentType = (props) => {
     }
     const options = {
       key: getQueryVariable(MERCHENT_KEY),
-      amount: _.get(getOrderData, TRANSACTION_AMMOUNT) * 100,
-      //currency: getQueryVariable('currency'),
+      // Amount is in currency subunits (paise); round to avoid float errors like 123.45 * 100 = 12344.999...
+      amount: Math.round(Number(_.get(getOrderData, TRANSACTION_AMMOUNT)) * 100),
+      currency: RAZORPAY_CURRENCY,
       name: POPUP_DIPSPLAY_NAME,
       description: _.get(getOrderData, TRANSACTION_BUSINESSSERVICE) + " Charge Collection",
       image: POPUP_DIPSPLAY_IMAGE,
@@ -314,8 +319,18 @@ export const SelectPaymentType = (props) => {
         email: _.get(getOrderData, TRANSACTION_USER_EMAIL),
         contact: _.get(getOrderData, TRANSACTION_USER_MOBILE),
       },
+      notes: {
+        businessService: _.get(getOrderData, TRANSACTION_BUSINESSSERVICE),
+        consumerCode: _.get(getOrderData, TRANSACTION_CONSUMERCODE),
+        txnId: _.get(getOrderData, TRANSACTION_TXNID),
+      },
       theme: {
-        color: "#61dafb",
+        color: RAZORPAY_THEME_COLOR,
+      },
+      modal: {
+        ondismiss: function () {
+          setPaymentLoading(false);
+        },
       },
     };
 

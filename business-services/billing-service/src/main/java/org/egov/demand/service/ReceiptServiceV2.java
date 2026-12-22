@@ -112,11 +112,6 @@ public class ReceiptServiceV2 {
 					log.warn("Demand not found in demandIdMap for demandId: {}", billDetail.getDemandId());
 				}
 			}
-			try {
-				billRepoV2.updateBillStatusBYId(bill.getId(), bill.getStatus().toString());
-			} catch (Exception e) {
-				log.error("Failed to update bill status for billId: {}", bill.getId(), e);
-			}
 		}
 
 		String paymentId = util.getValueFromAdditionalDetailsForKey(bills.get(0).getAdditionalDetails(),
@@ -134,6 +129,14 @@ public class ReceiptServiceV2 {
 				.build();
 		
 		demandService.updateAsync(demandRequest, paymentBackUpdateAudit);
+
+		for (BillV2 bill : bills) {
+			try {
+				billRepoV2.updateBillStatusBYId(bill.getId(), bill.getStatus().toString());
+			} catch (Exception e) {
+				log.error("Failed to update bill status for billId: {}", bill.getId(), e);
+			}
+		}
 
 	}
 

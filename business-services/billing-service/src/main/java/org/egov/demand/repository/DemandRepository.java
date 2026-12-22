@@ -39,6 +39,7 @@
  */
 package org.egov.demand.repository;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.*;
@@ -165,30 +166,60 @@ public class DemandRepository {
 		List<Demand> newDemands = new ArrayList<>();
 		List<DemandDetail> newDemandDetails = new ArrayList<>();
 
+		Set<String> demandIdsToLock = demands.stream()
+				.map(Demand::getId)
+				.filter(Objects::nonNull)
+				.collect(Collectors.toSet());
+		String lockTenantId = demands.get(0).getTenantId();
+		if (!CollectionUtils.isEmpty(demandIdsToLock) && lockTenantId != null) {
+			List<Object> lockParams = new ArrayList<>();
+			String lockQuery = demandQueryBuilder.getDemandLockQuery(demandIdsToLock, lockTenantId, lockParams);
+			if (lockQuery != null) {
+				jdbcTemplate.queryForList(lockQuery, lockParams.toArray(), String.class);
+			}
+		}
+
 		DemandCriteria demandCriteria = DemandCriteria.builder()
 				.demandId(demands.stream().map(Demand::getId).collect(Collectors.toSet()))
 				.tenantId(demands.get(0).getTenantId()).build();
 		List<Demand> existingDemands = getDemands(demandCriteria);
 		
 		log.debug("repository demands "+existingDemands);
-		Map<String, String> existingDemandMap = existingDemands.stream().collect(
-						Collectors.toMap(Demand::getId, Demand::getId));
-		Map<String, String> existingDemandDetailMap = new HashMap<>();
+		Map<String, Demand> existingDemandMap = existingDemands.stream()
+				.collect(Collectors.toMap(Demand::getId, d -> d, (a, b) -> a));
+		Map<String, DemandDetail> existingDemandDetailMap = new HashMap<>();
 		for (Demand demand : existingDemands) {
-			for (DemandDetail demandDetail : demand.getDemandDetails())
-				existingDemandDetailMap.put(demandDetail.getId(), demandDetail.getId());
+			if (!CollectionUtils.isEmpty(demand.getDemandDetails())) {
+				for (DemandDetail demandDetail : demand.getDemandDetails()) {
+					if (demandDetail.getId() != null) {
+						existingDemandDetailMap.put(demandDetail.getId(), demandDetail);
+					}
+				}
+			}
 		}
 
+		boolean isNonPaymentUpdate = (paymentBackUpdateAudit == null);
 		for (Demand demand : demands) {
-			if (existingDemandMap.get(demand.getId()) == null)
+			Demand existingDemand = existingDemandMap.get(demand.getId());
+			if (existingDemand == null)
 				newDemands.add(demand);
 			else
 				oldDemands.add(demand);
-			for (DemandDetail demandDetail : demand.getDemandDetails()) {
-				if (existingDemandDetailMap.get(demandDetail.getId()) == null)
-					newDemandDetails.add(demandDetail);
-				else
-					oldDemandDetails.add(demandDetail);
+			if (!CollectionUtils.isEmpty(demand.getDemandDetails())) {
+				for (DemandDetail demandDetail : demand.getDemandDetails()) {
+					DemandDetail existingDetail = existingDemandDetailMap.get(demandDetail.getId());
+					if (existingDetail == null) {
+						newDemandDetails.add(demandDetail);
+					} else {
+						if (isNonPaymentUpdate) {
+							preserveExistingCollectionAmount(demandDetail, existingDetail);
+						}
+						oldDemandDetails.add(demandDetail);
+					}
+				}
+			}
+			if (isNonPaymentUpdate && existingDemand != null) {
+				util.updateDemandPaymentStatus(demand, Boolean.TRUE.equals(existingDemand.getIsPaymentCompleted()));
 			}
 		}
 		
@@ -203,6 +234,31 @@ public class DemandRepository {
 		
 		if (null != paymentBackUpdateAudit)
 			insertBackUpdateForPayment(paymentBackUpdateAudit);
+	}
+
+	/**
+	 * Prevents stale non-payment updates (e.g. concurrent calculator or fetchBill races)
+	 * from reducing committed positive-tax collection amounts.
+	 */
+	private void preserveExistingCollectionAmount(DemandDetail incoming, DemandDetail existing) {
+		BigDecimal existingCollection = existing.getCollectionAmount();
+		if (existingCollection == null) {
+			return;
+		}
+		String taxHead = incoming.getTaxHeadMasterCode();
+		if (taxHead != null && taxHead.toUpperCase().contains("ADVANCE")) {
+			return;
+		}
+		BigDecimal taxAmount = incoming.getTaxAmount();
+		if (taxAmount != null && taxAmount.compareTo(BigDecimal.ZERO) < 0) {
+			return;
+		}
+		BigDecimal incomingCollection = incoming.getCollectionAmount();
+		if (incomingCollection == null || incomingCollection.compareTo(existingCollection) < 0) {
+			log.warn("Preserving committed collectionAmount {} over stale incoming {} for demandDetailId={}",
+					existingCollection, incomingCollection, incoming.getId());
+			incoming.setCollectionAmount(existingCollection);
+		}
 	}
 
 	public void insertBatch(List<Demand> newDemands, List<DemandDetail> newDemandDetails) {

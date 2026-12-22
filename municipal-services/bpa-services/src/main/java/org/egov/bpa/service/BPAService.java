@@ -421,12 +421,17 @@ public class BPAService {
 		log.debug("applicationType is " + applicationType);
 		BusinessService businessService = workflowService.getBusinessService(bpa, bpaRequest.getRequestInfo(),
 				bpa.getApplicationNo());
-		
+
 		if(!bpaRequest.getBPA().getBusinessService().equalsIgnoreCase(workflowName)) {
 			bpaRequest.getBPA().getWorkflow().setAction(BPAConstants.ACTION_CANCEL);
 			bpaRequest.getBPA().getWorkflow().setAssignes(null);
 		}
-		
+
+		// Capture whether assignees were provided by the frontend payload before service enrichment modifies workflow.assignes
+		boolean isAssigneeFromPayload = bpa.getWorkflow() != null
+				&& !CollectionUtils.isEmpty(bpa.getWorkflow().getAssignes())
+				&& bpa.getWorkflow().getAssignes().stream().anyMatch(assignee -> !StringUtils.isEmpty(assignee));
+
 		List<BPA> searchResult = getBPAWithBPAId(bpaRequest);
 		if (CollectionUtils.isEmpty(searchResult) || searchResult.size() > 1) {
 			throw new CustomException(BPAErrorConstants.UPDATE_ERROR, "Failed to Update the Application, Found None or multiple applications!");
@@ -516,18 +521,16 @@ public class BPAService {
 										&& !role.equalsIgnoreCase("SYSTEM"))
 								.collect(Collectors.toList());
 
-					if (nextState != null && CollectionUtils.isEmpty(bpa.getWorkflow().getAssignes())
-							&& !CollectionUtils.isEmpty(nextState.getActions())) {
+					// Skip HRMS assignee search if payload from frontend already provides assignees (except SEND_TO_CITIZEN)
+					boolean isSendToCitizen = BPAConstants.ACTION_SEND_TO_CITIZEN
+							.equalsIgnoreCase(bpa.getWorkflow().getAction());
+					if (isAssigneeFromPayload && !isSendToCitizen) {
+						log.info("Skipping assignee search — using assignees from payload: {}",
+								bpa.getWorkflow().getAssignes());
+					} else if (nextState != null && !CollectionUtils.isEmpty(nextState.getActions())) {
 						List<String> assignee = null;
 						if (!CollectionUtils.isEmpty(roles))
 							assignee = userService.getAssigneeFromBPA(bpa, roles, requestInfo, false);
-						bpa.getWorkflow().setAssignes(assignee);
-
-					}
-
-					if (!CollectionUtils.isEmpty(roles)) {
-						List<String> assignee = null;
-						assignee = userService.getAssigneeFromBPA(bpa, roles, requestInfo, false);
 						bpa.getWorkflow().setAssignes(assignee);
 					}
 					

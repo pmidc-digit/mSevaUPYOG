@@ -18,6 +18,28 @@ public class ReportRequest extends org.egov.domain.model.MetaDataRequest {
     @JsonProperty("searchParams")
     private List<SearchParam> searchParams = new ArrayList<SearchParam>();
 
+    @JsonProperty("limit")
+    private Integer limit;
+
+    @JsonProperty("offset")
+    private Integer offset;
+
+    public Integer getLimit() {
+        return limit;
+    }
+
+    public void setLimit(Integer limit) {
+        this.limit = limit;
+    }
+
+    public Integer getOffset() {
+        return offset;
+    }
+
+    public void setOffset(Integer offset) {
+        this.offset = offset;
+    }
+
     public ReportRequest searchParams(List<SearchParam> searchParams) {
         this.searchParams = searchParams;
         return this;

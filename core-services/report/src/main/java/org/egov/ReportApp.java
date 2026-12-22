@@ -20,6 +20,10 @@ import org.springframework.context.annotation.PropertySource;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+import java.util.concurrent.Executor;
 
 import java.io.*;
 import java.net.URL;
@@ -28,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
+@EnableAsync
 @Configuration
 @PropertySource("classpath:application.properties")
 @SpringBootApplication
@@ -188,6 +193,20 @@ public class ReportApp implements EnvironmentAware {
         mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
         return mapper;
+    }
+
+    @Bean(name = "reportAsyncExecutor")
+    public Executor reportAsyncExecutor(
+            @Value("${report.async.core.pool.size:5}") int corePoolSize,
+            @Value("${report.async.max.pool.size:10}") int maxPoolSize,
+            @Value("${report.async.queue.capacity:50}") int queueCapacity) {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(corePoolSize);
+        executor.setMaxPoolSize(maxPoolSize);
+        executor.setQueueCapacity(queueCapacity);
+        executor.setThreadNamePrefix("report-email-async-");
+        executor.initialize();
+        return executor;
     }
 
     public static ReportDefinitions getReportDefs() {

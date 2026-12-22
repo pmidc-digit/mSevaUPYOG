@@ -1,0 +1,742 @@
+package org.egov.report.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jayway.jsonpath.JsonPath;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.egov.common.contract.request.RequestInfo;
+import org.egov.common.contract.request.Role;
+import org.egov.common.contract.request.User;
+import org.egov.domain.model.RequestInfoWrapper;
+import org.egov.report.model.Email;
+import org.egov.report.model.EmailAttachment;
+import org.egov.report.model.EmailRequest;
+import org.egov.report.model.ReportEmailLog;
+import org.egov.report.repository.ReportEmailAuditRepository;
+import org.egov.swagger.model.ReportDefinition;
+import org.egov.swagger.model.ReportRequest;
+import org.egov.swagger.model.SearchParam;
+import org.egov.swagger.model.SourceColumn;
+import org.egov.tracer.model.CustomException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.client.RestTemplate;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Handles detection of large report date ranges (> configured days), asynchronous CSV generation,
+ * conditional ZIP compression above threshold, localized template resolution, and direct Kafka email dispatch.
+ */
+@Slf4j
+@Service
+public class ReportEmailService {
+
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+
+    private static final Set<String> FROM_DATE_PARAM_NAMES = new HashSet<>(
+            Arrays.asList("fromdate", "from_date", "startdate", "start_date"));
+
+    private static final Set<String> TO_DATE_PARAM_NAMES = new HashSet<>(
+            Arrays.asList("todate", "to_date", "enddate", "end_date"));
+
+    private static final List<DateTimeFormatter> SUPPORTED_DATE_FORMATTERS = Arrays.asList(
+            DateTimeFormatter.ISO_LOCAL_DATE,
+            DateTimeFormatter.ofPattern("dd-MM-yyyy"),
+            DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+            DateTimeFormatter.ofPattern("yyyy/MM/dd"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss")
+    );
+
+    private static final String DEFAULT_LOCALE = "en_IN";
+    private static final String CITIZEN_TYPE = "CITIZEN";
+    private static final long BYTES_PER_MB = 1024L * 1024L;
+
+    private final ReportDataHelper reportDataHelper;
+    private final RestTemplate restTemplate;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final ReportEmailAuditRepository auditRepository;
+    private final ObjectMapper objectMapper;
+
+    @Value("${report.max.inline.days:15}")
+    private long maxInlineDays;
+
+    @Value("${report.max.export.days:180}")
+    private long maxExportDays;
+
+    @Value("${report.email.enabled:true}")
+    private boolean emailEnabled;
+
+    @Value("${report.email.compress.threshold.mb:5}")
+    private long compressThresholdMb;
+
+    @Value("${report.email.max.attachment.mb:15}")
+    private long maxAttachmentMb;
+
+    @Value("${id.timezone:UTC}")
+    private String timezone;
+
+    @Value("${kafka.topics.notification.email:org.egov.core.notification.email}")
+    private String emailNotificationTopic;
+
+    @Value("${egov.localization.host:http://localhost:8095}")
+    private String localizationHost;
+
+    @Value("${egov.localization.context.path:/localization/messages/v1}")
+    private String localizationContextPath;
+
+    @Value("${egov.localization.search.endpoint:/_search}")
+    private String localizationSearchEndpoint;
+
+    @Value("${egov.localization.statelevel:true}")
+    private boolean localizationStateLevel;
+
+    @Value("${egov.localization.report.module:rainmaker-report}")
+    private String localizationModule;
+
+    @Value("${egov.localization.report.email.subject.code:REPORT_DATA_EMAIL_SUBJECT}")
+    private String emailSubjectCode;
+
+    @Value("${egov.localization.report.email.body.code:REPORT_DATA_EMAIL_BODY}")
+    private String emailBodyCode;
+
+    @Value("${egov.user.host:http://localhost:8081}")
+    private String userHost;
+
+    @Value("${egov.user.search.endpoint:/user/_search}")
+    private String userSearchEndpoint;
+
+    @Value("${egov.ui.app.host:https://mseva.lgpunjab.gov.in/}")
+    private String uiAppHost;
+
+    @Value("${egov.ui.citizen.login.path:citizen/user/login}")
+    private String citizenLoginPath;
+
+    @Value("${egov.ui.employee.login.path:employee/user/login}")
+    private String employeeLoginPath;
+
+    @Value("${state.level.tenant.id:pb}")
+    private String stateLevelTenantId;
+
+    public ReportEmailService(ReportDataHelper reportDataHelper,
+                              RestTemplate restTemplate,
+                              KafkaTemplate<String, Object> kafkaTemplate) {
+        this(reportDataHelper, restTemplate, kafkaTemplate, null, new ObjectMapper());
+    }
+
+    @Autowired
+    public ReportEmailService(ReportDataHelper reportDataHelper,
+                              RestTemplate restTemplate,
+                              @Autowired(required = false) KafkaTemplate<String, Object> kafkaTemplate,
+                              @Autowired(required = false) ReportEmailAuditRepository auditRepository,
+                              ObjectMapper objectMapper) {
+        this.reportDataHelper = reportDataHelper;
+        this.restTemplate = restTemplate;
+        this.kafkaTemplate = kafkaTemplate;
+        this.auditRepository = auditRepository;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+    }
+
+    public long getMaxInlineDays() {
+        return maxInlineDays;
+    }
+
+    /**
+     * Returns true when both fromDate and toDate exist in searchParams and their span exceeds maxInlineDays.
+     */
+    public boolean isDateRangeExceedingMaxDays(ReportRequest reportRequest) {
+        if (!emailEnabled || reportRequest == null || CollectionUtils.isEmpty(reportRequest.getSearchParams())) {
+            return false;
+        }
+        DateSpan span = extractDateSpan(reportRequest.getSearchParams());
+        if (span == null || span.fromDate == null || span.toDate == null) {
+            return false;
+        }
+        long daysBetween = ChronoUnit.DAYS.between(span.fromDate, span.toDate);
+        return daysBetween > maxInlineDays;
+    }
+
+    /**
+     * Validates that the requested date range does not exceed the configured maximum export cap.
+     */
+    public void validateExportDateRange(ReportRequest reportRequest) {
+        if (maxExportDays <= 0 || reportRequest == null || CollectionUtils.isEmpty(reportRequest.getSearchParams())) {
+            return;
+        }
+        DateSpan span = extractDateSpan(reportRequest.getSearchParams());
+        if (span == null || span.fromDate == null || span.toDate == null) {
+            return;
+        }
+        long daysBetween = ChronoUnit.DAYS.between(span.fromDate, span.toDate);
+        if (daysBetween > maxExportDays) {
+            throw new CustomException("DATE_RANGE_EXCEEDS_MAX_EXPORT_LIMIT",
+                    "Requested date range (" + daysBetween + " days) exceeds maximum export limit of "
+                            + maxExportDays + " days.");
+        }
+    }
+
+    /**
+     * Validates and resolves a valid recipient email from RequestInfo.userInfo or egov-user fallback.
+     */
+    public String resolveAndValidateRecipientEmail(RequestInfo requestInfo, String tenantId) {
+        if (requestInfo == null || requestInfo.getUserInfo() == null) {
+            throw new CustomException("EMAIL_REQUIRED_FOR_LARGE_REPORT",
+                    "Date range exceeds " + maxInlineDays + " days. User email information is required.");
+        }
+
+        User userInfo = requestInfo.getUserInfo();
+        if (hasValidEmail(userInfo.getEmailId())) {
+            return userInfo.getEmailId().trim();
+        }
+
+        String lookedUpEmail = lookupEmailFromUserService(requestInfo, userInfo, tenantId);
+        if (hasValidEmail(lookedUpEmail)) {
+            return lookedUpEmail.trim();
+        }
+
+        throw new CustomException("EMAIL_REQUIRED_FOR_LARGE_REPORT",
+                "Date range exceeds " + maxInlineDays + " days. A valid user email ID is required to send the report.");
+    }
+
+    /**
+     * Records an initial QUEUED entry in eg_report_email_log before async processing begins.
+     */
+    public String recordQueuedEmailLog(ReportRequest reportRequest,
+                                       ReportDefinition reportDefinition,
+                                       String moduleName,
+                                       String recipientEmail) {
+        String logId = UUID.randomUUID().toString();
+        if (auditRepository == null) {
+            return logId;
+        }
+        RequestInfo requestInfo = reportRequest != null ? reportRequest.getRequestInfo() : null;
+        User userInfo = requestInfo != null ? requestInfo.getUserInfo() : null;
+        DateSpan span = reportRequest != null && reportRequest.getSearchParams() != null
+                ? extractDateSpan(reportRequest.getSearchParams()) : null;
+
+        String searchParamsJson = null;
+        try {
+            if (reportRequest != null && reportRequest.getSearchParams() != null) {
+                searchParamsJson = objectMapper.writeValueAsString(reportRequest.getSearchParams());
+            }
+        } catch (Exception ignored) {
+            // Keep audit insert fault-isolated
+        }
+
+        ReportEmailLog emailLog = ReportEmailLog.builder()
+                .id(logId)
+                .tenantId(resolveTenantId(reportRequest != null ? reportRequest.getTenantId() : null))
+                .moduleName(StringUtils.defaultString(moduleName))
+                .reportName(reportDefinition != null
+                        ? StringUtils.defaultIfBlank(reportDefinition.getReportName(),
+                        reportRequest != null ? reportRequest.getReportName() : "")
+                        : (reportRequest != null ? StringUtils.defaultString(reportRequest.getReportName()) : ""))
+                .recipientEmail(recipientEmail)
+                .userUuid(userInfo != null ? userInfo.getUuid() : null)
+                .userName(userInfo != null ? userInfo.getName() : null)
+                .userType(userInfo != null ? userInfo.getType() : null)
+                .fromDate(span != null && span.fromDate != null ? span.fromDate.toString() : null)
+                .toDate(span != null && span.toDate != null ? span.toDate.toString() : null)
+                .status("QUEUED")
+                .searchParamsJson(searchParamsJson)
+                .createdTime(System.currentTimeMillis())
+                .build();
+
+        auditRepository.saveQueuedLog(emailLog);
+        return logId;
+    }
+
+    /**
+     * Executes the report without pagination using the async query timeout, generates CSV bytes,
+     * compresses to ZIP if above the configured threshold, and dispatches directly via Kafka.
+     */
+    @Async("reportAsyncExecutor")
+    public void generateAndSendReportEmailAsync(ReportRequest reportRequest,
+                                                ReportDefinition reportDefinition,
+                                                String moduleName,
+                                                String authToken,
+                                                String recipientEmail) {
+        processAndSendReportEmail(reportRequest, reportDefinition, moduleName, authToken, recipientEmail, null);
+    }
+
+    /**
+     * Async execution variant tracking a previously persisted QUEUED audit log row.
+     */
+    @Async("reportAsyncExecutor")
+    public void generateAndSendReportEmailAsync(ReportRequest reportRequest,
+                                                ReportDefinition reportDefinition,
+                                                String moduleName,
+                                                String authToken,
+                                                String recipientEmail,
+                                                String auditLogId) {
+        processAndSendReportEmail(reportRequest, reportDefinition, moduleName, authToken, recipientEmail, auditLogId);
+    }
+
+    private void processAndSendReportEmail(ReportRequest reportRequest,
+                                           ReportDefinition reportDefinition,
+                                           String moduleName,
+                                           String authToken,
+                                           String recipientEmail,
+                                           String auditLogId) {
+        if (!hasValidEmail(recipientEmail)) {
+            updateAuditOutcome(auditLogId, "SKIPPED", null, null, null, Boolean.FALSE, "Invalid recipient email");
+            return;
+        }
+        Integer rowCount = null;
+        String finalFileName = null;
+        Long attachmentSizeBytes = null;
+        Boolean compressed = Boolean.FALSE;
+        try {
+            List<Map<String, Object>> maps = reportDataHelper.fetchAndDecryptRows(
+                    reportRequest, reportDefinition, authToken, false, true);
+            List<SourceColumn> columns = reportDefinition.getSourceColumns();
+            List<List<Object>> rows = reportDataHelper.extractTabularRows(columns, maps);
+            rowCount = rows.size();
+
+            byte[] csvBytes = buildCsvBytes(columns, rows);
+            String baseName = sanitizeFileName(reportDefinition.getReportName()) + "_" + System.currentTimeMillis();
+            String csvFileName = baseName + ".csv";
+
+            PreparedAttachment prepared = prepareAttachmentWithMeta(csvFileName, baseName + ".zip", csvBytes);
+            if (prepared.attachment == null) {
+                updateAuditOutcome(auditLogId, "SKIPPED", rowCount, csvFileName,
+                        prepared.payloadSizeBytes, prepared.compressed,
+                        "Attachment size exceeded maxAttachmentMb limit");
+                return;
+            }
+            finalFileName = prepared.attachment.getFileName();
+            attachmentSizeBytes = prepared.payloadSizeBytes;
+            compressed = prepared.compressed;
+
+            SendResult sendResult = sendEmailViaKafka(
+                    reportRequest, reportDefinition, recipientEmail, prepared.attachment, rowCount);
+            updateAuditOutcome(auditLogId, sendResult.status, rowCount, finalFileName,
+                    attachmentSizeBytes, compressed, sendResult.errorMessage);
+        } catch (Exception ex) {
+            log.error("Async report email export failed for report: {}",
+                    reportDefinition != null ? reportDefinition.getReportName() : "unknown", ex);
+            updateAuditOutcome(auditLogId, "FAILED", rowCount, finalFileName,
+                    attachmentSizeBytes, compressed, ex.getMessage());
+        }
+    }
+
+    private void updateAuditOutcome(String auditLogId,
+                                    String status,
+                                    Integer rowCount,
+                                    String fileName,
+                                    Long attachmentSizeBytes,
+                                    Boolean compressed,
+                                    String errorMessage) {
+        if (auditRepository != null && StringUtils.isNotBlank(auditLogId)) {
+            auditRepository.updateLogOutcome(auditLogId, status, rowCount, fileName,
+                    attachmentSizeBytes, compressed, errorMessage);
+        }
+    }
+
+    /**
+     * Compresses CSV bytes into a ZIP archive when size exceeds compressThresholdMb,
+     * enforces maxAttachmentMb, and encodes the payload as Base64.
+     */
+    EmailAttachment prepareAttachment(String csvFileName, String zipFileName, byte[] csvBytes) throws IOException {
+        return prepareAttachmentWithMeta(csvFileName, zipFileName, csvBytes).attachment;
+    }
+
+    private PreparedAttachment prepareAttachmentWithMeta(String csvFileName, String zipFileName, byte[] csvBytes) throws IOException {
+        byte[] payloadBytes = csvBytes;
+        String fileName = csvFileName;
+        String mimeType = "text/csv";
+        boolean compressed = false;
+
+        long compressThresholdBytes = compressThresholdMb > 0 ? compressThresholdMb * BYTES_PER_MB : Long.MAX_VALUE;
+        if (csvBytes.length > compressThresholdBytes) {
+            payloadBytes = compressToZip(csvFileName, csvBytes);
+            fileName = zipFileName;
+            mimeType = "application/zip";
+            compressed = true;
+            log.info("Compressed report {} from {} bytes to {} bytes ({})",
+                    csvFileName, csvBytes.length, payloadBytes.length, zipFileName);
+        }
+
+        long maxAllowedBytes = maxAttachmentMb > 0 ? maxAttachmentMb * BYTES_PER_MB : Long.MAX_VALUE;
+        if (payloadBytes.length > maxAllowedBytes) {
+            log.error("Report attachment {} ({} bytes) exceeds max allowed attachment limit ({} bytes); skipping email send.",
+                    fileName, payloadBytes.length, maxAllowedBytes);
+            return new PreparedAttachment(null, (long) payloadBytes.length, compressed);
+        }
+
+        String base64 = Base64.getEncoder().encodeToString(payloadBytes);
+        EmailAttachment attachment = EmailAttachment.builder()
+                .fileName(fileName)
+                .mimeType(mimeType)
+                .base64Content(base64)
+                .build();
+        return new PreparedAttachment(attachment, (long) payloadBytes.length, compressed);
+    }
+
+    byte[] compressToZip(String entryFileName, byte[] rawBytes) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(baos, StandardCharsets.UTF_8)) {
+            ZipEntry entry = new ZipEntry(entryFileName);
+            zos.putNextEntry(entry);
+            zos.write(rawBytes);
+            zos.closeEntry();
+        }
+        return baos.toByteArray();
+    }
+
+    /**
+     * Builds RFC-4180 compliant UTF-8 CSV bytes from report columns and rows.
+     */
+    byte[] buildCsvBytes(List<SourceColumn> columns, List<List<Object>> rows) {
+        StringBuilder csv = new StringBuilder();
+        if (columns != null && !columns.isEmpty()) {
+            for (int i = 0; i < columns.size(); i++) {
+                if (i > 0) {
+                    csv.append(',');
+                }
+                SourceColumn col = columns.get(i);
+                String header = StringUtils.isNotBlank(col.getLabel()) ? col.getLabel() : col.getName();
+                csv.append(escapeCsvField(header));
+            }
+            csv.append("\r\n");
+        }
+
+        if (rows != null) {
+            for (List<Object> row : rows) {
+                if (row == null) {
+                    continue;
+                }
+                for (int i = 0; i < row.size(); i++) {
+                    if (i > 0) {
+                        csv.append(',');
+                    }
+                    Object cell = row.get(i);
+                    csv.append(escapeCsvField(cell != null ? String.valueOf(cell) : ""));
+                }
+                csv.append("\r\n");
+            }
+        }
+        return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String escapeCsvField(String value) {
+        String safe = StringUtils.defaultString(value);
+        if (safe.contains(",") || safe.contains("\"") || safe.contains("\n") || safe.contains("\r")) {
+            return "\"" + safe.replace("\"", "\"\"") + "\"";
+        }
+        return safe;
+    }
+
+    private SendResult sendEmailViaKafka(ReportRequest reportRequest,
+                                       ReportDefinition reportDefinition,
+                                       String recipientEmail,
+                                       EmailAttachment attachment,
+                                       int rowCount) {
+        if (kafkaTemplate == null || !hasValidEmail(recipientEmail)) {
+            return new SendResult("SKIPPED", kafkaTemplate == null ? "KafkaTemplate unavailable" : "Invalid recipient email");
+        }
+
+        RequestInfo requestInfo = reportRequest.getRequestInfo();
+        String tenantId = resolveTenantId(reportRequest.getTenantId());
+        Map<String, String> localizedTemplates = fetchLocalizationTemplates(requestInfo, tenantId);
+
+        String subjectTemplate = localizedTemplates.get(emailSubjectCode);
+        String bodyTemplate = localizedTemplates.get(emailBodyCode);
+
+        // Silent skip when localization templates are missing
+        if (StringUtils.isBlank(subjectTemplate) || StringUtils.isBlank(bodyTemplate)) {
+            return new SendResult("SKIPPED", "Localization template not configured");
+        }
+
+        User userInfo = requestInfo != null ? requestInfo.getUserInfo() : null;
+        boolean isCitizen = isCitizenUser(userInfo);
+        String fallbackUserName = isCitizen ? "Citizen" : "Employee";
+        String userName = (userInfo != null && StringUtils.isNotBlank(userInfo.getName()))
+                ? userInfo.getName()
+                : fallbackUserName;
+
+        String portalUrl = resolvePortalUrl(isCitizen);
+        DateSpan span = extractDateSpan(reportRequest.getSearchParams());
+        String fromDateStr = (span != null && span.fromDate != null) ? span.fromDate.toString() : "";
+        String toDateStr = (span != null && span.toDate != null) ? span.toDate.toString() : "";
+        String reportDisplayName = StringUtils.defaultIfBlank(reportDefinition.getReportName(), reportRequest.getReportName());
+
+        String subject = applyTemplatePlaceholders(subjectTemplate, userName, reportDisplayName,
+                fromDateStr, toDateStr, rowCount, portalUrl);
+        String body = applyTemplatePlaceholders(bodyTemplate, userName, reportDisplayName,
+                fromDateStr, toDateStr, rowCount, portalUrl);
+
+        Email email = Email.builder()
+                .emailTo(Collections.singleton(recipientEmail))
+                .subject(subject)
+                .body(body)
+                .isHTML(true)
+                .fileAttachments(Collections.singletonList(attachment))
+                .build();
+
+        EmailRequest emailRequest = EmailRequest.builder()
+                .requestInfo(requestInfo)
+                .email(email)
+                .build();
+
+        try {
+            kafkaTemplate.send(emailNotificationTopic, emailRequest);
+            return new SendResult("SENT", null);
+        } catch (Exception ex) {
+            log.error("Failed to publish report email request to Kafka topic {}: {}",
+                    emailNotificationTopic, ex.getMessage());
+            return new SendResult("FAILED", ex.getMessage());
+        }
+    }
+
+    private String applyTemplatePlaceholders(String template,
+                                             String userName,
+                                             String reportName,
+                                             String fromDate,
+                                             String toDate,
+                                             int rowCount,
+                                             String portalUrl) {
+        return StringUtils.defaultString(template)
+                .replace("{userName}", StringUtils.defaultString(userName))
+                .replace("{reportName}", StringUtils.defaultString(reportName))
+                .replace("{fromDate}", StringUtils.defaultString(fromDate))
+                .replace("{toDate}", StringUtils.defaultString(toDate))
+                .replace("{rowCount}", String.valueOf(rowCount))
+                .replace("{portalUrl}", StringUtils.defaultString(portalUrl));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, String> fetchLocalizationTemplates(RequestInfo requestInfo, String tenantId) {
+        Map<String, String> templates = new HashMap<>();
+        try {
+            String locTenantId = resolveLocalizationTenantId(tenantId);
+            String locale = resolveLocale(requestInfo);
+            String codes = emailSubjectCode + "," + emailBodyCode;
+
+            String uri = localizationHost + localizationContextPath + localizationSearchEndpoint
+                    + "?locale=" + locale
+                    + "&tenantId=" + locTenantId
+                    + "&module=" + localizationModule
+                    + "&codes=" + codes;
+
+            RequestInfoWrapper wrapper = new RequestInfoWrapper();
+            wrapper.setRequestInfo(requestInfo != null ? requestInfo : new RequestInfo());
+
+            String response = restTemplate.postForObject(uri, wrapper, String.class);
+            if (StringUtils.isBlank(response)) {
+                return templates;
+            }
+            List<Map<String, Object>> messages = JsonPath.read(response, "$.messages");
+            if (messages != null) {
+                for (Map<String, Object> msg : messages) {
+                    Object codeObj = msg.get("code");
+                    Object messageObj = msg.get("message");
+                    if (codeObj != null && messageObj != null) {
+                        templates.put(String.valueOf(codeObj), String.valueOf(messageObj));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Silently fall back when localization service or template is unavailable
+        }
+        return templates;
+    }
+
+    private String lookupEmailFromUserService(RequestInfo requestInfo, User userInfo, String tenantId) {
+        if (StringUtils.isBlank(userHost)) {
+            return null;
+        }
+        try {
+            Map<String, Object> searchReq = new HashMap<>();
+            searchReq.put("RequestInfo", requestInfo);
+            searchReq.put("tenantId", resolveTenantId(StringUtils.defaultIfBlank(userInfo.getTenantId(), tenantId)));
+            if (StringUtils.isNotBlank(userInfo.getUuid())) {
+                searchReq.put("uuid", Collections.singletonList(userInfo.getUuid()));
+            } else if (StringUtils.isNotBlank(userInfo.getUserName())) {
+                searchReq.put("userName", userInfo.getUserName());
+            } else {
+                return null;
+            }
+
+            String url = userHost + userSearchEndpoint;
+            String response = restTemplate.postForObject(url, searchReq, String.class);
+            if (StringUtils.isBlank(response)) {
+                return null;
+            }
+            Object emailObj = JsonPath.read(response, "$.user[0].emailId");
+            return emailObj != null ? String.valueOf(emailObj) : null;
+        } catch (Exception ex) {
+            log.debug("Could not fetch user email from user service: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    public boolean hasValidEmail(String email) {
+        return StringUtils.isNotBlank(email) && EMAIL_PATTERN.matcher(email.trim()).matches();
+    }
+
+    private boolean isCitizenUser(User userInfo) {
+        if (userInfo == null) {
+            return false;
+        }
+        if (CITIZEN_TYPE.equalsIgnoreCase(userInfo.getType())) {
+            return true;
+        }
+        if (userInfo.getRoles() != null) {
+            for (Role role : userInfo.getRoles()) {
+                if (role != null && CITIZEN_TYPE.equalsIgnoreCase(role.getCode())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private String resolvePortalUrl(boolean isCitizen) {
+        String base = StringUtils.defaultString(uiAppHost);
+        if (!base.isEmpty() && !base.endsWith("/")) {
+            base = base + "/";
+        }
+        return base + (isCitizen ? StringUtils.defaultString(citizenLoginPath) : StringUtils.defaultString(employeeLoginPath));
+    }
+
+    private String resolveLocalizationTenantId(String tenantId) {
+        String safeTenant = resolveTenantId(tenantId);
+        if (localizationStateLevel && safeTenant.contains(".")) {
+            String[] parts = safeTenant.split("\\.");
+            if (parts.length > 0 && StringUtils.isNotBlank(parts[0])) {
+                return parts[0];
+            }
+        }
+        return safeTenant;
+    }
+
+    private String resolveLocale(RequestInfo requestInfo) {
+        if (requestInfo != null && StringUtils.isNotBlank(requestInfo.getMsgId())) {
+            String[] parts = requestInfo.getMsgId().split("\\|");
+            if (parts.length >= 2 && StringUtils.isNotBlank(parts[1])) {
+                return parts[1].trim();
+            }
+        }
+        return DEFAULT_LOCALE;
+    }
+
+    private String resolveTenantId(String tenantId) {
+        return StringUtils.isNotBlank(tenantId) ? tenantId : stateLevelTenantId;
+    }
+
+    private String sanitizeFileName(String name) {
+        String safe = StringUtils.defaultIfBlank(name, "report");
+        return safe.replaceAll("[^a-zA-Z0-9._-]", "_");
+    }
+
+    private DateSpan extractDateSpan(List<SearchParam> searchParams) {
+        LocalDate fromDate = null;
+        LocalDate toDate = null;
+
+        for (SearchParam param : searchParams) {
+            if (param == null || param.getName() == null || param.getInput() == null) {
+                continue;
+            }
+            String lowerName = param.getName().trim().toLowerCase(Locale.ROOT);
+            if (FROM_DATE_PARAM_NAMES.contains(lowerName)) {
+                fromDate = parseToLocalDate(param.getInput());
+            } else if (TO_DATE_PARAM_NAMES.contains(lowerName)) {
+                toDate = parseToLocalDate(param.getInput());
+            }
+        }
+        if (fromDate == null || toDate == null) {
+            return null;
+        }
+        return new DateSpan(fromDate, toDate);
+    }
+
+    /**
+     * Parses epoch milliseconds/seconds or common date strings into LocalDate in the configured timezone.
+     */
+    LocalDate parseToLocalDate(Object input) {
+        if (input == null) {
+            return null;
+        }
+        ZoneId zoneId = TimeZone.getTimeZone(StringUtils.defaultIfBlank(timezone, "UTC")).toZoneId();
+        if (input instanceof Number) {
+            return epochToLocalDate(((Number) input).longValue(), zoneId);
+        }
+        String text = String.valueOf(input).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        if (text.matches("^-?\\d+$")) {
+            return epochToLocalDate(Long.parseLong(text), zoneId);
+        }
+        for (DateTimeFormatter formatter : SUPPORTED_DATE_FORMATTERS) {
+            try {
+                return LocalDate.parse(text, formatter);
+            } catch (DateTimeParseException ignored) {
+                // Try next supported format
+            }
+        }
+        try {
+            return OffsetDateTime.parse(text).atZoneSameInstant(zoneId).toLocalDate();
+        } catch (DateTimeParseException ignored) {
+            log.debug("Unable to parse date parameter value '{}' for range check", text);
+            return null;
+        }
+    }
+
+    private LocalDate epochToLocalDate(long rawEpoch, ZoneId zoneId) {
+        long epochMillis = Math.abs(rawEpoch) < 100_000_000_000L ? rawEpoch * 1000L : rawEpoch;
+        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate();
+    }
+
+    private static final class DateSpan {
+        private final LocalDate fromDate;
+        private final LocalDate toDate;
+
+        private DateSpan(LocalDate fromDate, LocalDate toDate) {
+            this.fromDate = fromDate;
+            this.toDate = toDate;
+        }
+    }
+
+    private static final class PreparedAttachment {
+        private final EmailAttachment attachment;
+        private final Long payloadSizeBytes;
+        private final Boolean compressed;
+
+        private PreparedAttachment(EmailAttachment attachment, Long payloadSizeBytes, Boolean compressed) {
+            this.attachment = attachment;
+            this.payloadSizeBytes = payloadSizeBytes;
+            this.compressed = compressed;
+        }
+    }
+
+    private static final class SendResult {
+        private final String status;
+        private final String errorMessage;
+
+        private SendResult(String status, String errorMessage) {
+            this.status = status;
+            this.errorMessage = errorMessage;
+        }
+    }
+}

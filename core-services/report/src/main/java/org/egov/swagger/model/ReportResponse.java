@@ -2,6 +2,7 @@ package org.egov.swagger.model;
 
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 
@@ -47,6 +48,30 @@ public class ReportResponse {
 
     @JsonProperty("reportData")
     private List<List<Object>> reportData = new ArrayList<List<Object>>();
+
+    @JsonProperty("message")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String message = null;
+
+    @JsonProperty("emailQueued")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean emailQueued = null;
+
+    public String getMessage() {
+        return message;
+    }
+
+    public void setMessage(String message) {
+        this.message = message;
+    }
+
+    public Boolean getEmailQueued() {
+        return emailQueued;
+    }
+
+    public void setEmailQueued(Boolean emailQueued) {
+        this.emailQueued = emailQueued;
+    }
 
 
     public ReportResponse reportHeader(List<ColumnDetail> reportHeader) {

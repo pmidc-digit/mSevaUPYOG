@@ -2,6 +2,7 @@ package org.egov.web.notification.mail.service;
 
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -109,7 +110,11 @@ public class ExternalEmailService implements EmailService {
                 email.setEmailTo(overrideTo);
             }
 
-            if (email.isHTML()) {
+            boolean hasAnyAttachment = !CollectionUtils.isEmpty(email.getFileAttachments())
+                    || !CollectionUtils.isEmpty(email.getAttachments())
+                    || !CollectionUtils.isEmpty(email.getInlineAttachments());
+
+            if (email.isHTML() || hasAnyAttachment) {
                 sendHTMLEmail(email);
             } else {
                 sendTextEmail(email);
@@ -212,14 +217,19 @@ public class ExternalEmailService implements EmailService {
             helper.setBcc(email.getEmailBcc().toArray(new String[0]));
         }
         helper.setSubject(email.getSubject());
-        helper.setText(email.getBody(), true);
+        helper.setText(email.getBody(), email.isHTML());
 
         // 1. Process NEW Inline Images (For eChallan)
         if (!CollectionUtils.isEmpty(email.getInlineAttachments())) {
             processInlineAttachments(email.getInlineAttachments(), helper);
         }
 
-        // 2. Process LEGACY String Attachments (For PT, TL, WS, etc.)
+        // 2. Process Direct / Base64 File Attachments (For Report service, etc.)
+        if (!CollectionUtils.isEmpty(email.getFileAttachments())) {
+            processFileAttachments(email.getFileAttachments(), helper);
+        }
+
+        // 3. Process LEGACY String Attachments (For PT, TL, WS, etc.)
         if (!CollectionUtils.isEmpty(email.getAttachments())) {
             processLegacyAttachments(email.getAttachments(), helper);
         }
@@ -261,6 +271,34 @@ public class ExternalEmailService implements EmailService {
                 }
             } catch (Exception e) {
                 log.error("Failed to process inline attachment: " + attachment.getUrl(), e);
+            }
+        }
+    }
+
+    // --- FOR DIRECT BASE64 FILE ATTACHMENTS ---
+    private void processFileAttachments(List<EmailAttachment> fileAttachments, MimeMessageHelper helper) {
+        for (EmailAttachment attachment : fileAttachments) {
+            if (attachment == null) {
+                continue;
+            }
+            try {
+                if (attachment.getBase64Content() != null && !attachment.getBase64Content().trim().isEmpty()) {
+                    byte[] bytes = Base64.getDecoder().decode(attachment.getBase64Content().trim());
+                    if (bytes.length > 0) {
+                        String fileName = (attachment.getFileName() != null && !attachment.getFileName().trim().isEmpty())
+                                ? attachment.getFileName().trim()
+                                : "attachment.csv";
+                        String mimeType = (attachment.getMimeType() != null && !attachment.getMimeType().trim().isEmpty())
+                                ? attachment.getMimeType().trim()
+                                : "application/octet-stream";
+                        helper.addAttachment(fileName, new ByteArrayResource(bytes), mimeType);
+                        log.info("Attached Base64 file: {} ({} bytes)", fileName, bytes.length);
+                    }
+                } else if (attachment.getUrl() != null && !attachment.getUrl().trim().isEmpty()) {
+                    processLegacyAttachments(java.util.Collections.singletonList(attachment.getUrl()), helper);
+                }
+            } catch (Exception e) {
+                log.error("Failed to process file attachment: " + attachment.getFileName(), e);
             }
         }
     }

@@ -281,7 +281,7 @@ public class InboxService {
 
         boolean isPunjabCrossTenant = criteria.getTenantId() != null
                 && criteria.getTenantId().equalsIgnoreCase("pb.punjab")
-                && (moduleName.equalsIgnoreCase("layout-service") || moduleName.equalsIgnoreCase("clu-service") || moduleName.equalsIgnoreCase("bpa-service") || moduleName.equalsIgnoreCase("bpa-services") || moduleName.equalsIgnoreCase("bpa") || moduleName.equalsIgnoreCase(BPA) || moduleName.equalsIgnoreCase("noc-service"));
+                && (moduleName.equalsIgnoreCase("layout-service") || moduleName.equalsIgnoreCase("clu-service") || moduleName.equalsIgnoreCase("bpa-service") || moduleName.equalsIgnoreCase("bpa-services") || moduleName.equalsIgnoreCase("bpa") || moduleName.equalsIgnoreCase(BPA) || moduleName.equalsIgnoreCase("noc-service") || moduleName.equalsIgnoreCase(BPAREG));
 
         // Fetch full status count map for the UI.
         // Citizen inbox uses a searcher-based path (multi-tenant, by applicationNo);
@@ -402,7 +402,11 @@ public class InboxService {
         moduleSearchCriteria.put("tenantId", criteria.getTenantId());
 
         JSONArray businessObjects =
-                fetchModuleObjects(moduleSearchCriteria, businessServiceName, criteria.getTenantId(), requestInfo, srvMap);
+                (isPunjabCrossTenant && BPAREG.equalsIgnoreCase(moduleName))
+                        ? fetchBparegCrossTenantModuleObjects(
+                                moduleSearchCriteria, businessServiceName, criteria.getTenantId(),
+                                requestInfo, srvMap, crossTenantApplns, processInstanceMap)
+                        : fetchModuleObjects(moduleSearchCriteria, businessServiceName, criteria.getTenantId(), requestInfo, srvMap);
 
         Map<String, Object> businessMap =
                 StreamSupport.stream(businessObjects.spliterator(), false)
@@ -696,11 +700,13 @@ public class InboxService {
                     // searcher call that would again deliver thousands of rows.
                     // The requested page window is then applied in Java before the results
                     // flow through to the workflow and BPA-service calls.
-                    List<Map<String, String>> allCrossTenantApplns =
-                            (prefetchedCrossTenantApplns != null)
+                    List<Map<String, String>> allCrossTenantApplns = filterCrossTenantApplnsByStatus(
+                            prefetchedCrossTenantApplns != null
                                     ? prefetchedCrossTenantApplns
                                     : bpaInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(
-                                            criteria, statusIdNameStringMap, requestInfo);
+                                            criteria, statusIdNameStringMap, requestInfo),
+                            statusIdNameStringMap,
+                            prefetchedCrossTenantApplns != null);
 
                     if (!CollectionUtils.isEmpty(allCrossTenantApplns)) {
                         int pageOffset = criteria.getOffset() != null ? criteria.getOffset() : 0;
@@ -724,6 +730,35 @@ public class InboxService {
                 break;
 
             case "bpareg":
+                if (criteria.getTenantId() != null && criteria.getTenantId().equalsIgnoreCase("pb.punjab")) {
+                    List<Map<String, String>> allCrossTenantApplns = filterCrossTenantApplnsByStatus(
+                            prefetchedCrossTenantApplns != null
+                                    ? prefetchedCrossTenantApplns
+                                    : tlInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(
+                                            criteria, statusIdNameStringMap, requestInfo),
+                            statusIdNameStringMap,
+                            prefetchedCrossTenantApplns != null);
+                    if (!CollectionUtils.isEmpty(allCrossTenantApplns)) {
+                        int pageOffset = criteria.getOffset() != null ? criteria.getOffset() : 0;
+                        int pageLimit  = criteria.getLimit()  != null ? criteria.getLimit()  : 10;
+                        int fromIdx = Math.min(pageOffset, allCrossTenantApplns.size());
+                        int toIdx   = Math.min(pageOffset + pageLimit, allCrossTenantApplns.size());
+                        List<Map<String, String>> pagedApplns = allCrossTenantApplns.subList(fromIdx, toIdx);
+
+                        applicationNumbers = pagedApplns.stream()
+                                .map(m -> m.get("applicationno"))
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toList());
+                        crossTenantApplns.addAll(pagedApplns);
+                    }
+                    if (!CollectionUtils.isEmpty(applicationNumbers))
+                        moduleSearchCriteria.put(APPLICATION_NUMBER_PARAM, applicationNumbers);
+                } else {
+                    applicationNumbers = tlInboxFilterService.fetchApplicationNumbersFromSearcher(
+                            criteria, statusIdNameStringMap, requestInfo);
+                }
+                break;
+
             case TL:
                 applicationNumbers = tlInboxFilterService.fetchApplicationNumbersFromSearcher(
                         criteria, statusIdNameStringMap, requestInfo);
@@ -2701,8 +2736,92 @@ public class InboxService {
         } else if ("noc-service".equalsIgnoreCase(moduleName)) {
             tenantWiseApplns = nocInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(
                     unpaginatedCriteria, new HashMap<>(allActionableStatuses), requestInfo);
+        } else if (BPAREG.equalsIgnoreCase(moduleName)) {
+            tenantWiseApplns = tlInboxFilterService.fetchTenantWiseApplicationNumbersFromSearcher(
+                    unpaginatedCriteria, new HashMap<>(allActionableStatuses), requestInfo);
         }
         return tenantWiseApplns != null ? tenantWiseApplns : Collections.emptyList();
+    }
+
+    /**
+     * Filters prefetched cross-tenant rows by status_id against {@code statusIdNameStringMap}
+     * (matching either status UUID key or applicationStatus name).
+     */
+    private List<Map<String, String>> filterCrossTenantApplnsByStatus(
+            List<Map<String, String>> rows,
+            Map<String, String> statusIdNameStringMap,
+            boolean applyFilter) {
+        if (!applyFilter || CollectionUtils.isEmpty(rows)) {
+            return rows;
+        }
+        if (CollectionUtils.isEmpty(statusIdNameStringMap)) {
+            return Collections.emptyList();
+        }
+        return rows.stream()
+                .filter(row -> {
+                    String rowStatusId = row.get("status_id");
+                    if (rowStatusId == null) {
+                        return false;
+                    }
+                    if (statusIdNameStringMap.containsKey(rowStatusId)) {
+                        return true;
+                    }
+                    return statusIdNameStringMap.values().stream()
+                            .anyMatch(statusName -> rowStatusId.equalsIgnoreCase(statusName));
+                })
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Fetches BPAREG module objects per ULB tenant because tl-services filters strictly
+     * by exact {@code tl.tenantid = ?}.
+     */
+    private JSONArray fetchBparegCrossTenantModuleObjects(
+            HashMap moduleSearchCriteria,
+            List<String> businessServiceName,
+            String defaultTenantId,
+            RequestInfo requestInfo,
+            Map<String, String> srvMap,
+            List<Map<String, String>> crossTenantApplns,
+            Map<String, ProcessInstance> processInstanceMap) {
+
+        if (CollectionUtils.isEmpty(crossTenantApplns) || CollectionUtils.isEmpty(processInstanceMap)) {
+            return new JSONArray();
+        }
+
+        Map<String, List<String>> tenantToAppNos = new LinkedHashMap<>();
+        for (Map<String, String> row : crossTenantApplns) {
+            String tenant = row.get("tenantid");
+            String appNo = row.get("applicationno");
+            if (tenant != null && appNo != null && processInstanceMap.containsKey(appNo)) {
+                tenantToAppNos.computeIfAbsent(tenant, k -> new ArrayList<>()).add(appNo);
+            }
+        }
+
+        if (tenantToAppNos.isEmpty()) {
+            return fetchModuleObjects(moduleSearchCriteria, businessServiceName, defaultTenantId, requestInfo, srvMap);
+        }
+
+        String applNosParam = srvMap.get("applNosParam");
+        Object originalTenant = moduleSearchCriteria.get("tenantId");
+        Object originalAppNos = moduleSearchCriteria.get(applNosParam);
+
+        JSONArray merged = new JSONArray();
+        for (Map.Entry<String, List<String>> entry : tenantToAppNos.entrySet()) {
+            moduleSearchCriteria.put("tenantId", entry.getKey());
+            moduleSearchCriteria.put(applNosParam, entry.getValue());
+            JSONArray ulbObjects = fetchModuleObjects(
+                    moduleSearchCriteria, businessServiceName, entry.getKey(), requestInfo, srvMap);
+            if (ulbObjects != null) {
+                for (int i = 0; i < ulbObjects.length(); i++) {
+                    merged.put(ulbObjects.get(i));
+                }
+            }
+        }
+
+        moduleSearchCriteria.put("tenantId", originalTenant);
+        moduleSearchCriteria.put(applNosParam, originalAppNos);
+        return merged;
     }
 
     /**

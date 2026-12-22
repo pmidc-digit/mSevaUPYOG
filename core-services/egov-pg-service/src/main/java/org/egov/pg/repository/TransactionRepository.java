@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Repository
 @Slf4j
@@ -56,6 +57,24 @@ public class TransactionRepository {
         String query = TransactionQueryBuilder.getPaymentSearchQueryByCreatedTimeRangeWithBillStatus(transactionCriteria, startTime, endTime, params);
         log.debug(query);
         return jdbcTemplate.query(query, params.toArray(), rowMapper);
+    }
+
+    public int updateReconciliationAttempts(String txnId) {
+
+        Long currentTime = System.currentTimeMillis();
+
+        return jdbcTemplate.update(
+                TransactionQueryBuilder.UPSERT_RECONCILIATION_ATTEMPTS,
+                UUID.randomUUID().toString(),
+                txnId,
+                currentTime,
+                currentTime,
+                currentTime
+        );
+    }
+
+    public int updateBillExpiryDate(Long expiryDate, String billId, String consumerCode) {
+        return jdbcTemplate.update(TransactionQueryBuilder.UPDATE_BILL_EXPIRY_DATE, expiryDate, billId, consumerCode);
     }
 
 }

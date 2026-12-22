@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.RowMapper;
 
 import java.io.IOException;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.List;
 
@@ -76,6 +77,7 @@ public class TransactionRowMapper implements RowMapper<Transaction> {
                 .gatewayStatusMsg(resultSet.getString("gateway_status_msg"))
                 .receipt(resultSet.getString("receipt"))
                 .consumerCode(resultSet.getString("consumer_code"))
+                .reconciliationAttempts(hasColumn(resultSet, "attempt_count")? resultSet.getInt("attempt_count") : 0)
                 .additionalDetails(additionalDetails)
                 .taxAndPayments(taxAndPayments)
                 .auditDetails(auditDetails)
@@ -89,5 +91,17 @@ public class TransactionRowMapper implements RowMapper<Transaction> {
         } catch (SQLException e) {
             return null;
         }
+    }
+
+    private boolean hasColumn(ResultSet rs, String columnName)
+            throws SQLException {
+        ResultSetMetaData metaData = rs.getMetaData();
+
+        for (int i = 1; i <= metaData.getColumnCount(); i++) {
+            if (columnName.equalsIgnoreCase(metaData.getColumnLabel(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

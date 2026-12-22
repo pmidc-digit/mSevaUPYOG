@@ -17,10 +17,27 @@ class TransactionQueryBuilder {
     private static final String SEARCH_TXN_BILLSTATUS_SQL = "SELECT pg.txn_id, pg.txn_amount, pg.txn_status, pg.txn_status_msg, " +
             "pg.gateway, pg.module, pg.consumer_code, pg.bill_id, pg.product_info, pg.user_uuid, pg.user_name, pg" +
             ".mobile_number, pg.email_id, pg.name, pg.user_tenant_id, pg.tenant_id, pg.gateway_txn_id, pg.gateway_payment_mode, " +
-            "pg.gateway_status_code, pg.gateway_status_msg, pg.receipt, pg.additional_details, bill.status as bill_status, pg.created_by, pg" +
-            ".created_time, pg.last_modified_by, pg.last_modified_time " +
+            "pg.gateway_status_code, pg.gateway_status_msg, pg.receipt, pg.additional_details, bill.status as bill_status, COALESCE(ra.attempt_count, 0) AS attempt_count, " +
+            "pg.created_by, pg.created_time, pg.last_modified_by, pg.last_modified_time " +
             "FROM eg_pg_transactions pg "+
-            "join egbs_bill_v1 as bill on pg.bill_id=bill.id  ";
+            "join egbs_bill_v1 as bill on pg.bill_id=bill.id  " +
+            "LEFT JOIN eg_pg_reconciliation_attempts ra ON pg.txn_id = ra.txn_id ";
+
+    public static final String UPSERT_RECONCILIATION_ATTEMPTS =
+            "INSERT INTO eg_pg_reconciliation_attempts " +
+                    "(id, txn_id, attempt_count, last_attempt_time, created_time, last_modified_time) " +
+                    "VALUES (?, ?, 1, ?, ?, ?) " +
+                    "ON CONFLICT (txn_id) DO UPDATE SET " +
+                    "attempt_count = eg_pg_reconciliation_attempts.attempt_count + 1, " +
+                    "last_attempt_time = EXCLUDED.last_attempt_time, " +
+                    "last_modified_time = EXCLUDED.last_modified_time " +
+                    "WHERE eg_pg_reconciliation_attempts.attempt_count < 3";
+
+    public static final String UPDATE_BILL_EXPIRY_DATE =
+            "UPDATE egbs_billdetail_v1 " +
+                    "SET expirydate = ? " +
+                    "WHERE billid = ? " +
+                    "AND consumercode = ?";
 
     private TransactionQueryBuilder() {
     }

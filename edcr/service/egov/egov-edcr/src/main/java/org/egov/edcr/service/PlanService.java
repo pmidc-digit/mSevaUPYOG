@@ -66,6 +66,7 @@ import org.egov.edcr.utility.DcrConstants;
 import org.egov.infra.config.core.ApplicationThreadLocals;
 import org.egov.infra.custom.CustomImplProvider;
 import org.egov.infra.filestore.entity.FileStoreMapper;
+import org.egov.infra.filestore.repository.FileStoreMapperRepository;
 import org.egov.infra.filestore.service.FileStoreService;
 import org.egov.infra.microservice.models.RequestInfo;
 import org.egov.infra.microservice.models.Role;
@@ -107,6 +108,10 @@ public class PlanService {
     
     @Autowired
     private BpaMdmsUtil bpaMdmsUtil;
+    
+    
+    @Autowired
+    private FileStoreMapperRepository fileStoreMapperRepository;
     
     @Autowired
     private PlanReportServiceV2 planReportServiceV2;
@@ -452,6 +457,10 @@ public class PlanService {
         	        throw new IllegalArgumentException(
         	                "Control Sheet file is required when Site Reserved and Approved Control Sheet are selected");
         	    }
+        	    
+        	    // remove unwanted errors only in case of controlSheet 
+        	    removeControlSheetError(plan);
+        	    
         	    if (plan.getErrors() != null && !plan.getErrors().isEmpty()) {
         	        reportStream = generateReport(plan, amd, dcrApplication);
         	        saveOutputReport(dcrApplication, reportStream, plan);
@@ -541,7 +550,65 @@ public class PlanService {
         return plan;
     }
 
-    public void savePlanDetail(Plan plan, EdcrApplicationDetail detail) {
+    private void removeControlSheetError(Plan plan) {
+        if (plan == null || plan.getErrors() == null || plan.getErrors().isEmpty()) {
+            return;
+        }
+
+        // Ye errors control sheet ke case mein bhi rehne chahiye
+        final String[] protectedKeys = { "units not in meters", "not authorized to scrutinize", "invalid ulb",
+                "invalid source", "invalid plot area", "plot_area", "road_type not provided" };
+
+        // Sirf in topics ke errors hatenge
+        final String[] removableTopics = {
+                "setback", "set back",
+                "stair",                    // general stair, fire stair
+                "ramp",
+                "height",                   // floor height, building height
+                "parking",
+                "ventilation",
+                "color mismatch", "color code",
+                "overlap",
+                "not properly on",          // "Points of ... not properly on PLOT_BOUNDARY"
+                "polyline width",           // flight/landing polyline width
+                "maximum permitted is"      // "Maximum permitted is 15, but provided is 22"
+        };
+
+        java.util.Map<String, String> errors = plan.getErrors();
+        java.util.List<String> keysToRemove = new java.util.ArrayList<>();
+
+        for (java.util.Map.Entry<String, String> entry : errors.entrySet()) {
+            String key = entry.getKey() == null ? "" : entry.getKey().toLowerCase();
+            String msg = entry.getValue() == null ? "" : entry.getValue().toLowerCase();
+            String text = key + " " + msg;
+
+            boolean isProtected = false;
+            for (String p : protectedKeys) {
+                if (key.contains(p)) {
+                    isProtected = true;
+                    break;
+                }
+            }
+            if (isProtected) {
+                continue;
+            }
+
+            for (String topic : removableTopics) {
+                if (text.contains(topic)) {
+                    keysToRemove.add(entry.getKey());
+                    break;
+                }
+            }
+        }
+
+        for (String k : keysToRemove) {
+            errors.remove(k);
+        }
+        LOG.info("Control sheet case: removed {} drawing-detail error(s): {}", keysToRemove.size(), keysToRemove);
+    }
+
+
+	public void savePlanDetail(Plan plan, EdcrApplicationDetail detail) {
 
         if (LOG.isInfoEnabled())
             LOG.info("*************Before serialization******************");
@@ -827,13 +894,21 @@ public class PlanService {
     
     @Transactional
     public void saveOutputReportV2(EdcrApplication edcrApplication, InputStream reportOutputStream, Plan plan) {
-        FileStoreMapper fileStoreMapper = new FileStoreMapper(plan.getEdcrRequest().getControlSheet(),
-        		edcrApplication.getControlSheetFile().getOriginalFilename());
-        fileStoreMapper.setFileStoreId(plan.getEdcrRequest().getControlSheet());
-        fileStoreMapper.setTenantId(plan.getEdcrRequest().getTenantId());
-        
-        LOG.info("FileStoreId : {}", fileStoreMapper.getFileStoreId());
-        LOG.info("TenantId    : {}", fileStoreMapper.getTenantId());
+        String controlSheetId = plan.getEdcrRequest().getControlSheet();
+
+        // null, "" or spaces: store the uploaded file, get a new ID and save it
+        if (StringUtils.isBlank(controlSheetId)) {
+            saveOutputReport(edcrApplication, reportOutputStream, plan);
+            return;
+        }
+
+        // ID received: reuse its row if it exists, otherwise map it to a new object
+        FileStoreMapper fileStoreMapper = fileStoreMapperRepository.findByFileStoreId(controlSheetId);
+        if (fileStoreMapper == null) {
+            fileStoreMapper = new FileStoreMapper(controlSheetId,
+                    edcrApplication.getControlSheetFile().getOriginalFilename());
+            fileStoreMapper.setTenantId(plan.getEdcrRequest().getTenantId());
+        }
 
         buildDocuments(edcrApplication, null, fileStoreMapper, plan);
 

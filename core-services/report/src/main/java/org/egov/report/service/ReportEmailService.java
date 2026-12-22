@@ -4,6 +4,23 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.DataFormat;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.streaming.SXSSFSheet;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.request.Role;
 import org.egov.common.contract.request.User;
@@ -28,11 +45,13 @@ import org.springframework.web.client.RestTemplate;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
@@ -70,6 +89,9 @@ public class ReportEmailService {
     private static final String DEFAULT_LOCALE = "en_IN";
     private static final String CITIZEN_TYPE = "CITIZEN";
     private static final long BYTES_PER_MB = 1024L * 1024L;
+    private static final String XLSX_MIME_TYPE =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static final String LOGO_CONTENT_ID = "msevaLogo";
 
     private final ReportDataHelper reportDataHelper;
     private final RestTemplate restTemplate;
@@ -128,11 +150,14 @@ public class ReportEmailService {
     @Value("${egov.ui.app.host:https://mseva.lgpunjab.gov.in/}")
     private String uiAppHost;
 
-    @Value("${egov.ui.citizen.login.path:citizen/user/login}")
+    @Value("${egov.ui.citizen.login.path:digit-ui/citizen/login}")
     private String citizenLoginPath;
 
-    @Value("${egov.ui.employee.login.path:employee/user/login}")
+    @Value("${egov.ui.employee.login.path:digit-ui/employee/user/login}")
     private String employeeLoginPath;
+
+    @Value("${report.email.logo.url:https://mseva.lgpunjab.gov.in/digit-ui/mseva-punjab-logo.jpeg}")
+    private String emailLogoUrl;
 
     @Value("${state.level.tenant.id:pb}")
     private String stateLevelTenantId;
@@ -354,13 +379,21 @@ public class ReportEmailService {
             List<List<Object>> rows = reportDataHelper.extractTabularRows(columns, maps);
             rowCount = rows.size();
 
-            byte[] csvBytes = buildCsvBytes(columns, rows);
-            String baseName = sanitizeFileName(reportDefinition.getReportName()) + "_" + System.currentTimeMillis();
-            String csvFileName = baseName + ".csv";
+            String effectiveModule = StringUtils.defaultIfBlank(moduleName, reportDefinition.getModuleName());
+            List<String> resolvedHeaders = resolveColumnHeaders(
+                    columns, reportRequest.getRequestInfo(),
+                    resolveTenantId(reportRequest.getTenantId()), effectiveModule);
+            String userName = resolveRecipientDisplayName(reportRequest.getRequestInfo());
 
-            PreparedAttachment prepared = prepareAttachmentWithMeta(csvFileName, baseName + ".zip", csvBytes);
+            byte[] excelBytes = buildExcelBytes(
+                    resolvedHeaders, columns, rows, reportDefinition, reportRequest, effectiveModule, userName);
+            String baseName = sanitizeFileName(reportDefinition.getReportName()) + "_" + System.currentTimeMillis();
+            String excelFileName = baseName + ".xlsx";
+
+            PreparedAttachment prepared = prepareAttachmentWithMeta(
+                    excelFileName, baseName + ".zip", excelBytes, XLSX_MIME_TYPE);
             if (prepared.attachment == null) {
-                updateAuditOutcome(auditLogId, "SKIPPED", rowCount, csvFileName,
+                updateAuditOutcome(auditLogId, "SKIPPED", rowCount, excelFileName,
                         prepared.payloadSizeBytes, prepared.compressed,
                         "Attachment size exceeded maxAttachmentMb limit");
                 return;
@@ -395,27 +428,30 @@ public class ReportEmailService {
     }
 
     /**
-     * Compresses CSV bytes into a ZIP archive when size exceeds compressThresholdMb,
+     * Compresses attachment bytes into a ZIP archive when size exceeds compressThresholdMb,
      * enforces maxAttachmentMb, and encodes the payload as Base64.
      */
-    EmailAttachment prepareAttachment(String csvFileName, String zipFileName, byte[] csvBytes) throws IOException {
-        return prepareAttachmentWithMeta(csvFileName, zipFileName, csvBytes).attachment;
+    EmailAttachment prepareAttachment(String rawFileName, String zipFileName, byte[] rawBytes) throws IOException {
+        return prepareAttachmentWithMeta(rawFileName, zipFileName, rawBytes, XLSX_MIME_TYPE).attachment;
     }
 
-    private PreparedAttachment prepareAttachmentWithMeta(String csvFileName, String zipFileName, byte[] csvBytes) throws IOException {
-        byte[] payloadBytes = csvBytes;
-        String fileName = csvFileName;
-        String mimeType = "text/csv";
+    private PreparedAttachment prepareAttachmentWithMeta(String rawFileName,
+                                                         String zipFileName,
+                                                         byte[] rawBytes,
+                                                         String defaultMimeType) throws IOException {
+        byte[] payloadBytes = rawBytes;
+        String fileName = rawFileName;
+        String mimeType = defaultMimeType;
         boolean compressed = false;
 
         long compressThresholdBytes = compressThresholdMb > 0 ? compressThresholdMb * BYTES_PER_MB : Long.MAX_VALUE;
-        if (csvBytes.length > compressThresholdBytes) {
-            payloadBytes = compressToZip(csvFileName, csvBytes);
+        if (rawBytes.length > compressThresholdBytes) {
+            payloadBytes = compressToZip(rawFileName, rawBytes);
             fileName = zipFileName;
             mimeType = "application/zip";
             compressed = true;
             log.info("Compressed report {} from {} bytes to {} bytes ({})",
-                    csvFileName, csvBytes.length, payloadBytes.length, zipFileName);
+                    rawFileName, rawBytes.length, payloadBytes.length, zipFileName);
         }
 
         long maxAllowedBytes = maxAttachmentMb > 0 ? maxAttachmentMb * BYTES_PER_MB : Long.MAX_VALUE;
@@ -432,6 +468,273 @@ public class ReportEmailService {
                 .base64Content(base64)
                 .build();
         return new PreparedAttachment(attachment, (long) payloadBytes.length, compressed);
+    }
+
+    /**
+     * Resolves human-readable column headers from egov-localization, falling back to humanized labels.
+     */
+    List<String> resolveColumnHeaders(List<SourceColumn> columns,
+                                      RequestInfo requestInfo,
+                                      String tenantId,
+                                      String moduleName) {
+        List<String> headers = new ArrayList<>();
+        if (columns == null || columns.isEmpty()) {
+            return headers;
+        }
+
+        List<String> codesToLookup = new ArrayList<>();
+        for (SourceColumn col : columns) {
+            if (col != null && StringUtils.isNotBlank(col.getLabel())) {
+                codesToLookup.add(col.getLabel().trim());
+            }
+        }
+
+        Map<String, String> localized = new HashMap<>();
+        if (StringUtils.isNotBlank(moduleName)) {
+            localized.putAll(fetchLocalizationCodes(requestInfo, tenantId, moduleName, codesToLookup));
+        }
+        // Also check common fallback report module if any codes remain unresolved
+        if (localized.size() < codesToLookup.size() && StringUtils.isNotBlank(localizationModule)
+                && !localizationModule.equals(moduleName)) {
+            localized.putAll(fetchLocalizationCodes(requestInfo, tenantId, localizationModule, codesToLookup));
+        }
+
+        for (SourceColumn col : columns) {
+            if (col == null) {
+                headers.add("");
+                continue;
+            }
+            String rawLabel = StringUtils.defaultIfBlank(col.getLabel(), col.getName());
+            String translated = localized.get(rawLabel);
+            if (StringUtils.isNotBlank(translated)) {
+                headers.add(translated.trim());
+            } else {
+                headers.add(humanizeColumnLabel(rawLabel, col.getName()));
+            }
+        }
+        return headers;
+    }
+
+    /**
+     * Converts raw localization keys (e.g., reports.pt.receiptNo) or camelCase column names
+     * into readable Title Case headings when no localization entry exists.
+     */
+    String humanizeColumnLabel(String rawLabel, String fallbackName) {
+        String candidate = StringUtils.isNotBlank(rawLabel) ? rawLabel.trim() : StringUtils.defaultString(fallbackName);
+        if (candidate.contains(".")) {
+            candidate = candidate.substring(candidate.lastIndexOf('.') + 1);
+        }
+        candidate = candidate.replace('_', ' ');
+        // Split camelCase boundaries (e.g., receiptDate -> receipt Date)
+        candidate = candidate.replaceAll("([a-z0-9])([A-Z])", "$1 $2");
+        String[] words = candidate.trim().split("\\s+");
+        StringBuilder formatted = new StringBuilder();
+        for (String word : words) {
+            if (word.isEmpty()) {
+                continue;
+            }
+            if (formatted.length() > 0) {
+                formatted.append(' ');
+            }
+            formatted.append(Character.toUpperCase(word.charAt(0)));
+            if (word.length() > 1) {
+                formatted.append(word.substring(1));
+            }
+        }
+        return formatted.toString();
+    }
+
+    /**
+     * Builds a formatted, multi-sheet Excel (.xlsx) workbook with auto-sized columns,
+     * styled headers, proper numeric formatting, and a Summary metadata tab.
+     */
+    byte[] buildExcelBytes(List<String> headers,
+                           List<SourceColumn> columns,
+                           List<List<Object>> rows,
+                           ReportDefinition reportDefinition,
+                           ReportRequest reportRequest,
+                           String moduleName,
+                           String requestedBy) throws IOException {
+        SXSSFWorkbook workbook = new SXSSFWorkbook(200);
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            SXSSFSheet dataSheet = workbook.createSheet("Report Data");
+            dataSheet.createFreezePane(0, 1);
+
+            CellStyle headerStyle = createHeaderStyle(workbook);
+            CellStyle textStyle = createDataCellStyle(workbook, false, null);
+            CellStyle zebraTextStyle = createDataCellStyle(workbook, true, null);
+
+            DataFormat dataFormat = workbook.createDataFormat();
+            short intFormat = dataFormat.getFormat("#,##0");
+            short decFormat = dataFormat.getFormat("#,##0.00");
+
+            CellStyle intStyle = createDataCellStyle(workbook, false, intFormat);
+            CellStyle zebraIntStyle = createDataCellStyle(workbook, true, intFormat);
+            CellStyle decStyle = createDataCellStyle(workbook, false, decFormat);
+            CellStyle zebraDecStyle = createDataCellStyle(workbook, true, decFormat);
+
+            int colCount = headers != null ? headers.size() : 0;
+            int[] maxWidths = new int[colCount];
+
+            Row headerRow = dataSheet.createRow(0);
+            headerRow.setHeightInPoints(24f);
+            for (int c = 0; c < colCount; c++) {
+                String headerText = StringUtils.defaultString(headers.get(c));
+                Cell cell = headerRow.createCell(c);
+                cell.setCellValue(headerText);
+                cell.setCellStyle(headerStyle);
+                maxWidths[c] = Math.max(maxWidths[c], headerText.length());
+            }
+
+            int rowIdx = 1;
+            if (rows != null) {
+                for (List<Object> rowValues : rows) {
+                    if (rowValues == null) {
+                        continue;
+                    }
+                    Row excelRow = dataSheet.createRow(rowIdx);
+                    boolean zebra = (rowIdx % 2 == 0);
+                    for (int c = 0; c < colCount; c++) {
+                        Object val = c < rowValues.size() ? rowValues.get(c) : null;
+                        Cell cell = excelRow.createCell(c);
+                        if (val instanceof Number) {
+                            double num = ((Number) val).doubleValue();
+                            boolean isWhole = isWholeNumber((Number) val);
+                            cell.setCellValue(num);
+                            cell.setCellStyle(isWhole
+                                    ? (zebra ? zebraIntStyle : intStyle)
+                                    : (zebra ? zebraDecStyle : decStyle));
+                            String formattedSample = isWhole ? String.valueOf(((Number) val).longValue()) : String.format(Locale.US, "%.2f", num);
+                            maxWidths[c] = Math.max(maxWidths[c], formattedSample.length() + 2);
+                        } else {
+                            String text = val != null ? String.valueOf(val) : "";
+                            cell.setCellValue(text);
+                            cell.setCellStyle(zebra ? zebraTextStyle : textStyle);
+                            maxWidths[c] = Math.max(maxWidths[c], Math.min(48, text.length()));
+                        }
+                    }
+                    rowIdx++;
+                }
+            }
+
+            for (int c = 0; c < colCount; c++) {
+                int widthChars = Math.min(48, Math.max(14, maxWidths[c] + 4));
+                dataSheet.setColumnWidth(c, widthChars * 256);
+            }
+            if (colCount > 0) {
+                dataSheet.setAutoFilter(new CellRangeAddress(0, Math.max(0, rowIdx - 1), 0, colCount - 1));
+            }
+
+            writeSummarySheet(workbook, headerStyle, textStyle, reportDefinition, reportRequest,
+                    moduleName, requestedBy, rows != null ? rows.size() : 0);
+
+            workbook.write(baos);
+            return baos.toByteArray();
+        } finally {
+            workbook.dispose();
+            try {
+                workbook.close();
+            } catch (IOException ignored) {
+                // ignore close errors on temp cleanup
+            }
+        }
+    }
+
+    private boolean isWholeNumber(Number val) {
+        if (val instanceof Integer || val instanceof Long || val instanceof Short || val instanceof Byte) {
+            return true;
+        }
+        if (val instanceof BigDecimal) {
+            BigDecimal bd = ((BigDecimal) val).stripTrailingZeros();
+            return bd.scale() <= 0;
+        }
+        double d = val.doubleValue();
+        return Double.isFinite(d) && d == Math.rint(d);
+    }
+
+    private CellStyle createHeaderStyle(SXSSFWorkbook workbook) {
+        XSSFCellStyle style = (XSSFCellStyle) workbook.createCellStyle();
+        style.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 0, (byte) 51, (byte) 102}, new DefaultIndexedColorMap()));
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setAlignment(HorizontalAlignment.LEFT);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        applyThinBorders(style);
+
+        Font font = workbook.createFont();
+        font.setBold(true);
+        font.setColor(IndexedColors.WHITE.getIndex());
+        font.setFontHeightInPoints((short) 11);
+        style.setFont(font);
+        return style;
+    }
+
+    private CellStyle createDataCellStyle(SXSSFWorkbook workbook, boolean zebra, Short dataFormat) {
+        XSSFCellStyle style = (XSSFCellStyle) workbook.createCellStyle();
+        if (zebra) {
+            style.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 248, (byte) 250, (byte) 252}, new DefaultIndexedColorMap()));
+            style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        }
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        applyThinBorders(style);
+        if (dataFormat != null) {
+            style.setDataFormat(dataFormat);
+            style.setAlignment(HorizontalAlignment.RIGHT);
+        } else {
+            style.setAlignment(HorizontalAlignment.LEFT);
+        }
+        return style;
+    }
+
+    private void applyThinBorders(CellStyle style) {
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setTopBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setBottomBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setLeftBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setRightBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
+    }
+
+    private void writeSummarySheet(SXSSFWorkbook workbook,
+                                   CellStyle headerStyle,
+                                   CellStyle textStyle,
+                                   ReportDefinition reportDefinition,
+                                   ReportRequest reportRequest,
+                                   String moduleName,
+                                   String requestedBy,
+                                   int totalRows) {
+        Sheet summary = workbook.createSheet("Summary");
+        DateSpan span = reportRequest != null && reportRequest.getSearchParams() != null
+                ? extractDateSpan(reportRequest.getSearchParams()) : null;
+        String generatedAt = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z"));
+
+        String[][] meta = {
+                {"Field", "Value"},
+                {"Report Name", reportDefinition != null ? StringUtils.defaultString(reportDefinition.getReportName()) : ""},
+                {"Summary", reportDefinition != null ? StringUtils.defaultString(reportDefinition.getSummary()) : ""},
+                {"Module", StringUtils.defaultString(moduleName)},
+                {"Tenant ID", reportRequest != null ? resolveTenantId(reportRequest.getTenantId()) : ""},
+                {"From Date", span != null && span.fromDate != null ? span.fromDate.toString() : ""},
+                {"To Date", span != null && span.toDate != null ? span.toDate.toString() : ""},
+                {"Total Records", String.valueOf(totalRows)},
+                {"Requested By", StringUtils.defaultString(requestedBy)},
+                {"Generated At", generatedAt}
+        };
+
+        for (int i = 0; i < meta.length; i++) {
+            Row r = summary.createRow(i);
+            Cell k = r.createCell(0);
+            Cell v = r.createCell(1);
+            k.setCellValue(meta[i][0]);
+            v.setCellValue(meta[i][1]);
+            CellStyle s = (i == 0) ? headerStyle : textStyle;
+            k.setCellStyle(s);
+            v.setCellStyle(s);
+        }
+        summary.setColumnWidth(0, 22 * 256);
+        summary.setColumnWidth(1, 42 * 256);
     }
 
     byte[] compressToZip(String entryFileName, byte[] rawBytes) throws IOException {
@@ -511,10 +814,7 @@ public class ReportEmailService {
 
         User userInfo = requestInfo != null ? requestInfo.getUserInfo() : null;
         boolean isCitizen = isCitizenUser(userInfo);
-        String fallbackUserName = isCitizen ? "Citizen" : "Employee";
-        String userName = (userInfo != null && StringUtils.isNotBlank(userInfo.getName()))
-                ? userInfo.getName()
-                : fallbackUserName;
+        String userName = resolveRecipientDisplayName(requestInfo);
 
         String portalUrl = resolvePortalUrl(isCitizen);
         DateSpan span = extractDateSpan(reportRequest.getSearchParams());
@@ -527,11 +827,20 @@ public class ReportEmailService {
         String body = applyTemplatePlaceholders(bodyTemplate, userName, reportDisplayName,
                 fromDateStr, toDateStr, rowCount, portalUrl);
 
+        List<EmailAttachment> inlineAttachments = null;
+        if (body.contains("cid:" + LOGO_CONTENT_ID)) {
+            EmailAttachment logoAttachment = loadLogoInlineAttachment();
+            if (logoAttachment != null) {
+                inlineAttachments = Collections.singletonList(logoAttachment);
+            }
+        }
+
         Email email = Email.builder()
                 .emailTo(Collections.singleton(recipientEmail))
                 .subject(subject)
                 .body(body)
                 .isHTML(true)
+                .inlineAttachments(inlineAttachments)
                 .fileAttachments(Collections.singletonList(attachment))
                 .build();
 
@@ -563,22 +872,53 @@ public class ReportEmailService {
                 .replace("{fromDate}", StringUtils.defaultString(fromDate))
                 .replace("{toDate}", StringUtils.defaultString(toDate))
                 .replace("{rowCount}", String.valueOf(rowCount))
+                .replace("{maxInlineDays}", String.valueOf(maxInlineDays))
                 .replace("{portalUrl}", StringUtils.defaultString(portalUrl));
+    }
+
+    private String resolveRecipientDisplayName(RequestInfo requestInfo) {
+        User userInfo = requestInfo != null ? requestInfo.getUserInfo() : null;
+        return (userInfo != null && StringUtils.isNotBlank(userInfo.getName()))
+                ? userInfo.getName().trim()
+                : "mSeva User";
+    }
+
+    private EmailAttachment loadLogoInlineAttachment() {
+        if (StringUtils.isBlank(emailLogoUrl)) {
+            return null;
+        }
+        return EmailAttachment.builder()
+                .contentId(LOGO_CONTENT_ID)
+                .mimeType("image/jpeg")
+                .url(emailLogoUrl.trim())
+                .build();
     }
 
     @SuppressWarnings("unchecked")
     private Map<String, String> fetchLocalizationTemplates(RequestInfo requestInfo, String tenantId) {
+        return fetchLocalizationCodes(requestInfo, tenantId, localizationModule,
+                Arrays.asList(emailSubjectCode, emailBodyCode));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, String> fetchLocalizationCodes(RequestInfo requestInfo,
+                                                       String tenantId,
+                                                       String module,
+                                                       List<String> codesList) {
         Map<String, String> templates = new HashMap<>();
+        if (codesList == null || codesList.isEmpty()) {
+            return templates;
+        }
         try {
             String locTenantId = resolveLocalizationTenantId(tenantId);
             String locale = resolveLocale(requestInfo);
-            String codes = emailSubjectCode + "," + emailBodyCode;
+            String codes = String.join(",", codesList);
 
             String baseLocHost = StringUtils.stripEnd(StringUtils.defaultString(localizationHost), "/");
             String uri = baseLocHost + localizationContextPath + localizationSearchEndpoint
                     + "?locale=" + locale
                     + "&tenantId=" + locTenantId
-                    + "&module=" + localizationModule
+                    + "&module=" + module
                     + "&codes=" + codes;
 
             RequestInfoWrapper wrapper = new RequestInfoWrapper();

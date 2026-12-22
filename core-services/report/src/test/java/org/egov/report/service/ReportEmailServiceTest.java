@@ -1,6 +1,9 @@
 package org.egov.report.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.request.User;
 import org.egov.report.model.EmailAttachment;
@@ -68,8 +71,9 @@ public class ReportEmailServiceTest {
         ReflectionTestUtils.setField(reportEmailService, "emailSubjectCode", "REPORT_DATA_EMAIL_SUBJECT");
         ReflectionTestUtils.setField(reportEmailService, "emailBodyCode", "REPORT_DATA_EMAIL_BODY");
         ReflectionTestUtils.setField(reportEmailService, "uiAppHost", "https://mseva.lgpunjab.gov.in/");
-        ReflectionTestUtils.setField(reportEmailService, "citizenLoginPath", "citizen/user/login");
-        ReflectionTestUtils.setField(reportEmailService, "employeeLoginPath", "employee/user/login");
+        ReflectionTestUtils.setField(reportEmailService, "citizenLoginPath", "digit-ui/citizen/login");
+        ReflectionTestUtils.setField(reportEmailService, "employeeLoginPath", "digit-ui/employee/user/login");
+        ReflectionTestUtils.setField(reportEmailService, "emailLogoUrl", "https://mseva.lgpunjab.gov.in/digit-ui/mseva-punjab-logo.jpeg");
         ReflectionTestUtils.setField(reportEmailService, "stateLevelTenantId", "pb");
     }
 
@@ -161,30 +165,40 @@ public class ReportEmailServiceTest {
     }
 
     @Test
-    public void testAsyncEmailPublishesKafkaMessageWithDirectBase64Csv() {
+    public void testAsyncEmailPublishesKafkaMessageWithDirectBase64XlsxAndInlineLogo() throws Exception {
         ReportRequest req = requestWithDates("2026-01-01", "2026-01-20");
 
         ReportDefinition def = new ReportDefinition();
         def.setReportName("DailyCollection");
         SourceColumn c1 = new SourceColumn();
         c1.setName("receipt");
-        c1.setLabel("Receipt");
+        c1.setLabel("reports.pt.receiptNo");
         c1.setType(TypeEnum.STRING);
-        def.setSourceColumns(Collections.singletonList(c1));
+        SourceColumn c2 = new SourceColumn();
+        c2.setName("amount");
+        c2.setLabel("reports.pt.amount");
+        c2.setType(TypeEnum.STRING);
+        def.setSourceColumns(Arrays.asList(c1, c2));
 
         Map<String, Object> rowMap = new HashMap<>();
         rowMap.put("receipt", "REC-99");
+        rowMap.put("amount", 7030.50);
         List<Map<String, Object>> maps = Collections.singletonList(rowMap);
         when(reportDataHelper.fetchAndDecryptRows(req, def, "auth-1", false, true)).thenReturn(maps);
         when(reportDataHelper.extractTabularRows(def.getSourceColumns(), maps))
-                .thenReturn(Collections.singletonList(Collections.singletonList("REC-99")));
+                .thenReturn(Collections.singletonList(Arrays.asList("REC-99", 7030.50)));
 
-        String locJson = "{\"messages\":["
-                + "{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Report {reportName} ({fromDate} to {toDate})\"},"
-                + "{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"Hello {userName}, {rowCount} rows attached. Login: {portalUrl}\"}"
+        String headerLocJson = "{\"messages\":["
+                + "{\"code\":\"reports.pt.receiptNo\",\"message\":\"Receipt Number\"}"
                 + "]}";
-        when(restTemplate.postForObject(contains("/localization/messages/v1/_search"), any(), eq(String.class)))
-                .thenReturn(locJson);
+        String bodyLocJson = "{\"messages\":["
+                + "{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Report {reportName} ({fromDate} to {toDate})\"},"
+                + "{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"<img src=\\\"cid:msevaLogo\\\"/> Hello {userName}, {rowCount} rows attached. Login: {portalUrl}\"}"
+                + "]}";
+        when(restTemplate.postForObject(contains("module=PT"), any(), eq(String.class)))
+                .thenReturn(headerLocJson);
+        when(restTemplate.postForObject(contains("module=rainmaker-report"), any(), eq(String.class)))
+                .thenReturn(bodyLocJson);
 
         String logId = reportEmailService.recordQueuedEmailLog(req, def, "PT", "asha@punjab.gov.in");
         verify(auditRepository).saveQueuedLog(any(ReportEmailLog.class));
@@ -194,21 +208,35 @@ public class ReportEmailServiceTest {
         ArgumentCaptor<EmailRequest> captor = ArgumentCaptor.forClass(EmailRequest.class);
         verify(kafkaTemplate).send(eq("org.egov.core.notification.email"), captor.capture());
         verify(auditRepository).updateLogOutcome(
-                eq(logId), eq("SENT"), eq(1), endsWith(".csv"), anyLong(), eq(Boolean.FALSE), isNull());
+                eq(logId), eq("SENT"), eq(1), endsWith(".xlsx"), anyLong(), eq(Boolean.FALSE), isNull());
 
         EmailRequest sent = captor.getValue();
         assertEquals(Collections.singleton("asha@punjab.gov.in"), sent.getEmail().getEmailTo());
         assertEquals("Report DailyCollection (2026-01-01 to 2026-01-20)", sent.getEmail().getSubject());
-        assertEquals("Hello Asha, 1 rows attached. Login: https://mseva.lgpunjab.gov.in/employee/user/login",
+        assertEquals("<img src=\"cid:msevaLogo\"/> Hello Asha, 1 rows attached. Login: https://mseva.lgpunjab.gov.in/digit-ui/employee/user/login",
                 sent.getEmail().getBody());
         assertNull(sent.getEmail().getAttachments());
+        assertNotNull(sent.getEmail().getInlineAttachments());
+        assertEquals("msevaLogo", sent.getEmail().getInlineAttachments().get(0).getContentId());
+        assertEquals("https://mseva.lgpunjab.gov.in/digit-ui/mseva-punjab-logo.jpeg",
+                sent.getEmail().getInlineAttachments().get(0).getUrl());
         assertEquals(1, sent.getEmail().getFileAttachments().size());
 
         EmailAttachment att = sent.getEmail().getFileAttachments().get(0);
-        assertEquals("text/csv", att.getMimeType());
-        assertTrue(att.getFileName().endsWith(".csv"));
-        String decodedCsv = new String(Base64.getDecoder().decode(att.getBase64Content()), StandardCharsets.UTF_8);
-        assertEquals("Receipt\r\nREC-99\r\n", decodedCsv);
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", att.getMimeType());
+        assertTrue(att.getFileName().endsWith(".xlsx"));
+
+        byte[] xlsxBytes = Base64.getDecoder().decode(att.getBase64Content());
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(xlsxBytes))) {
+            XSSFSheet dataSheet = wb.getSheet("Report Data");
+            assertNotNull(dataSheet);
+            assertEquals("Receipt Number", dataSheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("Amount", dataSheet.getRow(0).getCell(1).getStringCellValue());
+            assertEquals("REC-99", dataSheet.getRow(1).getCell(0).getStringCellValue());
+            assertEquals(CellType.NUMERIC, dataSheet.getRow(1).getCell(1).getCellType());
+            assertEquals(7030.50, dataSheet.getRow(1).getCell(1).getNumericCellValue(), 0.001);
+            assertNotNull(wb.getSheet("Summary"));
+        }
     }
 
     @Test
@@ -231,7 +259,7 @@ public class ReportEmailServiceTest {
 
         verify(kafkaTemplate, never()).send(anyString(), any());
         verify(auditRepository).updateLogOutcome(
-                eq("log-skip-1"), eq("SKIPPED"), eq(0), endsWith(".csv"), anyLong(), eq(Boolean.FALSE), anyString());
+                eq("log-skip-1"), eq("SKIPPED"), eq(0), endsWith(".xlsx"), anyLong(), eq(Boolean.FALSE), anyString());
     }
 
     @Test
@@ -269,5 +297,37 @@ public class ReportEmailServiceTest {
         req.setEmailId("not-an-email");
 
         reportEmailService.resolveAndValidateRecipientEmail(req);
+    }
+
+    @Test
+    public void testAsyncEmailUsesMsevaUserFallbackAndMaxInlineDaysPlaceholder() {
+        ReflectionTestUtils.setField(reportEmailService, "maxInlineDays", 30L);
+        ReportRequest req = requestWithDates("2026-01-01", "2026-02-15");
+        req.getRequestInfo().getUserInfo().setName("   ");
+
+        ReportDefinition def = new ReportDefinition();
+        def.setReportName("ReceiptRegister_V2");
+        SourceColumn c1 = new SourceColumn();
+        c1.setName("receipt");
+        c1.setLabel("Receipt");
+        c1.setType(TypeEnum.STRING);
+        def.setSourceColumns(Collections.singletonList(c1));
+
+        when(reportDataHelper.fetchAndDecryptRows(req, def, "auth-1", false, true))
+                .thenReturn(Collections.emptyList());
+        when(reportDataHelper.extractTabularRows(any(), any())).thenReturn(Collections.emptyList());
+
+        String locJson = "{\"messages\":["
+                + "{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Report {reportName}\"},"
+                + "{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"Dear {userName}, exceeds {maxInlineDays} days.\"}"
+                + "]}";
+        when(restTemplate.postForObject(contains("/localization/messages/v1/_search"), any(), eq(String.class)))
+                .thenReturn(locJson);
+
+        reportEmailService.generateAndSendReportEmailAsync(req, def, "rainmaker-pt", "auth-1", "asha@punjab.gov.in", "log-2");
+
+        ArgumentCaptor<EmailRequest> captor = ArgumentCaptor.forClass(EmailRequest.class);
+        verify(kafkaTemplate).send(eq("org.egov.core.notification.email"), captor.capture());
+        assertEquals("Dear mSeva User, exceeds 30 days.", captor.getValue().getEmail().getBody());
     }
 }

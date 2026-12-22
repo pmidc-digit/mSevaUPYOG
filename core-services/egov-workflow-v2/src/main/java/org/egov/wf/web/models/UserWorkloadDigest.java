@@ -6,10 +6,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 @Data
 @NoArgsConstructor
@@ -165,17 +167,97 @@ public class UserWorkloadDigest {
             serviceWiseSla.entrySet().removeIf(e -> e.getValue().getTotal() <= 0);
 
             if (this.tenantIds != null) {
-                Set<String> activeTenants = new LinkedHashSet<>();
-                for (ServiceSla s : serviceWiseSla.values()) {
-                    activeTenants.addAll(s.getTenantCounts().keySet());
+                rebuildActiveTenants();
+            }
+        }
+    }
+
+    /**
+     * Removes any entries belonging to excluded tenants (e.g. testing ULB) and recalculates digest totals.
+     */
+    public void excludeTenants(Predicate<String> excludedTenantPredicate) {
+        if (excludedTenantPredicate == null) {
+            return;
+        }
+        if (serviceWiseSla != null && !serviceWiseSla.isEmpty()) {
+            for (Map.Entry<String, ServiceSla> entry : serviceWiseSla.entrySet()) {
+                ServiceSla sSla = entry.getValue();
+                if (sSla == null || sSla.getTenantCounts() == null || sSla.getTenantCounts().isEmpty()) {
+                    continue;
                 }
-                this.tenantIds = activeTenants;
-                if (!activeTenants.isEmpty() && (this.tenantId == null || !activeTenants.contains(this.tenantId))) {
-                    this.tenantId = activeTenants.iterator().next();
-                } else if (activeTenants.isEmpty()) {
-                    this.tenantId = null;
+                Iterator<Map.Entry<String, Integer>> it = sSla.getTenantCounts().entrySet().iterator();
+                while (it.hasNext()) {
+                    Map.Entry<String, Integer> tEntry = it.next();
+                    String tenantKey = tEntry.getKey();
+                    if (!excludedTenantPredicate.test(tenantKey)) {
+                        continue;
+                    }
+                    ServiceSla tSla = sSla.getTenantSla() != null ? sSla.getTenantSla().remove(tenantKey) : null;
+                    int removedTotal = tSla != null ? tSla.getTotal() : (tEntry.getValue() != null ? tEntry.getValue() : 0);
+                    int removedUnder = tSla != null ? tSla.getUnderSla() : 0;
+                    int removedCompleting = tSla != null ? tSla.getCompletingSla() : 0;
+                    int removedOver = tSla != null ? tSla.getOverSla() : 0;
+                    int removedOverLimit = tSla != null ? tSla.getOverSlaExceededLimit() : 0;
+
+                    this.totalApplications = Math.max(0, this.totalApplications - removedTotal);
+                    this.underSlaCount = Math.max(0, this.underSlaCount - removedUnder);
+                    this.completingSlaCount = Math.max(0, this.completingSlaCount - removedCompleting);
+                    this.overSlaCount = Math.max(0, this.overSlaCount - removedOver);
+                    this.overSlaExceededLimitCount = Math.max(0, this.overSlaExceededLimitCount - removedOverLimit);
+
+                    sSla.setTotal(Math.max(0, sSla.getTotal() - removedTotal));
+                    sSla.setUnderSla(Math.max(0, sSla.getUnderSla() - removedUnder));
+                    sSla.setCompletingSla(Math.max(0, sSla.getCompletingSla() - removedCompleting));
+                    sSla.setOverSla(Math.max(0, sSla.getOverSla() - removedOver));
+                    sSla.setOverSlaExceededLimit(Math.max(0, sSla.getOverSlaExceededLimit() - removedOverLimit));
+
+                    it.remove();
+                }
+                if (serviceWiseCounts != null) {
+                    serviceWiseCounts.put(entry.getKey(), sSla.getTotal());
                 }
             }
+            if (serviceWiseCounts != null) {
+                serviceWiseCounts.entrySet().removeIf(e -> e.getValue() == null || e.getValue() <= 0);
+            }
+            serviceWiseSla.entrySet().removeIf(e -> e.getValue() == null || e.getValue().getTotal() <= 0);
+        }
+        if (this.tenantIds != null) {
+            this.tenantIds.removeIf(excludedTenantPredicate);
+        }
+        rebuildActiveTenants();
+        if (this.tenantId != null && excludedTenantPredicate.test(this.tenantId)) {
+            this.tenantId = null;
+            this.totalApplications = 0;
+            this.underSlaCount = 0;
+            this.completingSlaCount = 0;
+            this.overSlaCount = 0;
+            this.overSlaExceededLimitCount = 0;
+            if (serviceWiseCounts != null) {
+                serviceWiseCounts.clear();
+            }
+            if (serviceWiseSla != null) {
+                serviceWiseSla.clear();
+            }
+        }
+    }
+
+    private void rebuildActiveTenants() {
+        Set<String> activeTenants = new LinkedHashSet<>();
+        if (serviceWiseSla != null) {
+            for (ServiceSla s : serviceWiseSla.values()) {
+                if (s != null && s.getTenantCounts() != null) {
+                    activeTenants.addAll(s.getTenantCounts().keySet());
+                }
+            }
+        }
+        if (this.tenantIds != null) {
+            this.tenantIds = activeTenants;
+        }
+        if (!activeTenants.isEmpty() && (this.tenantId == null || !activeTenants.contains(this.tenantId))) {
+            this.tenantId = activeTenants.iterator().next();
+        } else if (activeTenants.isEmpty() && serviceWiseSla != null && !serviceWiseSla.isEmpty()) {
+            this.tenantId = null;
         }
     }
 

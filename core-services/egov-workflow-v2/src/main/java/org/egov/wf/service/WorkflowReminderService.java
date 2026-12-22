@@ -348,6 +348,16 @@ public class WorkflowReminderService {
                 user = User.builder().uuid(userUuid).build();
             }
 
+            if (notificationService.isExcludedTestingUser(user)) {
+                log.debug("Skipping workflow workload digest for excluded testing user: {}", userUuid);
+                continue;
+            }
+            digest.excludeTenants(this::isExcludedTenant);
+            if (digest.getTotalApplications() <= 0) {
+                log.debug("Skipping workflow workload digest for user {}: no applications outside excluded tenants.", userUuid);
+                continue;
+            }
+
             boolean isCitizen = notificationService.isCitizen(user);
             if (isCitizen) {
                 digest.filterForCitizen();
@@ -590,8 +600,16 @@ public class WorkflowReminderService {
         return tenantReminders;
     }
 
+    private boolean isExcludedTenant(String tenantId) {
+        return config != null && config.isExcludedNotificationTenant(tenantId);
+    }
+
     private List<String> resolveTargetTenants(RequestInfo requestInfo, String tenantId) {
         if (StringUtils.isNotBlank(tenantId) && tenantId.contains(".")) {
+            if (isExcludedTenant(tenantId)) {
+                log.info("Skipping reminder notifications for excluded testing tenant: {}", tenantId.trim());
+                return Collections.emptyList();
+            }
             return Collections.singletonList(tenantId.trim());
         }
 
@@ -602,7 +620,7 @@ public class WorkflowReminderService {
                 List<String> mdmsTenants = escalationUtil.getTenantIds(mdmsData);
                 if (!CollectionUtils.isEmpty(mdmsTenants)) {
                     for (String t : mdmsTenants) {
-                        if (StringUtils.isNotBlank(t) && !t.equalsIgnoreCase("pb") && t.contains(".")) {
+                        if (StringUtils.isNotBlank(t) && !t.equalsIgnoreCase("pb") && t.contains(".") && !isExcludedTenant(t)) {
                             tenants.add(t.trim());
                         }
                     }
@@ -613,12 +631,21 @@ public class WorkflowReminderService {
         }
 
         if (CollectionUtils.isEmpty(tenants)) {
-            tenants = workflowRepository.getDistinctTenantIds();
+            List<String> dbTenants = workflowRepository.getDistinctTenantIds();
+            if (!CollectionUtils.isEmpty(dbTenants)) {
+                for (String t : dbTenants) {
+                    if (StringUtils.isNotBlank(t) && !isExcludedTenant(t)) {
+                        tenants.add(t.trim());
+                    }
+                }
+            }
         }
 
         if (CollectionUtils.isEmpty(tenants)) {
             String defaultState = config != null ? config.getStateLevelTenantId() : "pb";
-            tenants = Collections.singletonList(defaultState);
+            if (!isExcludedTenant(defaultState)) {
+                tenants = Collections.singletonList(defaultState);
+            }
         }
 
         return tenants;

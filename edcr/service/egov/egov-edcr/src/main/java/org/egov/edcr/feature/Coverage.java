@@ -348,16 +348,16 @@ public class Coverage extends FeatureProcess {
 //				processCoverage(pl,mostRestrictiveOccupancy.getType().getName(), totalCoverage, 
 //						permissibleCoverageValue,coverageArea,plotArea);
 			processCoverage(pl,mostRestrictiveOccupancy, totalCoverageArea, 
-					permissibleCoverageValue,coverageArea,plotArea);
+					permissibleCoverageValue,totalCoverage,plotArea);
 //			processCoverage(pl,mostRestrictiveOccupancy, totalCoverageArea, 
 //					permissibleCoverageValue,coverageArea,plotArea);
 			}else if (F.equals(mostRestrictiveOccupancy.getType().getCode())) {
 				processCoverage(pl, mostRestrictiveOccupancy, totalCoverage,
-						permissibleCoverageValue,coverageArea,plotArea);
+						permissibleCoverageValue,totalCoverage,plotArea);
 			} 
 			else {
 				processCoverage(pl, mostRestrictiveOccupancy, totalCoverage,
-						permissibleCoverageValue,coverageArea,plotArea);
+						permissibleCoverageValue,totalCoverage,plotArea);
 			}
 		//}
 

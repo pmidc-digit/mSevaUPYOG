@@ -5,6 +5,7 @@ import java.util.Date;
 
 import org.egov.infra.microservice.models.RequestInfo;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -54,6 +55,10 @@ public class EdcrRequest {
     private String ulb;
     private String areaType;
     private String schemeArea;
+    // affordable housing can be requested in a scheme area (schemeArea) or a non-scheme area (nonSchemeArea)
+    private String nonSchemeArea;
+    @JsonProperty("isAffordable")
+    private Boolean isAffordable;
     private String schName;
     private Boolean siteReserved;
     private Boolean approvedCS;      
@@ -131,6 +136,42 @@ public class EdcrRequest {
 
 	public void setSchemeArea(String schemeArea) {
 		this.schemeArea = schemeArea;
+	}
+
+	public String getNonSchemeArea() {
+		return nonSchemeArea;
+	}
+
+	public void setNonSchemeArea(String nonSchemeArea) {
+		this.nonSchemeArea = nonSchemeArea;
+	}
+
+	@JsonProperty("isAffordable")
+	public Boolean getIsAffordable() {
+		return isAffordable;
+	}
+
+	@JsonProperty("isAffordable")
+	public void setIsAffordable(Boolean isAffordable) {
+		this.isAffordable = isAffordable;
+	}
+
+	/**
+	 * Affordable check, flow depends on areaType:
+	 * NON_SCHEME_AREA -> isAffordable must be true AND nonSchemeArea must be AFFORDABLE.
+	 * otherwise (scheme area, or areaType missing) -> existing flow: schemeArea must be AFFORDABLE.
+	 */
+	@JsonIgnore
+	public boolean isAffordableScheme() {
+	    String type = areaType == null ? "" : areaType.trim().toUpperCase().replace(' ', '_');
+
+	    // NON-SCHEME request: areaType = NON_SCHEME_AREA
+	    if (type.startsWith("NON_SCHEME")) {
+	        return Boolean.TRUE.equals(isAffordable) && "AFFORDABLE".equalsIgnoreCase(nonSchemeArea);
+	    }
+
+	    // SCHEME request: areaType = SCHEME_AREA (ya areaType missing, purana flow)
+	    return "AFFORDABLE".equalsIgnoreCase(schemeArea);
 	}
 
 	public String getSchName() {

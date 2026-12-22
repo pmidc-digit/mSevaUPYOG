@@ -34,7 +34,8 @@ public class MeasurementDetail extends Measurement {
         this.polyLine = polyLine;
         area = Util.getPolyLineArea(polyLine);
         if (smallSide) {
-            Util.setDimension(this, polyLine);
+            //Util.setDimension(this, polyLine);
+            Util.setDimension_V2(this, polyLine);
             colorCode = polyLine.getColor();
             length = BigDecimal.valueOf(polyLine.getLength());
             // this.minimumSide = Util.getSmallestSide(polyLine); added in setDimension

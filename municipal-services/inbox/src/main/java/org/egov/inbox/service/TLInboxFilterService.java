@@ -47,6 +47,9 @@ public class TLInboxFilterService {
     @Value("${egov.searcher.tl.count.path}")
     private String tlInboxSearcherCountEndpoint;
 
+    @Value("${egov.searcher.tl.tenant.wise.applnno.path}")
+    private String tlInboxTenantWiseApplnNosEndpoint;
+
     @Autowired
     private RestTemplate restTemplate;
 
@@ -83,6 +86,9 @@ public class TLInboxFilterService {
             Map<String, Object> searchCriteria = new HashMap<>();
 
             searchCriteria.put(TENANT_ID_PARAM,criteria.getTenantId());
+            if(!CollectionUtils.isEmpty(processCriteria.getBusinessService())){
+                searchCriteria.put(BUSINESS_SERVICE_PARAM, processCriteria.getBusinessService());
+            }
             searchCriteria.put(BUSINESS_SERVICE_PARAM,processCriteria.getBusinessService());
 
             // Accomodating module search criteria in searcher request
@@ -179,6 +185,9 @@ public class TLInboxFilterService {
             Map<String, Object> searchCriteria = new HashMap<>();
 
             searchCriteria.put(TENANT_ID_PARAM,criteria.getTenantId());
+            if(!CollectionUtils.isEmpty(processCriteria.getBusinessService())){
+                searchCriteria.put(BUSINESS_SERVICE_PARAM, processCriteria.getBusinessService());
+            }
 
             // Accomodating module search criteria in searcher request
             if(moduleSearchCriteria.containsKey(MOBILE_NUMBER_PARAM) && !CollectionUtils.isEmpty(userUUIDs)){
@@ -220,6 +229,71 @@ public class TLInboxFilterService {
             totalCount = new Integer((int) count);
         }
         return  totalCount;
+    }
+
+    /**
+     * Fetches un-paginated cross-tenant (pb.punjab) BPAREG application rows
+     * ({tenantid, applicationno, status_id}) from egov-searcher for in-memory
+     * status counting and pagination.
+     */
+    public List<Map<String, String>> fetchTenantWiseApplicationNumbersFromSearcher(InboxSearchCriteria criteria,
+                                                                                   HashMap<String, String> StatusIdNameMap,
+                                                                                   RequestInfo requestInfo) {
+        HashMap moduleSearchCriteria = criteria.getModuleSearchCriteria();
+        ProcessInstanceSearchCriteria processCriteria = criteria.getProcessSearchCriteria();
+        List<String> userUUIDs = new ArrayList<>();
+        moduleSearchCriteria = setUserWhenMobileNoIsEmptyForStakeholderRegOfCitizen(criteria, requestInfo, moduleSearchCriteria,
+                processCriteria);
+        if (moduleSearchCriteria != null && moduleSearchCriteria.containsKey(MOBILE_NUMBER_PARAM)) {
+            String tenantId = criteria.getTenantId();
+            String mobileNumber = String.valueOf(moduleSearchCriteria.get(MOBILE_NUMBER_PARAM));
+            userUUIDs = fetchUserUUID(mobileNumber, requestInfo, tenantId);
+            if (CollectionUtils.isEmpty(userUUIDs)) {
+                return new ArrayList<>();
+            }
+        }
+
+        Map<String, Object> searcherRequest = new HashMap<>();
+        Map<String, Object> searchCriteria = new HashMap<>();
+
+        searchCriteria.put(TENANT_ID_PARAM, criteria.getTenantId());
+        if (!CollectionUtils.isEmpty(processCriteria.getBusinessService())) {
+            searchCriteria.put(BUSINESS_SERVICE_PARAM, processCriteria.getBusinessService());
+        }
+
+        if (moduleSearchCriteria != null) {
+            if (moduleSearchCriteria.containsKey(MOBILE_NUMBER_PARAM) && !CollectionUtils.isEmpty(userUUIDs)) {
+                searchCriteria.put(USERID_PARAM, userUUIDs);
+            }
+            if (moduleSearchCriteria.containsKey(LOCALITY_PARAM)) {
+                searchCriteria.put(LOCALITY_PARAM, moduleSearchCriteria.get(LOCALITY_PARAM));
+            }
+            if (moduleSearchCriteria.containsKey(LICENSE_NUMBER_PARAM)) {
+                searchCriteria.put(LICENSE_NUMBER_PARAM, moduleSearchCriteria.get(LICENSE_NUMBER_PARAM));
+            }
+            if (moduleSearchCriteria.containsKey(APPLICATION_NUMBER_PARAM)) {
+                searchCriteria.put(APPLICATION_NUMBER_PARAM, moduleSearchCriteria.get(APPLICATION_NUMBER_PARAM));
+            }
+        }
+
+        if (!ObjectUtils.isEmpty(processCriteria.getAssignee())) {
+            searchCriteria.put(ASSIGNEE_PARAM, processCriteria.getAssignee());
+        }
+        if (!ObjectUtils.isEmpty(processCriteria.getStatus())) {
+            searchCriteria.put(STATUS_PARAM, processCriteria.getStatus());
+        } else if (StatusIdNameMap != null && !StatusIdNameMap.isEmpty()) {
+            searchCriteria.put(STATUS_PARAM, StatusIdNameMap.keySet());
+        }
+
+        searcherRequest.put(REQUESTINFO_PARAM, requestInfo);
+        searcherRequest.put(SEARCH_CRITERIA_PARAM, searchCriteria);
+
+        StringBuilder uri = new StringBuilder();
+        uri.append(searcherHost).append(tlInboxTenantWiseApplnNosEndpoint);
+
+        Object result = restTemplate.postForObject(uri.toString(), searcherRequest, Map.class);
+        List<Map<String, String>> tenantWiseApplns = JsonPath.read(result, "$.Licenses.*");
+        return tenantWiseApplns == null ? new ArrayList<>() : tenantWiseApplns;
     }
 
 

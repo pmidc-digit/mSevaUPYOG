@@ -7,6 +7,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
+import javax.mail.Address;
+import javax.mail.Message;
 import javax.mail.Session;
 import javax.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +16,8 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.Properties;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -60,5 +64,27 @@ public class ExternalEmailServiceFileAttachmentTest {
         externalEmailService.sendEmail(email);
 
         verify(gmailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @Test
+    public void testMailToOverrideRedirectsToAndClearsCcAndBcc() throws Exception {
+        when(emailProperties.isMailToOverrideEnabled()).thenReturn(true);
+        when(emailProperties.getMailToOverride()).thenReturn("msevasupport@gmail.com");
+
+        Email email = Email.builder()
+                .emailTo(Collections.singleton("original@example.com"))
+                .emailCc(Collections.singleton("cc@example.com"))
+                .emailBcc(Collections.singleton("bcc@example.com"))
+                .subject("Test")
+                .body("Body")
+                .isHTML(true)
+                .build();
+
+        externalEmailService.sendEmail(email);
+
+        verify(gmailSender, times(1)).send(any(MimeMessage.class));
+        assertEquals(Collections.singleton("msevasupport@gmail.com"), email.getEmailTo());
+        assertNull(email.getEmailCc());
+        assertNull(email.getEmailBcc());
     }
 }

@@ -104,10 +104,13 @@ public class ExternalEmailService implements EmailService {
                     && emailProperties.getMailToOverride() != null
                     && !emailProperties.getMailToOverride().trim().isEmpty()) {
                 String targetEmail = emailProperties.getMailToOverride().trim();
-                log.info("Overriding email recipient from {} to: {}", email.getEmailTo(), targetEmail);
+                log.info("Overriding email recipients (to={}, cc={}, bcc={}) to: {}",
+                        email.getEmailTo(), email.getEmailCc(), email.getEmailBcc(), targetEmail);
                 Set<String> overrideTo = new HashSet<>();
                 overrideTo.add(targetEmail);
                 email.setEmailTo(overrideTo);
+                email.setEmailCc(null);
+                email.setEmailBcc(null);
             }
 
             boolean hasAnyAttachment = !CollectionUtils.isEmpty(email.getFileAttachments())

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.StringUtils;
 import org.egov.bpa.config.BPAConfiguration;
 import org.egov.bpa.repository.BPARepository;
 import org.egov.bpa.repository.ServiceRequestRepository;
@@ -75,7 +76,7 @@ public class EDCRService {
 				.collect(Collectors.toList());
 		if(bpas.size() > 0 && bpa.getApplicationNo() == null){
 			for(int i=0; i<bpas.size(); i++){
-				if(!bpas.get(i).getStatus().equalsIgnoreCase(BPAConstants.STATUS_REJECTED) && !bpas.get(i).getStatus().equalsIgnoreCase(BPAConstants.STATUS_REVOCATED)){
+				if(!StringUtils.endsWithIgnoreCase(bpas.get(i).getStatus(), BPAConstants.STATUS_REJECTED) && !bpas.get(i).getStatus().equalsIgnoreCase(BPAConstants.STATUS_REVOCATED)){
 					throw new CustomException(BPAErrorConstants.DUPLICATE_EDCR,
 							" Application already exists with EDCR Number " + bpa.getEdcrNumber());
 				}
@@ -148,7 +149,7 @@ public class EDCRService {
                     List<BPA> ocApplns = bpaRepository.getBPAData(ocCriteria, null);
                     if (!ocApplns.isEmpty()) {
                         for (int i = 0; i < ocApplns.size(); i++) {
-                            if (!ocApplns.get(i).getStatus().equalsIgnoreCase(BPAConstants.STATUS_REJECTED)) {
+                            if (!StringUtils.endsWithIgnoreCase(ocApplns.get(i).getStatus(), BPAConstants.STATUS_REJECTED)) {
                                 throw new CustomException(BPAErrorConstants.DUPLICATE_OC,
                                         "Occupancy certificate application is already exists with permit approval Number "
                                                 + permitNumber.get(0));

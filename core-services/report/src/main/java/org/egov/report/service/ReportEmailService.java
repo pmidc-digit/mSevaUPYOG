@@ -98,7 +98,7 @@ public class ReportEmailService {
     @Value("${kafka.topics.notification.email:org.egov.core.notification.email}")
     private String emailNotificationTopic;
 
-    @Value("${egov.localization.host:http://localhost:8095}")
+    @Value("${egov.localization.host:http://egov-localization.egov:8080}")
     private String localizationHost;
 
     @Value("${egov.localization.context.path:/localization/messages/v1}")
@@ -119,7 +119,7 @@ public class ReportEmailService {
     @Value("${egov.localization.report.email.body.code:REPORT_DATA_EMAIL_BODY}")
     private String emailBodyCode;
 
-    @Value("${egov.user.host:http://localhost:8081}")
+    @Value("${egov.user.host:http://egov-user.egov:8080}")
     private String userHost;
 
     @Value("${egov.user.search.endpoint:/user/_search}")
@@ -574,7 +574,8 @@ public class ReportEmailService {
             String locale = resolveLocale(requestInfo);
             String codes = emailSubjectCode + "," + emailBodyCode;
 
-            String uri = localizationHost + localizationContextPath + localizationSearchEndpoint
+            String baseLocHost = StringUtils.stripEnd(StringUtils.defaultString(localizationHost), "/");
+            String uri = baseLocHost + localizationContextPath + localizationSearchEndpoint
                     + "?locale=" + locale
                     + "&tenantId=" + locTenantId
                     + "&module=" + localizationModule
@@ -619,7 +620,8 @@ public class ReportEmailService {
                 return null;
             }
 
-            String url = userHost + userSearchEndpoint;
+            String baseUserHost = StringUtils.stripEnd(StringUtils.defaultString(userHost), "/");
+            String url = baseUserHost + userSearchEndpoint;
             String response = restTemplate.postForObject(url, searchReq, String.class);
             if (StringUtils.isBlank(response)) {
                 return null;

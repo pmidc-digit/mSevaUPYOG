@@ -97,7 +97,7 @@ public class ReportEmailService {
     @Value("${report.max.export.days:180}")
     private long maxExportDays;
 
-    @Value("${report.email.enabled:true}")
+    @Value("${report.email.enabled:false}")
     private boolean emailEnabled;
 
     @Value("${report.email.format:xlsx}")
@@ -181,10 +181,12 @@ public class ReportEmailService {
     }
 
     /**
-     * Returns true when both fromDate and toDate exist in searchParams and their span exceeds maxInlineDays.
+     * Returns true when email export is enabled in application properties, sendMail is true in request,
+     * both fromDate and toDate exist in searchParams, and their span exceeds maxInlineDays.
      */
     public boolean isDateRangeExceedingMaxDays(ReportRequest reportRequest) {
-        if (!emailEnabled || reportRequest == null || CollectionUtils.isEmpty(reportRequest.getSearchParams())) {
+        if (!emailEnabled || !isSendMailRequested(reportRequest)
+                || reportRequest == null || CollectionUtils.isEmpty(reportRequest.getSearchParams())) {
             return false;
         }
         DateSpan span = extractDateSpan(reportRequest.getSearchParams());
@@ -193,6 +195,37 @@ public class ReportEmailService {
         }
         long daysBetween = ChronoUnit.DAYS.between(span.fromDate, span.toDate);
         return daysBetween > maxInlineDays;
+    }
+
+    /**
+     * Checks whether the caller explicitly requested email delivery via ReportRequest.sendMail
+     * or a searchParam named sendMail / sendmail / sendEmail / send_mail.
+     */
+    public boolean isSendMailRequested(ReportRequest reportRequest) {
+        if (reportRequest == null) {
+            return false;
+        }
+        if (reportRequest.getSendMail() != null) {
+            return Boolean.TRUE.equals(reportRequest.getSendMail());
+        }
+        if (reportRequest.getSearchParams() != null) {
+            for (SearchParam param : reportRequest.getSearchParams()) {
+                if (param != null && param.getName() != null && param.getInput() != null) {
+                    String name = param.getName().trim();
+                    if ("sendmail".equalsIgnoreCase(name)
+                            || "send_mail".equalsIgnoreCase(name)
+                            || "sendemail".equalsIgnoreCase(name)
+                            || "send_email".equalsIgnoreCase(name)) {
+                        Object input = param.getInput();
+                        if (input instanceof Boolean) {
+                            return (Boolean) input;
+                        }
+                        return "true".equalsIgnoreCase(String.valueOf(input).trim());
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -287,7 +320,7 @@ public class ReportEmailService {
                                        String moduleName,
                                        String recipientEmail) {
         String logId = UUID.randomUUID().toString();
-        if (auditRepository == null) {
+        if (!emailEnabled || !isSendMailRequested(reportRequest) || auditRepository == null) {
             return logId;
         }
         RequestInfo requestInfo = reportRequest != null ? reportRequest.getRequestInfo() : null;
@@ -359,6 +392,11 @@ public class ReportEmailService {
                                            String authToken,
                                            String recipientEmail,
                                            String auditLogId) {
+        if (!emailEnabled || !isSendMailRequested(reportRequest)) {
+            updateAuditOutcome(auditLogId, "SKIPPED", null, null, null, Boolean.FALSE,
+                    !emailEnabled ? "Report email feature is disabled" : "sendMail not requested in payload");
+            return;
+        }
         if (!hasValidEmail(recipientEmail)) {
             updateAuditOutcome(auditLogId, "SKIPPED", null, null, null, Boolean.FALSE, "Invalid recipient email");
             return;
@@ -804,8 +842,12 @@ public class ReportEmailService {
                                        String recipientEmail,
                                        EmailAttachment attachment,
                                        int rowCount) {
-        if (kafkaTemplate == null || !hasValidEmail(recipientEmail)) {
-            return new SendResult("SKIPPED", kafkaTemplate == null ? "KafkaTemplate unavailable" : "Invalid recipient email");
+        if (!emailEnabled || !isSendMailRequested(reportRequest)
+                || kafkaTemplate == null || !hasValidEmail(recipientEmail)) {
+            return new SendResult("SKIPPED",
+                    !emailEnabled ? "Report email feature is disabled"
+                            : (!isSendMailRequested(reportRequest) ? "sendMail not requested in payload"
+                            : (kafkaTemplate == null ? "KafkaTemplate unavailable" : "Invalid recipient email")));
         }
 
         RequestInfo requestInfo = reportRequest.getRequestInfo();

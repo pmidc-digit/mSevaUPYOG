@@ -79,6 +79,7 @@ public class ReportEmailServiceTest {
         ReportRequest req = new ReportRequest();
         req.setTenantId("pb.amritsar");
         req.setReportName("DailyCollection");
+        req.setSendMail(Boolean.TRUE);
         RequestInfo ri = new RequestInfo();
         ri.setMsgId("msg|en_IN");
         ri.setUserInfo(User.builder().id(1L).uuid("u-1").name("Asha").type("EMPLOYEE").emailId("asha@punjab.gov.in").build());
@@ -419,5 +420,53 @@ public class ReportEmailServiceTest {
         ArgumentCaptor<EmailRequest> captor = ArgumentCaptor.forClass(EmailRequest.class);
         verify(kafkaTemplate).send(eq("org.egov.core.notification.email"), captor.capture());
         assertEquals("Dear mSeva User, exceeds 30 days.", captor.getValue().getEmail().getBody());
+    }
+
+    @Test
+    public void testEmailFeatureDisabledWhenFlagOff() {
+        ReflectionTestUtils.setField(reportEmailService, "emailEnabled", false);
+        ReportRequest req = requestWithDates("2026-01-01", "2026-02-15");
+        ReportDefinition def = new ReportDefinition();
+        def.setReportName("ReceiptRegister_V2");
+
+        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(req));
+
+        reportEmailService.recordQueuedEmailLog(req, def, "PT", "asha@punjab.gov.in");
+        verify(auditRepository, never()).saveQueuedLog(any());
+
+        reportEmailService.generateAndSendReportEmailAsync(req, def, "PT", "auth-1", "asha@punjab.gov.in", "log-off-1");
+        verify(reportDataHelper, never()).fetchAndDecryptRows(any(), any(), any(), anyBoolean(), anyBoolean());
+        verify(kafkaTemplate, never()).send(anyString(), any());
+    }
+
+    @Test
+    public void testSendMailFlagGatingInRequestAndProperties() {
+        // 1) app properties true, request sendMail omitted (null) -> false
+        ReportRequest omittedFlagReq = requestWithDates("2026-01-01", "2026-02-15");
+        omittedFlagReq.setSendMail(null);
+        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(omittedFlagReq));
+
+        // 2) app properties true, request sendMail false -> false
+        ReportRequest falseFlagReq = requestWithDates("2026-01-01", "2026-02-15");
+        falseFlagReq.setSendMail(Boolean.FALSE);
+        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(falseFlagReq));
+
+        // 3) app properties true, sendmail=true passed inside searchParams -> true
+        ReportRequest searchParamReq = requestWithDates("2026-01-01", "2026-02-15");
+        searchParamReq.setSendMail(null);
+        SearchParam sendMailParam = new SearchParam();
+        sendMailParam.setName("sendmail");
+        sendMailParam.setInput("true");
+        searchParamReq.setSearchParams(Arrays.asList(
+                searchParamReq.getSearchParams().get(0),
+                searchParamReq.getSearchParams().get(1),
+                sendMailParam));
+        assertTrue(reportEmailService.isDateRangeExceedingMaxDays(searchParamReq));
+
+        // 4) request sendMail=true, app properties false -> false (never send)
+        ReflectionTestUtils.setField(reportEmailService, "emailEnabled", false);
+        ReportRequest trueFlagReq = requestWithDates("2026-01-01", "2026-02-15");
+        trueFlagReq.setSendMail(Boolean.TRUE);
+        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(trueFlagReq));
     }
 }

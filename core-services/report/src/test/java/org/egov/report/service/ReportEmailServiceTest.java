@@ -1,9 +1,6 @@
 package org.egov.report.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.poi.ss.usermodel.CellType;
-import org.apache.poi.xssf.usermodel.XSSFSheet;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.request.User;
 import org.egov.report.model.EmailAttachment;
@@ -59,6 +56,7 @@ public class ReportEmailServiceTest {
         ReflectionTestUtils.setField(reportEmailService, "maxInlineDays", 15L);
         ReflectionTestUtils.setField(reportEmailService, "maxExportDays", 180L);
         ReflectionTestUtils.setField(reportEmailService, "emailEnabled", true);
+        ReflectionTestUtils.setField(reportEmailService, "exportFormat", "xlsx");
         ReflectionTestUtils.setField(reportEmailService, "compressThresholdMb", 5L);
         ReflectionTestUtils.setField(reportEmailService, "maxAttachmentMb", 15L);
         ReflectionTestUtils.setField(reportEmailService, "timezone", "UTC");
@@ -178,25 +176,26 @@ public class ReportEmailServiceTest {
         c2.setName("amount");
         c2.setLabel("reports.pt.amount");
         c2.setType(TypeEnum.STRING);
-        def.setSourceColumns(Arrays.asList(c1, c2));
+        SourceColumn c3 = new SourceColumn();
+        c3.setName("receiptdate");
+        c3.setLabel("reports.pt.receiptDate");
+        c3.setType(TypeEnum.EPOCH);
+        def.setSourceColumns(Arrays.asList(c1, c2, c3));
 
         Map<String, Object> rowMap = new HashMap<>();
         rowMap.put("receipt", "REC-99");
-        rowMap.put("amount", 7030.50);
+        rowMap.put("amount", new java.math.BigDecimal("7030.50"));
+        rowMap.put("receiptdate", 1767225600000L);
         List<Map<String, Object>> maps = Collections.singletonList(rowMap);
         when(reportDataHelper.fetchAndDecryptRows(req, def, "auth-1", false, true)).thenReturn(maps);
         when(reportDataHelper.extractTabularRows(def.getSourceColumns(), maps))
-                .thenReturn(Collections.singletonList(Arrays.asList("REC-99", 7030.50)));
+                .thenReturn(Collections.singletonList(
+                        Arrays.asList("REC-99", new java.math.BigDecimal("7030.50"), 1767225600000L)));
 
-        String headerLocJson = "{\"messages\":["
-                + "{\"code\":\"reports.pt.receiptNo\",\"message\":\"Receipt Number\"}"
-                + "]}";
         String bodyLocJson = "{\"messages\":["
                 + "{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Report {reportName} ({fromDate} to {toDate})\"},"
                 + "{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"<img src=\\\"cid:msevaLogo\\\"/> Hello {userName}, {rowCount} rows attached. Login: {portalUrl}\"}"
                 + "]}";
-        when(restTemplate.postForObject(contains("module=PT"), any(), eq(String.class)))
-                .thenReturn(headerLocJson);
         when(restTemplate.postForObject(contains("module=rainmaker-report"), any(), eq(String.class)))
                 .thenReturn(bodyLocJson);
 
@@ -227,16 +226,107 @@ public class ReportEmailServiceTest {
         assertTrue(att.getFileName().endsWith(".xlsx"));
 
         byte[] xlsxBytes = Base64.getDecoder().decode(att.getBase64Content());
-        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(xlsxBytes))) {
-            XSSFSheet dataSheet = wb.getSheet("Report Data");
-            assertNotNull(dataSheet);
-            assertEquals("Receipt Number", dataSheet.getRow(0).getCell(0).getStringCellValue());
-            assertEquals("Amount", dataSheet.getRow(0).getCell(1).getStringCellValue());
-            assertEquals("REC-99", dataSheet.getRow(1).getCell(0).getStringCellValue());
-            assertEquals(CellType.NUMERIC, dataSheet.getRow(1).getCell(1).getCellType());
-            assertEquals(7030.50, dataSheet.getRow(1).getCell(1).getNumericCellValue(), 0.001);
-            assertNotNull(wb.getSheet("Summary"));
+        Map<String, String> zipEntries = readZipTextEntries(xlsxBytes);
+        assertTrue(zipEntries.containsKey("xl/workbook.xml"));
+        assertTrue(zipEntries.containsKey("xl/worksheets/sheet1.xml"));
+        assertTrue(zipEntries.containsKey("xl/worksheets/sheet2.xml"));
+
+        String workbookXml = zipEntries.get("xl/workbook.xml");
+        assertTrue(workbookXml.contains("name=\"Report Data\""));
+        assertTrue(workbookXml.contains("name=\"Summary\""));
+
+        String sharedStringsXml = zipEntries.getOrDefault("xl/sharedStrings.xml", "");
+        String sheet1Xml = zipEntries.get("xl/worksheets/sheet1.xml");
+        String sheet2Xml = zipEntries.get("xl/worksheets/sheet2.xml");
+        String stylesXml = zipEntries.getOrDefault("xl/styles.xml", "");
+        String allDataXml = sharedStringsXml + sheet1Xml;
+
+        assertTrue(allDataXml.contains("Receipt No"));
+        assertTrue(allDataXml.contains("Amount"));
+        assertTrue(allDataXml.contains("Receipt Date"));
+        assertTrue(allDataXml.contains("REC-99"));
+        assertTrue(allDataXml.contains("01-01-2026"));
+        assertTrue(sheet1Xml.contains("7030.5"));
+        assertTrue(sheet1Xml.contains("ySplit=\"1\""));
+        assertTrue(sheet1Xml.contains("<autoFilter"));
+        assertTrue(stylesXml.contains("#,##0.00"));
+        assertTrue((sharedStringsXml + sheet2Xml).contains("mSeva Report Export Summary"));
+        assertTrue((sharedStringsXml + sheet2Xml).contains("DailyCollection"));
+
+        // Only 1 localization call (for email templates, none for column headers)
+        verify(restTemplate, times(1)).postForObject(anyString(), any(), eq(String.class));
+    }
+
+    private Map<String, String> readZipTextEntries(byte[] zipBytes) throws Exception {
+        Map<String, String> entries = new HashMap<>();
+        java.nio.file.Path tempXlsx = java.nio.file.Files.createTempFile("report-xlsx-test-", ".xlsx");
+        try {
+            java.nio.file.Files.write(tempXlsx, zipBytes);
+            try (java.util.zip.ZipFile zipFile = new java.util.zip.ZipFile(tempXlsx.toFile(), StandardCharsets.UTF_8)) {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> enumeration = zipFile.entries();
+                byte[] buf = new byte[4096];
+                while (enumeration.hasMoreElements()) {
+                    java.util.zip.ZipEntry entry = enumeration.nextElement();
+                    if (entry.isDirectory()) {
+                        continue;
+                    }
+                    try (java.io.InputStream is = zipFile.getInputStream(entry);
+                         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                        int read;
+                        while ((read = is.read(buf)) != -1) {
+                            out.write(buf, 0, read);
+                        }
+                        entries.put(entry.getName(), new String(out.toByteArray(), StandardCharsets.UTF_8));
+                    }
+                }
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(tempXlsx);
         }
+        return entries;
+    }
+
+    @Test
+    public void testAsyncEmailSupportsCsvFallbackWhenConfigured() {
+        ReflectionTestUtils.setField(reportEmailService, "exportFormat", "csv");
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-20");
+
+        ReportDefinition def = new ReportDefinition();
+        def.setReportName("DailyCollection");
+        SourceColumn c1 = new SourceColumn();
+        c1.setName("receipt");
+        c1.setLabel("reports.pt.receiptNo");
+        c1.setType(TypeEnum.STRING);
+        SourceColumn c2 = new SourceColumn();
+        c2.setName("amount");
+        c2.setLabel("reports.pt.amount");
+        c2.setType(TypeEnum.STRING);
+        def.setSourceColumns(Arrays.asList(c1, c2));
+
+        Map<String, Object> rowMap = new HashMap<>();
+        rowMap.put("receipt", "REC-99");
+        rowMap.put("amount", new java.math.BigDecimal("7030.50"));
+        List<Map<String, Object>> maps = Collections.singletonList(rowMap);
+        when(reportDataHelper.fetchAndDecryptRows(req, def, "auth-1", false, true)).thenReturn(maps);
+        when(reportDataHelper.extractTabularRows(def.getSourceColumns(), maps))
+                .thenReturn(Collections.singletonList(Arrays.asList("REC-99", new java.math.BigDecimal("7030.50"))));
+
+        String bodyLocJson = "{\"messages\":["
+                + "{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Report {reportName}\"},"
+                + "{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"Hello {userName}\"}"
+                + "]}";
+        when(restTemplate.postForObject(contains("module=rainmaker-report"), any(), eq(String.class)))
+                .thenReturn(bodyLocJson);
+
+        reportEmailService.generateAndSendReportEmailAsync(req, def, "PT", "auth-1", "asha@punjab.gov.in", "log-csv-1");
+
+        ArgumentCaptor<EmailRequest> captor = ArgumentCaptor.forClass(EmailRequest.class);
+        verify(kafkaTemplate).send(eq("org.egov.core.notification.email"), captor.capture());
+        EmailAttachment att = captor.getValue().getEmail().getFileAttachments().get(0);
+        assertEquals("text/csv", att.getMimeType());
+        assertTrue(att.getFileName().endsWith(".csv"));
+        String decodedCsv = new String(Base64.getDecoder().decode(att.getBase64Content()), StandardCharsets.UTF_8);
+        assertEquals("Receipt No,Amount\r\nREC-99,7030.50\r\n", decodedCsv);
     }
 
     @Test

@@ -4,23 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.poi.ss.usermodel.BorderStyle;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.DataFormat;
-import org.apache.poi.ss.usermodel.FillPatternType;
-import org.apache.poi.ss.usermodel.Font;
-import org.apache.poi.ss.usermodel.HorizontalAlignment;
-import org.apache.poi.ss.usermodel.IndexedColors;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.VerticalAlignment;
-import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.xssf.streaming.SXSSFSheet;
-import org.apache.poi.xssf.streaming.SXSSFWorkbook;
-import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
-import org.apache.poi.xssf.usermodel.XSSFCellStyle;
-import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.dhatim.fastexcel.BorderStyle;
+import org.dhatim.fastexcel.Workbook;
+import org.dhatim.fastexcel.Worksheet;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.request.Role;
 import org.egov.common.contract.request.User;
@@ -30,6 +16,7 @@ import org.egov.report.model.EmailAttachment;
 import org.egov.report.model.EmailRequest;
 import org.egov.report.model.ReportEmailLog;
 import org.egov.report.repository.ReportEmailAuditRepository;
+import org.egov.swagger.model.ColumnDetail.TypeEnum;
 import org.egov.swagger.model.ReportDefinition;
 import org.egov.swagger.model.ReportRequest;
 import org.egov.swagger.model.SearchParam;
@@ -46,9 +33,11 @@ import org.springframework.web.client.RestTemplate;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -89,9 +78,12 @@ public class ReportEmailService {
     private static final String DEFAULT_LOCALE = "en_IN";
     private static final String CITIZEN_TYPE = "CITIZEN";
     private static final long BYTES_PER_MB = 1024L * 1024L;
+    private static final String CSV_MIME_TYPE = "text/csv";
     private static final String XLSX_MIME_TYPE =
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String LOGO_CONTENT_ID = "msevaLogo";
+    private static final DateTimeFormatter EXCEL_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+    private static final DateTimeFormatter EXCEL_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
 
     private final ReportDataHelper reportDataHelper;
     private final RestTemplate restTemplate;
@@ -107,6 +99,9 @@ public class ReportEmailService {
 
     @Value("${report.email.enabled:true}")
     private boolean emailEnabled;
+
+    @Value("${report.email.format:xlsx}")
+    private String exportFormat;
 
     @Value("${report.email.compress.threshold.mb:5}")
     private long compressThresholdMb;
@@ -379,21 +374,18 @@ public class ReportEmailService {
             List<List<Object>> rows = reportDataHelper.extractTabularRows(columns, maps);
             rowCount = rows.size();
 
-            String effectiveModule = StringUtils.defaultIfBlank(moduleName, reportDefinition.getModuleName());
-            List<String> resolvedHeaders = resolveColumnHeaders(
-                    columns, reportRequest.getRequestInfo(),
-                    resolveTenantId(reportRequest.getTenantId()), effectiveModule);
-            String userName = resolveRecipientDisplayName(reportRequest.getRequestInfo());
-
-            byte[] excelBytes = buildExcelBytes(
-                    resolvedHeaders, columns, rows, reportDefinition, reportRequest, effectiveModule, userName);
+            boolean useCsv = "csv".equalsIgnoreCase(StringUtils.trimToEmpty(exportFormat));
+            byte[] exportBytes = useCsv
+                    ? buildCsvBytes(columns, rows)
+                    : buildFastExcelBytes(columns, rows, reportDefinition, reportRequest, moduleName);
             String baseName = sanitizeFileName(reportDefinition.getReportName()) + "_" + System.currentTimeMillis();
-            String excelFileName = baseName + ".xlsx";
+            String rawFileName = baseName + (useCsv ? ".csv" : ".xlsx");
+            String defaultMimeType = useCsv ? CSV_MIME_TYPE : XLSX_MIME_TYPE;
 
             PreparedAttachment prepared = prepareAttachmentWithMeta(
-                    excelFileName, baseName + ".zip", excelBytes, XLSX_MIME_TYPE);
+                    rawFileName, baseName + ".zip", exportBytes, defaultMimeType);
             if (prepared.attachment == null) {
-                updateAuditOutcome(auditLogId, "SKIPPED", rowCount, excelFileName,
+                updateAuditOutcome(auditLogId, "SKIPPED", rowCount, rawFileName,
                         prepared.payloadSizeBytes, prepared.compressed,
                         "Attachment size exceeded maxAttachmentMb limit");
                 return;
@@ -432,7 +424,7 @@ public class ReportEmailService {
      * enforces maxAttachmentMb, and encodes the payload as Base64.
      */
     EmailAttachment prepareAttachment(String rawFileName, String zipFileName, byte[] rawBytes) throws IOException {
-        return prepareAttachmentWithMeta(rawFileName, zipFileName, rawBytes, XLSX_MIME_TYPE).attachment;
+        return prepareAttachmentWithMeta(rawFileName, zipFileName, rawBytes, CSV_MIME_TYPE).attachment;
     }
 
     private PreparedAttachment prepareAttachmentWithMeta(String rawFileName,
@@ -471,53 +463,8 @@ public class ReportEmailService {
     }
 
     /**
-     * Resolves human-readable column headers from egov-localization, falling back to humanized labels.
-     */
-    List<String> resolveColumnHeaders(List<SourceColumn> columns,
-                                      RequestInfo requestInfo,
-                                      String tenantId,
-                                      String moduleName) {
-        List<String> headers = new ArrayList<>();
-        if (columns == null || columns.isEmpty()) {
-            return headers;
-        }
-
-        List<String> codesToLookup = new ArrayList<>();
-        for (SourceColumn col : columns) {
-            if (col != null && StringUtils.isNotBlank(col.getLabel())) {
-                codesToLookup.add(col.getLabel().trim());
-            }
-        }
-
-        Map<String, String> localized = new HashMap<>();
-        if (StringUtils.isNotBlank(moduleName)) {
-            localized.putAll(fetchLocalizationCodes(requestInfo, tenantId, moduleName, codesToLookup));
-        }
-        // Also check common fallback report module if any codes remain unresolved
-        if (localized.size() < codesToLookup.size() && StringUtils.isNotBlank(localizationModule)
-                && !localizationModule.equals(moduleName)) {
-            localized.putAll(fetchLocalizationCodes(requestInfo, tenantId, localizationModule, codesToLookup));
-        }
-
-        for (SourceColumn col : columns) {
-            if (col == null) {
-                headers.add("");
-                continue;
-            }
-            String rawLabel = StringUtils.defaultIfBlank(col.getLabel(), col.getName());
-            String translated = localized.get(rawLabel);
-            if (StringUtils.isNotBlank(translated)) {
-                headers.add(translated.trim());
-            } else {
-                headers.add(humanizeColumnLabel(rawLabel, col.getName()));
-            }
-        }
-        return headers;
-    }
-
-    /**
      * Converts raw localization keys (e.g., reports.pt.receiptNo) or camelCase column names
-     * into readable Title Case headings when no localization entry exists.
+     * into readable Title Case headings without making extra localization service calls.
      */
     String humanizeColumnLabel(String rawLabel, String fallbackName) {
         String candidate = StringUtils.isNotBlank(rawLabel) ? rawLabel.trim() : StringUtils.defaultString(fallbackName);
@@ -525,7 +472,6 @@ public class ReportEmailService {
             candidate = candidate.substring(candidate.lastIndexOf('.') + 1);
         }
         candidate = candidate.replace('_', ' ');
-        // Split camelCase boundaries (e.g., receiptDate -> receipt Date)
         candidate = candidate.replaceAll("([a-z0-9])([A-Z])", "$1 $2");
         String[] words = candidate.trim().split("\\s+");
         StringBuilder formatted = new StringBuilder();
@@ -544,199 +490,6 @@ public class ReportEmailService {
         return formatted.toString();
     }
 
-    /**
-     * Builds a formatted, multi-sheet Excel (.xlsx) workbook with auto-sized columns,
-     * styled headers, proper numeric formatting, and a Summary metadata tab.
-     */
-    byte[] buildExcelBytes(List<String> headers,
-                           List<SourceColumn> columns,
-                           List<List<Object>> rows,
-                           ReportDefinition reportDefinition,
-                           ReportRequest reportRequest,
-                           String moduleName,
-                           String requestedBy) throws IOException {
-        SXSSFWorkbook workbook = new SXSSFWorkbook(200);
-        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            SXSSFSheet dataSheet = workbook.createSheet("Report Data");
-            dataSheet.createFreezePane(0, 1);
-
-            CellStyle headerStyle = createHeaderStyle(workbook);
-            CellStyle textStyle = createDataCellStyle(workbook, false, null);
-            CellStyle zebraTextStyle = createDataCellStyle(workbook, true, null);
-
-            DataFormat dataFormat = workbook.createDataFormat();
-            short intFormat = dataFormat.getFormat("#,##0");
-            short decFormat = dataFormat.getFormat("#,##0.00");
-
-            CellStyle intStyle = createDataCellStyle(workbook, false, intFormat);
-            CellStyle zebraIntStyle = createDataCellStyle(workbook, true, intFormat);
-            CellStyle decStyle = createDataCellStyle(workbook, false, decFormat);
-            CellStyle zebraDecStyle = createDataCellStyle(workbook, true, decFormat);
-
-            int colCount = headers != null ? headers.size() : 0;
-            int[] maxWidths = new int[colCount];
-
-            Row headerRow = dataSheet.createRow(0);
-            headerRow.setHeightInPoints(24f);
-            for (int c = 0; c < colCount; c++) {
-                String headerText = StringUtils.defaultString(headers.get(c));
-                Cell cell = headerRow.createCell(c);
-                cell.setCellValue(headerText);
-                cell.setCellStyle(headerStyle);
-                maxWidths[c] = Math.max(maxWidths[c], headerText.length());
-            }
-
-            int rowIdx = 1;
-            if (rows != null) {
-                for (List<Object> rowValues : rows) {
-                    if (rowValues == null) {
-                        continue;
-                    }
-                    Row excelRow = dataSheet.createRow(rowIdx);
-                    boolean zebra = (rowIdx % 2 == 0);
-                    for (int c = 0; c < colCount; c++) {
-                        Object val = c < rowValues.size() ? rowValues.get(c) : null;
-                        Cell cell = excelRow.createCell(c);
-                        if (val instanceof Number) {
-                            double num = ((Number) val).doubleValue();
-                            boolean isWhole = isWholeNumber((Number) val);
-                            cell.setCellValue(num);
-                            cell.setCellStyle(isWhole
-                                    ? (zebra ? zebraIntStyle : intStyle)
-                                    : (zebra ? zebraDecStyle : decStyle));
-                            String formattedSample = isWhole ? String.valueOf(((Number) val).longValue()) : String.format(Locale.US, "%.2f", num);
-                            maxWidths[c] = Math.max(maxWidths[c], formattedSample.length() + 2);
-                        } else {
-                            String text = val != null ? String.valueOf(val) : "";
-                            cell.setCellValue(text);
-                            cell.setCellStyle(zebra ? zebraTextStyle : textStyle);
-                            maxWidths[c] = Math.max(maxWidths[c], Math.min(48, text.length()));
-                        }
-                    }
-                    rowIdx++;
-                }
-            }
-
-            for (int c = 0; c < colCount; c++) {
-                int widthChars = Math.min(48, Math.max(14, maxWidths[c] + 4));
-                dataSheet.setColumnWidth(c, widthChars * 256);
-            }
-            if (colCount > 0) {
-                dataSheet.setAutoFilter(new CellRangeAddress(0, Math.max(0, rowIdx - 1), 0, colCount - 1));
-            }
-
-            writeSummarySheet(workbook, headerStyle, textStyle, reportDefinition, reportRequest,
-                    moduleName, requestedBy, rows != null ? rows.size() : 0);
-
-            workbook.write(baos);
-            return baos.toByteArray();
-        } finally {
-            workbook.dispose();
-            try {
-                workbook.close();
-            } catch (IOException ignored) {
-                // ignore close errors on temp cleanup
-            }
-        }
-    }
-
-    private boolean isWholeNumber(Number val) {
-        if (val instanceof Integer || val instanceof Long || val instanceof Short || val instanceof Byte) {
-            return true;
-        }
-        if (val instanceof BigDecimal) {
-            BigDecimal bd = ((BigDecimal) val).stripTrailingZeros();
-            return bd.scale() <= 0;
-        }
-        double d = val.doubleValue();
-        return Double.isFinite(d) && d == Math.rint(d);
-    }
-
-    private CellStyle createHeaderStyle(SXSSFWorkbook workbook) {
-        XSSFCellStyle style = (XSSFCellStyle) workbook.createCellStyle();
-        style.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 0, (byte) 51, (byte) 102}, new DefaultIndexedColorMap()));
-        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        style.setAlignment(HorizontalAlignment.LEFT);
-        style.setVerticalAlignment(VerticalAlignment.CENTER);
-        applyThinBorders(style);
-
-        Font font = workbook.createFont();
-        font.setBold(true);
-        font.setColor(IndexedColors.WHITE.getIndex());
-        font.setFontHeightInPoints((short) 11);
-        style.setFont(font);
-        return style;
-    }
-
-    private CellStyle createDataCellStyle(SXSSFWorkbook workbook, boolean zebra, Short dataFormat) {
-        XSSFCellStyle style = (XSSFCellStyle) workbook.createCellStyle();
-        if (zebra) {
-            style.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 248, (byte) 250, (byte) 252}, new DefaultIndexedColorMap()));
-            style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        }
-        style.setVerticalAlignment(VerticalAlignment.CENTER);
-        applyThinBorders(style);
-        if (dataFormat != null) {
-            style.setDataFormat(dataFormat);
-            style.setAlignment(HorizontalAlignment.RIGHT);
-        } else {
-            style.setAlignment(HorizontalAlignment.LEFT);
-        }
-        return style;
-    }
-
-    private void applyThinBorders(CellStyle style) {
-        style.setBorderTop(BorderStyle.THIN);
-        style.setBorderBottom(BorderStyle.THIN);
-        style.setBorderLeft(BorderStyle.THIN);
-        style.setBorderRight(BorderStyle.THIN);
-        style.setTopBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
-        style.setBottomBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
-        style.setLeftBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
-        style.setRightBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
-    }
-
-    private void writeSummarySheet(SXSSFWorkbook workbook,
-                                   CellStyle headerStyle,
-                                   CellStyle textStyle,
-                                   ReportDefinition reportDefinition,
-                                   ReportRequest reportRequest,
-                                   String moduleName,
-                                   String requestedBy,
-                                   int totalRows) {
-        Sheet summary = workbook.createSheet("Summary");
-        DateSpan span = reportRequest != null && reportRequest.getSearchParams() != null
-                ? extractDateSpan(reportRequest.getSearchParams()) : null;
-        String generatedAt = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
-                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z"));
-
-        String[][] meta = {
-                {"Field", "Value"},
-                {"Report Name", reportDefinition != null ? StringUtils.defaultString(reportDefinition.getReportName()) : ""},
-                {"Summary", reportDefinition != null ? StringUtils.defaultString(reportDefinition.getSummary()) : ""},
-                {"Module", StringUtils.defaultString(moduleName)},
-                {"Tenant ID", reportRequest != null ? resolveTenantId(reportRequest.getTenantId()) : ""},
-                {"From Date", span != null && span.fromDate != null ? span.fromDate.toString() : ""},
-                {"To Date", span != null && span.toDate != null ? span.toDate.toString() : ""},
-                {"Total Records", String.valueOf(totalRows)},
-                {"Requested By", StringUtils.defaultString(requestedBy)},
-                {"Generated At", generatedAt}
-        };
-
-        for (int i = 0; i < meta.length; i++) {
-            Row r = summary.createRow(i);
-            Cell k = r.createCell(0);
-            Cell v = r.createCell(1);
-            k.setCellValue(meta[i][0]);
-            v.setCellValue(meta[i][1]);
-            CellStyle s = (i == 0) ? headerStyle : textStyle;
-            k.setCellStyle(s);
-            v.setCellStyle(s);
-        }
-        summary.setColumnWidth(0, 22 * 256);
-        summary.setColumnWidth(1, 42 * 256);
-    }
-
     byte[] compressToZip(String entryFileName, byte[] rawBytes) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos, StandardCharsets.UTF_8)) {
@@ -749,7 +502,7 @@ public class ReportEmailService {
     }
 
     /**
-     * Builds RFC-4180 compliant UTF-8 CSV bytes from report columns and rows.
+     * Builds RFC-4180 compliant UTF-8 CSV bytes with readable headers and plain numeric formatting.
      */
     byte[] buildCsvBytes(List<SourceColumn> columns, List<List<Object>> rows) {
         StringBuilder csv = new StringBuilder();
@@ -759,7 +512,7 @@ public class ReportEmailService {
                     csv.append(',');
                 }
                 SourceColumn col = columns.get(i);
-                String header = StringUtils.isNotBlank(col.getLabel()) ? col.getLabel() : col.getName();
+                String header = humanizeColumnLabel(col.getLabel(), col.getName());
                 csv.append(escapeCsvField(header));
             }
             csv.append("\r\n");
@@ -775,12 +528,267 @@ public class ReportEmailService {
                         csv.append(',');
                     }
                     Object cell = row.get(i);
-                    csv.append(escapeCsvField(cell != null ? String.valueOf(cell) : ""));
+                    csv.append(escapeCsvField(formatCsvCellValue(cell)));
                 }
                 csv.append("\r\n");
             }
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Generates a styled, AWT-free XLSX workbook using fastexcel with readable headers,
+     * frozen header row, auto-sized column widths, clean number formatting, and a Summary sheet.
+     */
+    byte[] buildFastExcelBytes(List<SourceColumn> columns,
+                               List<List<Object>> rows,
+                               ReportDefinition reportDefinition,
+                               ReportRequest reportRequest,
+                               String moduleName) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ZoneId zoneId = resolveZoneId();
+
+        try (Workbook wb = new Workbook(baos, "mSeva Report Service", "1.0")) {
+            wb.setGlobalDefaultFont("Calibri", 11);
+
+            Worksheet dataSheet = wb.newWorksheet("Report Data");
+            int colCount = columns != null ? columns.size() : 0;
+            int totalRows = rows != null ? rows.size() : 0;
+
+            if (colCount > 0) {
+                int[] maxColChars = new int[colCount];
+                dataSheet.freezePane(0, 1);
+                dataSheet.rowHeight(0, 24);
+
+                for (int c = 0; c < colCount; c++) {
+                    SourceColumn col = columns.get(c);
+                    String header = humanizeColumnLabel(col.getLabel(), col.getName());
+                    dataSheet.value(0, c, header);
+                    maxColChars[c] = header.length();
+                }
+
+                dataSheet.range(0, 0, 0, colCount - 1).style()
+                        .bold()
+                        .fontSize(11)
+                        .fillColor("003366")
+                        .fontColor("FFFFFF")
+                        .horizontalAlignment("center")
+                        .verticalAlignment("center")
+                        .borderStyle(BorderStyle.THIN)
+                        .borderColor("CBD5E1")
+                        .set();
+
+                if (rows != null) {
+                    for (int rIdx = 0; rIdx < rows.size(); rIdx++) {
+                        List<Object> row = rows.get(rIdx);
+                        int excelRow = rIdx + 1;
+                        boolean shadedRow = (rIdx % 2 == 1);
+                        for (int c = 0; c < colCount; c++) {
+                            SourceColumn col = columns.get(c);
+                            Object cell = (row != null && c < row.size()) ? row.get(c) : null;
+                            int displayWidth = writeExcelDataCell(
+                                    dataSheet, excelRow, c, cell, col, shadedRow, zoneId);
+                            if (displayWidth > maxColChars[c]) {
+                                maxColChars[c] = displayWidth;
+                            }
+                        }
+                    }
+                }
+
+                dataSheet.setAutoFilter(0, 0, totalRows, colCount - 1);
+                for (int c = 0; c < colCount; c++) {
+                    double width = Math.min(48.0, Math.max(14.0, maxColChars[c] + 4.0));
+                    dataSheet.width(c, width);
+                }
+            } else {
+                dataSheet.value(0, 0, "No data columns configured");
+                dataSheet.width(0, 28);
+            }
+
+            writeSummaryWorksheet(wb, reportDefinition, reportRequest, moduleName, totalRows, zoneId);
+            wb.finish();
+        }
+        return baos.toByteArray();
+    }
+
+    private int writeExcelDataCell(Worksheet ws,
+                                   int rowIdx,
+                                   int colIdx,
+                                   Object cell,
+                                   SourceColumn col,
+                                   boolean shadedRow,
+                                   ZoneId zoneId) {
+        String numFormat = null;
+        String align = "left";
+        int displayLen = 0;
+
+        if (cell == null) {
+            ws.value(rowIdx, colIdx, (String) null);
+        } else if (cell instanceof Number && col != null && col.getType() == TypeEnum.EPOCH) {
+            String formattedEpoch = formatEpochForExcel(((Number) cell).longValue(), zoneId);
+            ws.value(rowIdx, colIdx, formattedEpoch);
+            displayLen = formattedEpoch.length();
+        } else if (cell instanceof Number) {
+            Number num = (Number) cell;
+            double d = num.doubleValue();
+            if (Double.isNaN(d) || Double.isInfinite(d)) {
+                String text = String.valueOf(cell);
+                ws.value(rowIdx, colIdx, text);
+                displayLen = text.length();
+            } else {
+                ws.value(rowIdx, colIdx, num);
+                boolean integral = isIntegralNumber(num);
+                numFormat = integral ? "#,##0" : "#,##0.00";
+                align = "right";
+                displayLen = estimateFormattedNumberLength(num, integral);
+            }
+        } else if (cell instanceof Boolean) {
+            ws.value(rowIdx, colIdx, (Boolean) cell);
+            align = "center";
+            displayLen = 5;
+        } else if (cell instanceof Date) {
+            String formattedDate = formatInstantForExcel(((Date) cell).toInstant(), zoneId);
+            ws.value(rowIdx, colIdx, formattedDate);
+            displayLen = formattedDate.length();
+        } else if (cell instanceof LocalDate) {
+            String formattedDate = ((LocalDate) cell).format(EXCEL_DATE_FORMATTER);
+            ws.value(rowIdx, colIdx, formattedDate);
+            displayLen = formattedDate.length();
+        } else if (cell instanceof LocalDateTime) {
+            String formattedDate = ((LocalDateTime) cell).format(EXCEL_DATETIME_FORMATTER);
+            ws.value(rowIdx, colIdx, formattedDate);
+            displayLen = formattedDate.length();
+        } else if (cell instanceof ZonedDateTime) {
+            String formattedDate = ((ZonedDateTime) cell).withZoneSameInstant(zoneId).format(EXCEL_DATETIME_FORMATTER);
+            ws.value(rowIdx, colIdx, formattedDate);
+            displayLen = formattedDate.length();
+        } else {
+            String text = String.valueOf(cell);
+            ws.value(rowIdx, colIdx, text);
+            displayLen = text.length();
+        }
+
+        org.dhatim.fastexcel.StyleSetter style = ws.style(rowIdx, colIdx);
+        style.horizontalAlignment(align)
+                .verticalAlignment("center")
+                .borderStyle(BorderStyle.THIN)
+                .borderColor("E2E8F0");
+        if (shadedRow) {
+            style.fillColor("F8FAFC");
+        }
+        if (numFormat != null) {
+            style.format(numFormat);
+        }
+        style.set();
+        return displayLen;
+    }
+
+    private void writeSummaryWorksheet(Workbook wb,
+                                       ReportDefinition reportDefinition,
+                                       ReportRequest reportRequest,
+                                       String moduleName,
+                                       int totalRows,
+                                       ZoneId zoneId) {
+        Worksheet summary = wb.newWorksheet("Summary");
+        summary.width(0, 26);
+        summary.width(1, 52);
+        summary.rowHeight(0, 24);
+
+        summary.value(0, 0, "mSeva Report Export Summary");
+        summary.range(0, 0, 0, 1).style()
+                .merge()
+                .bold()
+                .fontSize(12)
+                .fillColor("003366")
+                .fontColor("FFFFFF")
+                .horizontalAlignment("left")
+                .verticalAlignment("center")
+                .set();
+
+        RequestInfo requestInfo = reportRequest != null ? reportRequest.getRequestInfo() : null;
+        String reportDisplayName = reportDefinition != null && StringUtils.isNotBlank(reportDefinition.getReportName())
+                ? reportDefinition.getReportName()
+                : (reportRequest != null ? StringUtils.defaultIfBlank(reportRequest.getReportName(), "N/A") : "N/A");
+        String tenantDisplay = reportRequest != null && StringUtils.isNotBlank(reportRequest.getTenantId())
+                ? reportRequest.getTenantId()
+                : resolveTenantId(null);
+        DateSpan span = reportRequest != null ? extractDateSpan(reportRequest.getSearchParams()) : null;
+        String fromDateStr = (span != null && span.fromDate != null) ? span.fromDate.toString() : "N/A";
+        String toDateStr = (span != null && span.toDate != null) ? span.toDate.toString() : "N/A";
+        String generatedAt = ZonedDateTime.now(zoneId).format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss z"));
+
+        writeSummaryRow(summary, 1, "Report Name", reportDisplayName);
+        writeSummaryRow(summary, 2, "Module", StringUtils.defaultIfBlank(moduleName, "N/A"));
+        writeSummaryRow(summary, 3, "Tenant ID", tenantDisplay);
+        writeSummaryRow(summary, 4, "From Date", fromDateStr);
+        writeSummaryRow(summary, 5, "To Date", toDateStr);
+
+        summary.value(6, 0, "Total Records");
+        summary.style(6, 0).bold().fillColor("F1F5F9").borderStyle(BorderStyle.THIN).borderColor("CBD5E1").set();
+        summary.value(6, 1, totalRows);
+        summary.style(6, 1).format("#,##0").horizontalAlignment("left")
+                .borderStyle(BorderStyle.THIN).borderColor("CBD5E1").set();
+
+        writeSummaryRow(summary, 7, "Export Format", "XLSX (Microsoft Excel)");
+        writeSummaryRow(summary, 8, "Requested By", resolveRecipientDisplayName(requestInfo));
+        writeSummaryRow(summary, 9, "Generated At", generatedAt);
+    }
+
+    private void writeSummaryRow(Worksheet summary, int rowIdx, String label, String value) {
+        summary.value(rowIdx, 0, label);
+        summary.style(rowIdx, 0)
+                .bold()
+                .fillColor("F1F5F9")
+                .borderStyle(BorderStyle.THIN)
+                .borderColor("CBD5E1")
+                .set();
+        summary.value(rowIdx, 1, StringUtils.defaultIfBlank(value, "N/A"));
+        summary.style(rowIdx, 1)
+                .borderStyle(BorderStyle.THIN)
+                .borderColor("CBD5E1")
+                .set();
+    }
+
+    private boolean isIntegralNumber(Number num) {
+        return num instanceof Integer
+                || num instanceof Long
+                || num instanceof Short
+                || num instanceof Byte
+                || num instanceof BigInteger;
+    }
+
+    private int estimateFormattedNumberLength(Number num, boolean integral) {
+        String raw = (num instanceof BigDecimal)
+                ? ((BigDecimal) num).toPlainString()
+                : String.valueOf(num);
+        int len = raw.length();
+        int extraCommas = Math.max(0, (len - 1) / 3);
+        return len + extraCommas + (integral ? 0 : 3);
+    }
+
+    private String formatEpochForExcel(long rawEpoch, ZoneId zoneId) {
+        long epochMillis = Math.abs(rawEpoch) < 100_000_000_000L ? rawEpoch * 1000L : rawEpoch;
+        return formatInstantForExcel(Instant.ofEpochMilli(epochMillis), zoneId);
+    }
+
+    private String formatInstantForExcel(Instant instant, ZoneId zoneId) {
+        ZonedDateTime zdt = instant.atZone(zoneId);
+        boolean midnight = zdt.getHour() == 0 && zdt.getMinute() == 0 && zdt.getSecond() == 0;
+        return zdt.format(midnight ? EXCEL_DATE_FORMATTER : EXCEL_DATETIME_FORMATTER);
+    }
+
+    private ZoneId resolveZoneId() {
+        return TimeZone.getTimeZone(StringUtils.defaultIfBlank(timezone, "UTC")).toZoneId();
+    }
+
+    private String formatCsvCellValue(Object cell) {
+        if (cell == null) {
+            return "";
+        }
+        if (cell instanceof BigDecimal) {
+            return ((BigDecimal) cell).toPlainString();
+        }
+        return String.valueOf(cell);
     }
 
     private String escapeCsvField(String value) {

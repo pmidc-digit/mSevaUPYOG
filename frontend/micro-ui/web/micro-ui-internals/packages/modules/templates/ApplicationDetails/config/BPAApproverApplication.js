@@ -18,6 +18,8 @@ export const configBPAApproverApplication = ({
   error,
   blockReasonFiltered
 }) => {
+  const isCTPBusinessService = ["BPA_NP", "BPA_MC", "BPA_NP_OTH"].includes(businessService);
+  const supportsAssigneeDropdown = ["BPA_LOW", "BPA_NP_OTH"].includes(businessService) || isCTPBusinessService;
   let isRejectOrRevocate = false;
   if(action?.action == "REVOCATE" || action?.action == "REJECT" || action.action == "SKIP_PAYMENT" || action?.action == "SEND_BACK_TO_CITIZEN" || action?.action == "APPROVE" || action?.action == "PULLBACK") {
     isRejectOrRevocate = true;
@@ -32,6 +34,14 @@ export const configBPAApproverApplication = ({
   if(action?.action == "APPROVE") {
     isCondittionalComentsRequired = true;
   }
+
+  const hideAssigneeForAction =
+    action?.isTerminateState ||
+    isRejectOrRevocate ||
+    ["BLOCK", "VERIFY", "SEND_FOR_INSPECTION_REPORT", "ESIGN", "UPDATE_FEE", "SEND_BACK", "UPDATE_ZONE"].includes(action?.action);
+  const showAssigneeDropdown = isCTPBusinessService
+    ? action?.action === "FORWARD_FOR_TECH_REVIEW"
+    : supportsAssigneeDropdown && !hideAssigneeForAction;
   
   return {
     label: {
@@ -43,9 +53,9 @@ export const configBPAApproverApplication = ({
       {
         body: [
           {
-            label: businessService === "BPA_LOW" ? ((action.isTerminateState || isRejectOrRevocate || (action?.action=="BLOCK") || (action?.action=="VERIFY")|| (action?.action=="SEND_FOR_INSPECTION_REPORT") || (action?.action=="ESIGN") || (action?.action=="UPDATE_FEE") || (action?.action=="SEND_BACK") || (action?.action=="UPDATE_ZONE")) ? null : t(assigneeLabel || `WF_ROLE_${action.assigneeRoles?.[0]}`)) : null,
+            label: showAssigneeDropdown ? t(assigneeLabel || `WF_ROLE_${action.assigneeRoles?.[0]}`) : null,
             type: "dropdown",
-            populators: businessService === "BPA_LOW" ? ((action.isTerminateState || isRejectOrRevocate || (action?.action=="BLOCK") || (action?.action=="VERIFY")|| (action?.action=="SEND_FOR_INSPECTION_REPORT")) || (action?.action=="ESIGN") || (action?.action=="UPDATE_FEE") || (action?.action=="SEND_BACK") || (action?.action=="UPDATE_ZONE") ? null : (
+            populators: showAssigneeDropdown ? (
               <DropdownWithDesignation
                 option={approvers}
                 autoComplete="off"
@@ -55,7 +65,7 @@ export const configBPAApproverApplication = ({
                 selected={selectedApprover}
                 t={t}
               />
-            )) : null,
+            ) : null,
           },
           {
             label: (action?.action=="BLOCK") ? t(`BLOCK_REASON`):null  ,

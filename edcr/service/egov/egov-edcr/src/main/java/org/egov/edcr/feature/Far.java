@@ -2834,8 +2834,7 @@ public class Far extends FeatureProcess {
     }
 	
 	static boolean isAffordableScheme(EdcrRequest edcrRequest) {
-	    return edcrRequest != null
-	            && "AFFORDABLE".equalsIgnoreCase(edcrRequest.getSchemeArea());
+	    return edcrRequest != null && edcrRequest.isAffordableScheme();
 	}
 	
 }

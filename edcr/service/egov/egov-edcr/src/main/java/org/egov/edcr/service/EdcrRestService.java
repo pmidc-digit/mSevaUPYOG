@@ -2151,6 +2151,12 @@ public class EdcrRestService {
                 errors.add(new ErrorDetail("BPA-20",
                         "Core area selection is required for Non-Scheme Area"));
             }
+            // Non-scheme type (e.g. AFFORDABLE, ya future mein koi aur) mandatory when isAffordable = true
+            if (Boolean.TRUE.equals(edcrRequest.getIsAffordable())
+                    && StringUtils.isBlank(edcrRequest.getNonSchemeArea())) {
+                errors.add(new ErrorDetail("BPA-22",
+                        "Non-scheme area type is required for Non-Scheme Area"));
+            }
         } else {
             errors.add(new ErrorDetail("BPA-21","Invalid Area Type value"));
         }

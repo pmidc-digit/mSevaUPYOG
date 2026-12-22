@@ -8,9 +8,12 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.Logger;
@@ -78,17 +81,8 @@ public class ParkingExtract extends FeatureExtract {
                 
                 //extractByLayer(pl, pl.getDoc(), block, floor, occupancyUnits);
                 
-                String coveredParkLayer = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + block.getNumber()
-                        + "_" + layerNames.getLayerName("LAYER_NAME_FLOOR_NAME_PREFIX") + floor.getNumber() + "_"
-                        + layerNames.getLayerName("LAYER_NAME_COVERED_PARKING");
-                List<String> covereredParkLayerNames = Util.getLayerNamesLike(pl.getDoc(), coveredParkLayer);
-                for (String s : covereredParkLayerNames)
-                    Util.getPolyLinesByLayer(pl.getDoc(), s).forEach(coveredPark -> {
-                        if (floor.getNumber() < 0)
-                            floor.getParking().getBasementCars().add(new MeasurementDetail(coveredPark, true));
-                        else
-                            floor.getParking().getCoverCars().add(new MeasurementDetail(coveredPark, true));
-                    });
+                // covered / basement parking is extracted per block below (extractCoveredParking),
+                // because a floor such as -1 may have no Floor object at all.
                 String stiltParkLayer = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + block.getNumber()
                         + "_" + layerNames.getLayerName("LAYER_NAME_FLOOR_NAME_PREFIX") + floor.getNumber() + "_"
                         + layerNames.getLayerName("LAYER_NAME_STILT");
@@ -121,6 +115,8 @@ public class ParkingExtract extends FeatureExtract {
                 }
 
             }
+
+            extractCoveredParking(pl, block);
 
 //            String hallLayer = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + block.getNumber() + "_"
 //                    + layerNames.getLayerName("LAYER_NAME_UNITFA_HALL") + "_" + "\\d";
@@ -286,6 +282,49 @@ public class ParkingExtract extends FeatureExtract {
         if (LOGGER.isDebugEnabled())
             LOGGER.debug("End of Parking Extract......");
         return pl;
+    }
+
+    /**
+     * Reads BLK_n_FLR_<level>_COVERED_PARKING layers for every level (including negative / basement levels),
+     * independent of whether a Floor object exists for that level.
+     */
+    private void extractCoveredParking(PlanDetail pl, Block block) {
+        String prefix = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + block.getNumber() + "_"
+                + layerNames.getLayerName("LAYER_NAME_FLOOR_NAME_PREFIX");
+        String suffix = "_" + layerNames.getLayerName("LAYER_NAME_COVERED_PARKING");
+        List<String> names = Util.getLayerNamesLike(pl.getDoc(), prefix + "-?\\d+" + suffix);
+        if (names == null || names.isEmpty())
+            return;
+        Pattern numberPattern = Pattern.compile("^" + Pattern.quote(prefix) + "(-?\\d+)" + Pattern.quote(suffix),
+                Pattern.CASE_INSENSITIVE);
+        for (String layer : new LinkedHashSet<>(names)) {
+            Matcher m = numberPattern.matcher(layer);
+            if (!m.find())
+                continue;
+            int levelNo = Integer.parseInt(m.group(1));
+            Floor target = null;
+            for (Floor f : block.getBuilding().getFloors()) {
+                if (f.getNumber() != null && f.getNumber().intValue() == levelNo) {
+                    target = f;
+                    break;
+                }
+            }
+            for (DXFLWPolyline coveredPark : Util.getPolyLinesByLayer(pl.getDoc(), layer)) {
+                MeasurementDetail detail = new MeasurementDetail(coveredPark, true);
+                if (target != null && target.getParking() != null) {
+                    if (levelNo < 0)
+                        target.getParking().getBasementCars().add(detail);
+                    else
+                        target.getParking().getCoverCars().add(detail);
+                } else if (levelNo < 0) {
+                    // no Floor object for this basement level: keep at plan level so it is still counted
+                    pl.getParkingDetails().getBasementCars().add(detail);
+                } else {
+                    LOGGER.warn("Covered parking layer {} ignored: no floor {} in block {}", layer, levelNo,
+                            block.getNumber());
+                }
+            }
+        }
     }
 
     @Override

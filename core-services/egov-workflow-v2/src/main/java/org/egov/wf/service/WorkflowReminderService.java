@@ -57,11 +57,20 @@ public class WorkflowReminderService {
      * @return WorkflowReminderResponse containing status, message, and diagnostic SLA metrics
      */
     public WorkflowReminderResponse triggerDailyReminders(WorkflowReminderRequest request) {
-        if (config != null && Boolean.FALSE.equals(config.getIsReminderEnabled())) {
+        if (config == null || !Boolean.TRUE.equals(config.getIsReminderEnabled())) {
             log.info("Workflow daily reminders are disabled in configuration.");
             return WorkflowReminderResponse.builder()
                     .status("DISABLED")
                     .message("Workflow daily reminder notifications are currently disabled in configuration.")
+                    .build();
+        }
+        if (notificationService != null
+                && !notificationService.isReminderSmsEnabled()
+                && !notificationService.isReminderEmailEnabled()) {
+            log.info("Workflow daily reminder SMS and Email channels are both disabled in configuration.");
+            return WorkflowReminderResponse.builder()
+                    .status("DISABLED")
+                    .message("Workflow daily reminder SMS and Email channels are both disabled in configuration.")
                     .build();
         }
 
@@ -242,6 +251,13 @@ public class WorkflowReminderService {
     }
 
     public int executeWorkloadDigestJobWithMap(WorkflowReminderRequest request, Map<String, UserWorkloadDigest> preloadedMap) {
+        boolean smsEnabled = notificationService != null && notificationService.isReminderSmsEnabled();
+        boolean emailEnabled = notificationService != null && notificationService.isReminderEmailEnabled();
+        if (!smsEnabled && !emailEnabled) {
+            log.info("Both workflow daily reminder SMS and Email channels are disabled in configuration. Skipping digest job.");
+            return 0;
+        }
+
         long startTime = System.currentTimeMillis();
         log.info("Starting workflow consolidated daily workload digest job across Punjab...");
 
@@ -284,12 +300,12 @@ public class WorkflowReminderService {
         String emailDigestCode = config != null ? config.getEmailDigestTemplateId() : "EG_WF_DIGEST_EMAIL";
         String emailDigestCitizenCode = config != null ? config.getEmailDigestCitizenTemplateId() : "EG_WF_DIGEST_EMAIL_CITIZEN";
 
-        String smsDigestTemplate = notificationService.getMessageTemplate(smsDigestCode, localizationJson);
-        String emailDigestTemplate = notificationService.getMessageTemplate(emailDigestCode, localizationJson);
-        String emailDigestCitizenTemplate = notificationService.getMessageTemplate(emailDigestCitizenCode, localizationJson);
+        String smsDigestTemplate = smsEnabled ? notificationService.getMessageTemplate(smsDigestCode, localizationJson) : null;
+        String emailDigestTemplate = emailEnabled ? notificationService.getMessageTemplate(emailDigestCode, localizationJson) : null;
+        String emailDigestCitizenTemplate = emailEnabled ? notificationService.getMessageTemplate(emailDigestCitizenCode, localizationJson) : null;
 
         if (StringUtils.isBlank(smsDigestTemplate) && StringUtils.isBlank(emailDigestTemplate) && StringUtils.isBlank(emailDigestCitizenTemplate)) {
-            log.debug("Neither digest SMS ('{}') nor Email ('{}') template configured in localization. Skipping.",
+            log.debug("Neither enabled digest SMS ('{}') nor Email ('{}') template configured in localization. Skipping.",
                     smsDigestCode, emailDigestCode);
             return 0;
         }
@@ -330,6 +346,16 @@ public class WorkflowReminderService {
             // Defensive fallback if user record is missing in User Service
             if (user == null) {
                 user = User.builder().uuid(userUuid).build();
+            }
+
+            if (notificationService.isExcludedTestingUser(user)) {
+                log.debug("Skipping workflow workload digest for excluded testing user: {}", userUuid);
+                continue;
+            }
+            digest.excludeTenants(this::isExcludedTenant);
+            if (digest.getTotalApplications() <= 0) {
+                log.debug("Skipping workflow workload digest for user {}: no applications outside excluded tenants.", userUuid);
+                continue;
             }
 
             boolean isCitizen = notificationService.isCitizen(user);
@@ -373,6 +399,13 @@ public class WorkflowReminderService {
      * Individual Reminder Mode (fallback): Iterates ULB-by-ULB with keyset seek pagination and employee capping.
      */
     public int executeIndividualReminderJob(WorkflowReminderRequest request) {
+        boolean smsEnabled = notificationService != null && notificationService.isReminderSmsEnabled();
+        boolean emailEnabled = notificationService != null && notificationService.isReminderEmailEnabled();
+        if (!smsEnabled && !emailEnabled) {
+            log.info("Both workflow daily reminder SMS and Email channels are disabled in configuration. Skipping individual reminder job.");
+            return 0;
+        }
+
         long startTime = System.currentTimeMillis();
         log.info("Starting individual workflow daily reminder job across Punjab ULBs...");
 
@@ -459,17 +492,25 @@ public class WorkflowReminderService {
                 .build();
 
         String stateTenantId = getStateTenantId(tenantId);
-        String smsTemplate = smsTemplateCache.computeIfAbsent(stateTenantId, t -> {
-            String json = localizationJsonCache.computeIfAbsent(t, key -> notificationService.getLocalizationMessages(t, requestInfo));
-            String code = config != null ? config.getSmsTemplateId() : "EG_WF_ASSIGNEE_MSG";
-            return notificationService.getMessageTemplate(code, json);
-        });
+        String smsTemplate = notificationService.isReminderSmsEnabled()
+                ? smsTemplateCache.computeIfAbsent(stateTenantId, t -> {
+                    String json = localizationJsonCache.computeIfAbsent(t, key -> notificationService.getLocalizationMessages(t, requestInfo));
+                    String code = config != null ? config.getSmsTemplateId() : "EG_WF_ASSIGNEE_MSG";
+                    return notificationService.getMessageTemplate(code, json);
+                })
+                : null;
 
-        String emailTemplate = emailTemplateCache.computeIfAbsent(stateTenantId, t -> {
-            String json = localizationJsonCache.computeIfAbsent(t, key -> notificationService.getLocalizationMessages(t, requestInfo));
-            String code = config != null ? config.getEmailTemplateId() : "EG_WF_ASSIGNEE_EMAIL";
-            return notificationService.getMessageTemplate(code, json);
-        });
+        String emailTemplate = notificationService.isReminderEmailEnabled()
+                ? emailTemplateCache.computeIfAbsent(stateTenantId, t -> {
+                    String json = localizationJsonCache.computeIfAbsent(t, key -> notificationService.getLocalizationMessages(t, requestInfo));
+                    String code = config != null ? config.getEmailTemplateId() : "EG_WF_ASSIGNEE_EMAIL";
+                    return notificationService.getMessageTemplate(code, json);
+                })
+                : null;
+
+        if (StringUtils.isBlank(smsTemplate) && StringUtils.isBlank(emailTemplate)) {
+            return 0;
+        }
 
         int tenantReminders = 0;
         String lastId = null;
@@ -559,8 +600,16 @@ public class WorkflowReminderService {
         return tenantReminders;
     }
 
+    private boolean isExcludedTenant(String tenantId) {
+        return config != null && config.isExcludedNotificationTenant(tenantId);
+    }
+
     private List<String> resolveTargetTenants(RequestInfo requestInfo, String tenantId) {
         if (StringUtils.isNotBlank(tenantId) && tenantId.contains(".")) {
+            if (isExcludedTenant(tenantId)) {
+                log.info("Skipping reminder notifications for excluded testing tenant: {}", tenantId.trim());
+                return Collections.emptyList();
+            }
             return Collections.singletonList(tenantId.trim());
         }
 
@@ -571,7 +620,7 @@ public class WorkflowReminderService {
                 List<String> mdmsTenants = escalationUtil.getTenantIds(mdmsData);
                 if (!CollectionUtils.isEmpty(mdmsTenants)) {
                     for (String t : mdmsTenants) {
-                        if (StringUtils.isNotBlank(t) && !t.equalsIgnoreCase("pb") && t.contains(".")) {
+                        if (StringUtils.isNotBlank(t) && !t.equalsIgnoreCase("pb") && t.contains(".") && !isExcludedTenant(t)) {
                             tenants.add(t.trim());
                         }
                     }
@@ -582,12 +631,21 @@ public class WorkflowReminderService {
         }
 
         if (CollectionUtils.isEmpty(tenants)) {
-            tenants = workflowRepository.getDistinctTenantIds();
+            List<String> dbTenants = workflowRepository.getDistinctTenantIds();
+            if (!CollectionUtils.isEmpty(dbTenants)) {
+                for (String t : dbTenants) {
+                    if (StringUtils.isNotBlank(t) && !isExcludedTenant(t)) {
+                        tenants.add(t.trim());
+                    }
+                }
+            }
         }
 
         if (CollectionUtils.isEmpty(tenants)) {
             String defaultState = config != null ? config.getStateLevelTenantId() : "pb";
-            tenants = Collections.singletonList(defaultState);
+            if (!isExcludedTenant(defaultState)) {
+                tenants = Collections.singletonList(defaultState);
+            }
         }
 
         return tenants;

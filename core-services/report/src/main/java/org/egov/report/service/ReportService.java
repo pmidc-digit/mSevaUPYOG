@@ -226,8 +226,7 @@ public class ReportService {
 
         if (reportEmailService.isDateRangeExceedingMaxDays(reportRequest)) {
             reportEmailService.validateExportDateRange(reportRequest);
-            String recipientEmail = reportEmailService.resolveAndValidateRecipientEmail(
-                    reportRequest.getRequestInfo(), reportRequest.getTenantId());
+            String recipientEmail = reportEmailService.resolveAndValidateRecipientEmail(reportRequest);
             String auditLogId = reportEmailService.recordQueuedEmailLog(
                     reportRequest, reportDefinition, moduleName, recipientEmail);
             reportEmailService.generateAndSendReportEmailAsync(

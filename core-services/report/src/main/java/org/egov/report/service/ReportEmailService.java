@@ -195,6 +195,48 @@ public class ReportEmailService {
     }
 
     /**
+     * Resolves recipient email with priority:
+     * 1) ReportRequest payload emailId (top-level or searchParams),
+     * 2) RequestInfo.userInfo.emailId,
+     * 3) egov-user /user/_search fallback.
+     */
+    public String resolveAndValidateRecipientEmail(ReportRequest reportRequest) {
+        if (reportRequest != null) {
+            String payloadEmail = extractPayloadEmail(reportRequest);
+            if (StringUtils.isNotBlank(payloadEmail)) {
+                String trimmed = payloadEmail.trim();
+                if (!hasValidEmail(trimmed)) {
+                    throw new CustomException("INVALID_EMAIL_ID",
+                            "Invalid recipient email ID provided in report request: " + trimmed);
+                }
+                return trimmed;
+            }
+            return resolveAndValidateRecipientEmail(reportRequest.getRequestInfo(), reportRequest.getTenantId());
+        }
+        return resolveAndValidateRecipientEmail(null, null);
+    }
+
+    private String extractPayloadEmail(ReportRequest reportRequest) {
+        if (StringUtils.isNotBlank(reportRequest.getEmailId())) {
+            return reportRequest.getEmailId();
+        }
+        if (reportRequest.getSearchParams() != null) {
+            for (SearchParam param : reportRequest.getSearchParams()) {
+                if (param != null && param.getName() != null && param.getInput() != null) {
+                    String name = param.getName().trim();
+                    if ("emailId".equalsIgnoreCase(name) || "email".equalsIgnoreCase(name)) {
+                        String val = String.valueOf(param.getInput()).trim();
+                        if (StringUtils.isNotBlank(val)) {
+                            return val;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Validates and resolves a valid recipient email from RequestInfo.userInfo or egov-user fallback.
      */
     public String resolveAndValidateRecipientEmail(RequestInfo requestInfo, String tenantId) {

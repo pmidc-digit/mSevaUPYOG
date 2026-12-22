@@ -106,7 +106,7 @@ public class ReportServiceTest {
         ReportRequest req = buildRequest("user@punjab.gov.in");
         when(reportEmailService.isDateRangeExceedingMaxDays(req)).thenReturn(true);
         when(reportEmailService.getMaxInlineDays()).thenReturn(15L);
-        when(reportEmailService.resolveAndValidateRecipientEmail(req.getRequestInfo(), "pb.amritsar"))
+        when(reportEmailService.resolveAndValidateRecipientEmail(req))
                 .thenReturn("user@punjab.gov.in");
         when(reportEmailService.recordQueuedEmailLog(req, definition, "PT", "user@punjab.gov.in"))
                 .thenReturn("log-uuid-1");
@@ -126,7 +126,7 @@ public class ReportServiceTest {
     public void testGetReportDataThrowsWhenExceeding15DaysWithoutEmail() {
         ReportRequest req = buildRequest(null);
         when(reportEmailService.isDateRangeExceedingMaxDays(req)).thenReturn(true);
-        when(reportEmailService.resolveAndValidateRecipientEmail(req.getRequestInfo(), "pb.amritsar"))
+        when(reportEmailService.resolveAndValidateRecipientEmail(req))
                 .thenThrow(new CustomException("EMAIL_REQUIRED_FOR_LARGE_REPORT", "Missing email"));
 
         reportService.getReportData(req, "PT", "DailyCollection", "token-1");

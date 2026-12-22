@@ -2,6 +2,7 @@ package org.egov.swagger.model;
 
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 
@@ -23,6 +24,18 @@ public class ReportRequest extends org.egov.domain.model.MetaDataRequest {
 
     @JsonProperty("offset")
     private Integer offset;
+
+    @JsonProperty("emailId")
+    @JsonAlias({"email"})
+    private String emailId;
+
+    public String getEmailId() {
+        return emailId;
+    }
+
+    public void setEmailId(String emailId) {
+        this.emailId = emailId;
+    }
 
     public Integer getLimit() {
         return limit;

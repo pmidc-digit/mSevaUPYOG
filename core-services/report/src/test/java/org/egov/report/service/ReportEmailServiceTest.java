@@ -233,4 +233,41 @@ public class ReportEmailServiceTest {
         verify(auditRepository).updateLogOutcome(
                 eq("log-skip-1"), eq("SKIPPED"), eq(0), endsWith(".csv"), anyLong(), eq(Boolean.FALSE), anyString());
     }
+
+    @Test
+    public void testPayloadEmailTakesPriorityOverUserInfoEmail() {
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-20");
+        req.setEmailId("custom.report@punjab.gov.in");
+
+        String resolved = reportEmailService.resolveAndValidateRecipientEmail(req);
+        assertEquals("custom.report@punjab.gov.in", resolved);
+    }
+
+    @Test
+    public void testSearchParamEmailTakesPriorityOverUserInfoEmail() {
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-20");
+        SearchParam emailParam = new SearchParam();
+        emailParam.setName("email");
+        emailParam.setInput("param.report@punjab.gov.in");
+        req.setSearchParams(Arrays.asList(req.getSearchParams().get(0), req.getSearchParams().get(1), emailParam));
+
+        String resolved = reportEmailService.resolveAndValidateRecipientEmail(req);
+        assertEquals("param.report@punjab.gov.in", resolved);
+    }
+
+    @Test
+    public void testFallsBackToUserInfoEmailWhenPayloadEmailAbsent() {
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-20");
+
+        String resolved = reportEmailService.resolveAndValidateRecipientEmail(req);
+        assertEquals("asha@punjab.gov.in", resolved);
+    }
+
+    @Test(expected = CustomException.class)
+    public void testRejectsInvalidPayloadEmail() {
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-20");
+        req.setEmailId("not-an-email");
+
+        reportEmailService.resolveAndValidateRecipientEmail(req);
+    }
 }

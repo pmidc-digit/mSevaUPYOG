@@ -257,6 +257,8 @@ public class Far extends FeatureProcess {
 	private static final BigDecimal FAR_2 = BigDecimal.valueOf(2.00);
 	private static final BigDecimal FAR_3 = BigDecimal.valueOf(3.00);
 	
+	private static final Double AFFORDABLE_PERMISSIBLE_FAR = 3.0;
+	
 	@Override
 	public Plan validate(Plan pl) {
 		if (pl.getPlot() == null || (pl.getPlot() != null
@@ -2360,6 +2362,21 @@ public class Far extends FeatureProcess {
 	                        return true;
 	                    }
 	                }
+
+	                // ===== NEW CONDITION START =====
+	                // Reserved site + Approved Control Sheet = YES + control sheet provided
+	                if (Boolean.TRUE.equals(edcrRequest.getApprovedCS())
+	                        && edcrRequest.getControlSheet() != null
+	                        && !edcrRequest.getControlSheet().isEmpty()) {
+	                    // Skip PlotArea, RoadWidth & FrontSetback validation
+	                    if ("PlotArea".equalsIgnoreCase(validationType)
+	                            || "RoadWidth".equalsIgnoreCase(validationType)
+	                            || "FrontSetback".equalsIgnoreCase(validationType)
+	                            || "ECS".equalsIgnoreCase(validationType)) {
+	                        return true;
+	                    }
+	                }
+	                // ===== NEW CONDITION END =====
 	            }
 	        }
 	    }
@@ -2385,6 +2402,47 @@ public class Far extends FeatureProcess {
 
 	    return false;
 	}
+	
+//	static boolean shouldSkipValidation(EdcrRequest edcrRequest, String validationType) {
+//	    if (edcrRequest == null || edcrRequest.getAreaType() == null) {
+//	        return false;
+//	    }
+//
+//	    // SCHEME_AREA
+//	    if ("SCHEME_AREA".equalsIgnoreCase(edcrRequest.getAreaType())) {
+//	        if (edcrRequest.getSchName() != null && !edcrRequest.getSchName().isEmpty()) {
+//	            if (Boolean.TRUE.equals(edcrRequest.getSiteReserved())) {
+//	                if (!Boolean.TRUE.equals(edcrRequest.getApprovedCS())) {
+//	                    // Skip PlotArea & RoadWidth validation
+//	                    if ("PlotArea".equalsIgnoreCase(validationType) || "RoadWidth".equalsIgnoreCase(validationType)) {
+//	                        return true;
+//	                    }
+//	                }
+//	            }
+//	        }
+//	    }
+//
+//	    // NON_SCHEME_AREA
+//	    else if ("NON_SCHEME_AREA".equalsIgnoreCase(edcrRequest.getAreaType())) {
+//	        if (Boolean.TRUE.equals(edcrRequest.getCluApprove())) {
+//	            // Skip PlotArea & RoadWidth validation
+//	            if ("PlotArea".equalsIgnoreCase(validationType) || "RoadWidth".equalsIgnoreCase(validationType)) {
+//	                return true;
+//	            }
+//	        }
+//
+//	        if ("yes".equalsIgnoreCase(edcrRequest.getCoreArea())) {
+//	            // Skip plot coverage, front setback and ECS validation
+//	            if ("PlotCoverage".equalsIgnoreCase(validationType)
+//	                    || "FrontSetback".equalsIgnoreCase(validationType)
+//	                    || "ECS".equalsIgnoreCase(validationType)) {
+//	                return true;
+//	            }
+//	        }
+//	    }
+//
+//	    return false;
+//	}
 	
 	private void getMdmsMastersData(Plan pl, String occType, OccupancyTypeHelper occupancyType) {
 	    Boolean mdmsEnabled = mdmsConfiguration.getMdmsEnabled();
@@ -2441,6 +2499,12 @@ public class Far extends FeatureProcess {
 		                pl.getMdmsMasterData().get("masterMdmsData"), MdmsFilter.NORMAL_FAR, Double.class)
 		                .orElse(0.0);
 	    	}
+
+	    	// ===== NEW: Affordable scheme + A_AF -> permissible FAR is 3 =====
+	    	if (A_AF.equals(occupancyType.getSubtype().getCode()) && isAffordableScheme(pl.getEdcrRequest())) {
+	    		regularPermissibleFar = AFFORDABLE_PERMISSIBLE_FAR;
+	    	}
+	    	// ===== NEW END =====
 	    	
 	    	if(A_AF.equals(occupancyType.getSubtype().getCode())) {
 	    		ruleNo = "4.6";
@@ -2768,5 +2832,9 @@ public class Far extends FeatureProcess {
                 || DxfFileConstants.F_PS.equalsIgnoreCase(occupancyCode)
                 || DxfFileConstants.F_CNGS.equalsIgnoreCase(occupancyCode);
     }
+	
+	static boolean isAffordableScheme(EdcrRequest edcrRequest) {
+	    return edcrRequest != null && edcrRequest.isAffordableScheme();
+	}
 	
 }

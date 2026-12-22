@@ -370,6 +370,15 @@ public class Parking extends FeatureProcess {
             }
         }
 
+        // basement covered parking of levels that have no Floor object is kept at plan level by ParkingExtract
+        if (pl.getParkingDetails() != null && pl.getParkingDetails().getBasementCars() != null) {
+            basementParkingArea = basementParkingArea.add(pl.getParkingDetails().getBasementCars().stream()
+                    .filter(Objects::nonNull)
+                    .map(Measurement::getArea)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
+        }
+
         coverParkingArea = coverParkingArea.setScale(2, RoundingMode.HALF_UP);
         basementParkingArea = basementParkingArea.setScale(2, RoundingMode.HALF_UP);
 
@@ -433,7 +442,10 @@ public class Parking extends FeatureProcess {
             	validateDwellingUnits(pl);   // add this line;
             	ResidentialParkingStats parkingStats = getResidentialParkingStats(pl);
                 if (parkingStats != null) {
-                    double ecsPerDu = getApartmentFlatEcsPerDu(parkingStats.averageUnitAreaSqM);
+//                    double ecsPerDu = getApartmentFlatEcsPerDu(parkingStats.averageUnitAreaSqM);
+                	double ecsPerDu = Far.isAffordableScheme(pl.getEdcrRequest())
+                	        ? getAffordableEcsPerDu(parkingStats.averageUnitAreaSqM)
+                	        : getApartmentFlatEcsPerDu(parkingStats.averageUnitAreaSqM);
                     double totalDuEcs = ecsPerDu * parkingStats.totalDwellingUnits;
                     double guestEcs = totalDuEcs * 0.10;
                     
@@ -1833,5 +1845,15 @@ private void addErrorMessage(Plan pl, String errorKey, String errorMessage) {
 	    return plan.getVirtualBuilding().getTotalBuitUpArea().max(BigDecimal.ZERO);
 	}
 	
-    
+	// ===== NEW =====
+	private double getAffordableEcsPerDu(double averageUnitAreaSqM) {
+	    if (averageUnitAreaSqM <= 0) {
+	        return 0;
+	    }
+	    if (averageUnitAreaSqM <= 60) {
+	        return 0.5;
+	    }
+	    return 1.0;
+	}
+	// ===== NEW END =====
 }

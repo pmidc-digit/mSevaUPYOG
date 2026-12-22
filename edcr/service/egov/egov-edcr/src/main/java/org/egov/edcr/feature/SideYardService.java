@@ -180,6 +180,155 @@ public class SideYardService extends GeneralRule {
     }
 
     public void processSideYard(Plan pl, List<ScrutinyDetail> scrutinyDetailList) {
+        LOG.info("Processing SideYard:");
+        HashMap<String, String> errors = new HashMap<>();
+        Plot plot = pl.getPlot();
+        if (plot == null || pl.getBlocks().isEmpty())
+            return;
+
+        validateSideYardRule(pl);
+
+        for (Block block : pl.getBlocks()) {
+            // lowest level first: -1, then 0, then 1 ...
+            List<SetBack> setbacks = new java.util.ArrayList<>(block.getSetBacks());
+            java.util.Collections.sort(setbacks, java.util.Comparator.comparingInt(
+                    (SetBack sb) -> sb.getLevel() == null ? 0 : sb.getLevel()));
+
+            for (SetBack setback : setbacks) {
+                LOG.info("SIDEYARD block={} level={} side1={} (mean={}, min={}) side2={} (mean={}, min={})",
+                        block.getName(), setback.getLevel(),
+                        setback.getSideYard1() != null, setback.getSideYard1() != null ? setback.getSideYard1().getMean() : null,
+                        setback.getSideYard1() != null ? setback.getSideYard1().getMinimumDistance() : null,
+                        setback.getSideYard2() != null, setback.getSideYard2() != null ? setback.getSideYard2().getMean() : null,
+                        setback.getSideYard2() != null ? setback.getSideYard2().getMinimumDistance() : null);
+
+                // fresh holders for EVERY level so levels never overwrite each other
+                ScrutinyDetail sd1 = newSideYardDetail();
+                ScrutinyDetail sd2 = newSideYardDetail();
+                SideYardResult sideYard1Result = new SideYardResult();
+                SideYardResult sideYard2Result = new SideYardResult();
+
+                Yard sideYard1 = hasYard(setback.getSideYard1()) ? setback.getSideYard1() : null;
+                Yard sideYard2 = hasYard(setback.getSideYard2()) ? setback.getSideYard2() : null;
+
+                if (sideYard1 == null || sideYard2 == null)
+                    exemptSideYardForAAndF(pl, block, sideYard1Result, sideYard2Result, sd1, sd2);
+
+                if (sideYard1 == null && sideYard2 == null)
+                    continue;
+
+                BigDecimal buildingHeight;
+                if (sideYard1 != null && positive(sideYard1.getHeight())
+                        && sideYard2 != null && positive(sideYard2.getHeight())) {
+                    buildingHeight = sideYard1.getHeight().max(sideYard2.getHeight());
+                } else if (sideYard1 != null && positive(sideYard1.getHeight())) {
+                    buildingHeight = sideYard1.getHeight();
+                } else if (sideYard2 != null && positive(sideYard2.getHeight())) {
+                    buildingHeight = sideYard2.getHeight();
+                } else {
+                    buildingHeight = block.getBuilding().getBuildingHeight();
+                }
+
+                double minlength = 0;
+                double max = 0;
+                double minMeanlength = 0;
+                double maxMeanLength = 0;
+                if (sideYard1 != null && sideYard2 != null) {
+                    double d1 = sideYard1.getMinimumDistance().doubleValue();
+                    double d2 = sideYard2.getMinimumDistance().doubleValue();
+                    minlength = Math.min(d1, d2);
+                    max = Math.max(d1, d2);
+                } else if (sideYard1 != null) {
+                    max = sideYard1.getMinimumDistance().doubleValue();
+                } else {
+                    minlength = sideYard2.getMinimumDistance().doubleValue();
+                }
+
+                if (buildingHeight == null || !(minlength > 0 || max > 0))
+                    continue;
+
+                boolean basement = setback.getLevel() != null && setback.getLevel() < 0;
+                sd1.setKey("Block_" + block.getName() + "_" + (basement ? "Basement Side Yard1" : "Side Setback1"));
+                sd2.setKey("Block_" + block.getName() + "_" + (basement ? "Basement Side Yard2" : "Side Setback2"));
+
+                for (final Occupancy occupancy : block.getBuilding().getTotalArea()) {
+                    OccupancyTypeHelper th = occupancy.getTypeHelper();
+                    // skip empty occupancy entries (type and subtype both null)
+                    if (th == null || (th.getType() == null && th.getSubtype() == null))
+                        continue;
+
+                    String typeCode = th.getType() != null ? th.getType().getCode() : null;
+                    String subCode = th.getSubtype() != null ? th.getSubtype().getCode() : null;
+
+                    if (basement) {
+                        checkSideYardBasement(pl, block.getBuilding(), buildingHeight, block.getName(),
+                                setback.getLevel(), plot, minlength, max, minMeanlength, maxMeanLength,
+                                th, sideYard1Result, sideYard2Result, minDist(sideYard1), minDist(sideYard2));
+                        // Group Housing (A-AF) basement is fully evaluated above; do not let the
+                        // above-ground check overwrite it.
+                        if (A_AF.equalsIgnoreCase(subCode)) {
+                            continue;
+                        }
+                    }
+
+                    if (A_R.equalsIgnoreCase(subCode) || A_AF.equalsIgnoreCase(subCode)
+                            || A_FH.equalsIgnoreCase(subCode) || A_AIF.equalsIgnoreCase(subCode)
+                            || A_PO.equalsIgnoreCase(subCode)) {
+                        checkSideYardCommon(pl, block.getBuilding(), buildingHeight, block.getName(),
+                                setback.getLevel(), plot, minlength, max, th,
+                                sideYard1Result, sideYard2Result, minDist(sideYard1), minDist(sideYard2));
+                    } else if (subCode != null && G.equalsIgnoreCase(typeCode)) {
+                        if (sideYard1 != null) minlength = sideYard1.getMinimumDistance().doubleValue();
+                        else minlength = sideYard2.getMinimumDistance().doubleValue();
+                        checkSideYardForIndustrial(pl, block.getBuilding(), buildingHeight, block.getName(),
+                                setback.getLevel(), plot, minlength, max, minMeanlength, maxMeanLength, th,
+                                sideYard1Result, sideYard2Result, sideYard2, sideYard1, setback);
+                    } else if (subCode != null && L.equalsIgnoreCase(typeCode)) {
+                        if (sideYard1 != null) minlength = sideYard1.getMinimumDistance().doubleValue();
+                        else minlength = sideYard2.getMinimumDistance().doubleValue();
+                        checkSideYardForPublicBuilding(pl, block.getBuilding(), buildingHeight, block.getName(),
+                                setback.getLevel(), plot, minlength, max, minMeanlength, maxMeanLength, th,
+                                sideYard1Result, sideYard2Result, sideYard2, sideYard1, setback);
+                    } else if (th.getType() != null && th.getSubtype() != null) {
+                        checkSideYardForOtherOccupancies(pl, block.getBuilding(), buildingHeight,
+                                block.getName(), setback.getLevel(), plot, minlength, max, minMeanlength,
+                                maxMeanLength, th, sideYard1Result, sideYard2Result, errors,
+                                sideYard1, sideYard2);
+                    }
+                }
+
+                addSideYardResult(pl, errors, sideYard1Result, sideYard2Result, scrutinyDetailList, sd1, sd2);
+            }
+        }
+    }
+
+    private ScrutinyDetail newSideYardDetail() {
+        ScrutinyDetail sd = new ScrutinyDetail();
+        sd.addColumnHeading(1, RULE_NO);
+        sd.addColumnHeading(2, LEVEL);
+        sd.addColumnHeading(3, OCCUPANCY);
+        sd.addColumnHeading(4, SIDENUMBER);
+        sd.addColumnHeading(6, PERMISSIBLE);
+        sd.addColumnHeading(7, PROVIDED);
+        sd.addColumnHeading(8, STATUS);
+        sd.setHeading(SIDE_YARD_DESC);
+        return sd;
+    }
+
+    private boolean hasYard(Yard y) {
+        return y != null && y.getMean() != null && y.getMean().compareTo(BigDecimal.ZERO) > 0;
+    }
+
+    private boolean positive(BigDecimal v) {
+        return v != null && v.compareTo(BigDecimal.ZERO) > 0;
+    }
+
+    private BigDecimal minDist(Yard y) {
+        return y != null && y.getMinimumDistance() != null ? y.getMinimumDistance() : BigDecimal.ZERO;
+    }
+
+    // ===== original implementation kept for reference (no longer called) =====
+    private void processSideYardOld(Plan pl, List<ScrutinyDetail> scrutinyDetailList) {
     	LOG.info("Processing SideYard:");
         HashMap<String, String> errors = new HashMap<>();
         Plot plot = pl.getPlot();
@@ -233,6 +382,13 @@ public class SideYardService extends GeneralRule {
                 SideYardResult sideYard2Result = new SideYardResult();
 
                 for (SetBack setback : block.getSetBacks()) {
+                	LOG.info("SIDEYARD block={} level={} side1={} (mean={}, min={}) side2={} (mean={}, min={})",
+                	        block.getName(), setback.getLevel(),
+                	        setback.getSideYard1() != null, setback.getSideYard1() != null ? setback.getSideYard1().getMean() : null,
+                	        setback.getSideYard1() != null ? setback.getSideYard1().getMinimumDistance() : null,
+                	        setback.getSideYard2() != null, setback.getSideYard2() != null ? setback.getSideYard2().getMean() : null,
+                	        setback.getSideYard2() != null ? setback.getSideYard2().getMinimumDistance() : null);
+                	
                     Yard sideYard1 = null;
                     Yard sideYard2 = null;
 
@@ -470,7 +626,8 @@ public class SideYardService extends GeneralRule {
 	             requiredSetback.ifPresent(
 	                 setback -> LOG.info("Setback for Height " + buildingHeight + ": " + setback)
 	             );
-	             minVal = requiredSetback.get().abs().stripTrailingZeros();
+	             //minVal = requiredSetback.get().abs().stripTrailingZeros();
+	             minVal = requiredSetback.map(v -> v.abs().stripTrailingZeros()).orElse(BigDecimal.ZERO);
 	        }	    	
 	    }else {
 //	    	// getting permissible value from mdms
@@ -509,6 +666,9 @@ public class SideYardService extends GeneralRule {
 
     	minVal = minVal.setScale(2, RoundingMode.HALF_UP);
     	boolean valid = validateMinimumAndMeanValue(BigDecimal.valueOf(min), minVal, plotArea);
+    	// each side is validated on its OWN provided value (not the smaller of the two)
+    	boolean valid1 = minDistanceSideYard1 != null && validateMinimumAndMeanValue(minDistanceSideYard1, minVal, plotArea);
+    	boolean valid2 = minDistanceSideYard2 != null && validateMinimumAndMeanValue(minDistanceSideYard2, minVal, plotArea);
     	if(!valid) {
 	    	LOG.info("Side Yard Service: min value validity False: actual/expected :"+min+"/"+minVal);
 	    	//errors.put("Minimum and Mean Value Validation", "Side setback values are less than permissible value i.e." + minVal+" /" + " current values are " + min);
@@ -518,7 +678,7 @@ public class SideYardService extends GeneralRule {
 	    	LOG.info("Side Yard Service: min value validity True: actual/expected :"+min+"/"+minVal);
 	    }
     	compareSideYardResult(blockName, minVal, BigDecimal.valueOf(min),
-    			mostRestrictiveOccupancy, subRule, rule, valid, level, sideYard1Result, sideYard2Result , minDistanceSideYard1, minDistanceSideYard2);
+    			mostRestrictiveOccupancy, subRule, rule, valid1, valid2, level, sideYard1Result, sideYard2Result , minDistanceSideYard1, minDistanceSideYard2);
     }
     
     // Added by Bimal 18-March-2924 to check Side yard based on plot are not on height
@@ -590,7 +750,7 @@ public class SideYardService extends GeneralRule {
 
     // Added by Bimal 18-March-2924 to check Side yard based on plot are not on height
     private void compareSideYardResult(String blockName, BigDecimal exptDistance, BigDecimal actualDistance,
-            OccupancyTypeHelper mostRestrictiveOccupancy, String subRule, String rule, Boolean valid, Integer level, 
+            OccupancyTypeHelper mostRestrictiveOccupancy, String subRule, String rule, Boolean valid1, Boolean valid2, Integer level, 
             SideYardResult sideYard1Result, SideYardResult sideYard2Result, BigDecimal minDistanceSideYard1, 
             BigDecimal minDistanceSideYard2) {
 
@@ -604,7 +764,7 @@ public class SideYardService extends GeneralRule {
 			occupanyCode = mostRestrictiveOccupancy.getType().getCode();
     	}
         
-        LOG.info("SideYard1Result outside: actualDistance/expectedDistance and status:" + actualDistance +" / "+exptDistance +" and "+valid);
+        LOG.info("SideYard1Result outside: actualDistance/expectedDistance and status:" + actualDistance +" / "+exptDistance +" and "+valid1+"/"+valid2);
         // Set the values for the side yard result
         sideYard1Result.rule = rule;
         sideYard1Result.occupancy = occupancyName;
@@ -616,12 +776,8 @@ public class SideYardService extends GeneralRule {
         //sideYard1Result.actualDistance = actualDistance;
         sideYard1Result.actualDistance = minDistanceSideYard1;
         sideYard1Result.expectedDistance = exptDistance;
-        if (sideYard1Result.actualDistance.compareTo(sideYard1Result.expectedDistance) >= 0) {
-            sideYard1Result.status = true;  // ✅ OK if actual >= expected
-        } else {
-            sideYard1Result.status = false; // ❌ Invalid if actual < expected
-        }
-        sideYard1Result.status = valid;
+        // Each side is judged on its OWN provided value (valid1/valid2)
+        sideYard1Result.status = valid1;
         sideYard1Result.desc = "Plot less than 200Sqm excepted Distance is optional so true in all cases";
         LOG.info("SideYard1Result: actualDistance/expectedDistance and status:" + sideYard1Result.actualDistance +"/"+sideYard1Result.expectedDistance +"and "+sideYard1Result.status);
         // sideYard2Result = sideYard1Result; for both side assuming same value
@@ -644,11 +800,7 @@ public class SideYardService extends GeneralRule {
 //        	// Set status for the side yard result
 //            sideYard2Result.status = valid;
 //        }
-        if (sideYard2Result.actualDistance.compareTo(sideYard2Result.expectedDistance) >= 0) {
-            sideYard2Result.status = true;  // ✅ OK if actual >= expected
-        } else {
-            sideYard2Result.status = false; // ❌ Invalid if actual < expected
-        }
+        sideYard2Result.status = valid2;
     }
 
     
@@ -831,6 +983,11 @@ public class SideYardService extends GeneralRule {
     private void exemptSideYardForAAndF(final Plan pl, Block block, SideYardResult sideYard1Result,
             SideYardResult sideYard2Result, ScrutinyDetail scrutinyDetailSideYard1, ScrutinyDetail scrutinyDetailSideYard2) {
         for (final Occupancy occupancy : block.getBuilding().getTotalArea()) {
+            // skip empty occupancy entries (type and subtype both null)
+            if (occupancy.getTypeHelper() == null
+                    || (occupancy.getTypeHelper().getType() == null && occupancy.getTypeHelper().getSubtype() == null)) {
+                continue;
+            }
             //scrutinyDetail.setKey("Block_" + block.getName() + "_" + "Side Setback");
             scrutinyDetailSideYard1.setKey("Block_" + block.getName() + "_" + "Side Setback");
         	scrutinyDetailSideYard2.setKey("Block_" + block.getName() + "_" + "Side Setback");
@@ -956,10 +1113,21 @@ public class SideYardService extends GeneralRule {
                 level);
     }
 
+    // Overload kept for callers that do not pass the individual side values (e.g. processSideYardOld):
+    // side 1 is taken as the larger side and side 2 as the smaller one, exactly as before.
     private void checkSideYardBasement(final Plan pl, Building building, BigDecimal buildingHeight, String blockName,
             Integer level, final Plot plot, final double min, final double max, double minMeanlength,
             double maxMeanLength, final OccupancyTypeHelper mostRestrictiveOccupancy, SideYardResult sideYard1Result,
             SideYardResult sideYard2Result) {
+        checkSideYardBasement(pl, building, buildingHeight, blockName, level, plot, min, max, minMeanlength,
+                maxMeanLength, mostRestrictiveOccupancy, sideYard1Result, sideYard2Result,
+                BigDecimal.valueOf(max), BigDecimal.valueOf(min));
+    }
+
+    private void checkSideYardBasement(final Plan pl, Building building, BigDecimal buildingHeight, String blockName,
+            Integer level, final Plot plot, final double min, final double max, double minMeanlength,
+            double maxMeanLength, final OccupancyTypeHelper mostRestrictiveOccupancy, SideYardResult sideYard1Result,
+            SideYardResult sideYard2Result, BigDecimal actualSide1, BigDecimal actualSide2) {
 
         String rule = SIDE_YARD_DESC;
         String subRule = RULE_47;
@@ -968,13 +1136,39 @@ public class SideYardService extends GeneralRule {
         BigDecimal side2val = BigDecimal.ZERO;
         BigDecimal side1val = BigDecimal.ZERO;
 
-        if ((mostRestrictiveOccupancy.getSubtype() != null
-                && A_R.equalsIgnoreCase(mostRestrictiveOccupancy.getSubtype().getCode())
-                || A_PO.equalsIgnoreCase(mostRestrictiveOccupancy.getSubtype().getCode()))
-                || F.equalsIgnoreCase(mostRestrictiveOccupancy.getType().getCode())) {
+        // Basement levels below -1 need proportionally larger setbacks: -1 = 1x, -2 = 2x, -3 = 3x ...
+        BigDecimal levelFactor = BigDecimal.valueOf(level != null && level != 0 ? Math.abs(level) : 1);
+
+        // Null-safe: UnitFA / group housing occupancies can have no subtype
+        String subtypeCode = mostRestrictiveOccupancy.getSubtype() != null
+                ? mostRestrictiveOccupancy.getSubtype().getCode()
+                : null;
+        String typeCode = mostRestrictiveOccupancy.getType() != null
+                ? mostRestrictiveOccupancy.getType().getCode()
+                : null;
+
+        if (A_AF.equalsIgnoreCase(subtypeCode)) {
+            // Group Housing: 5 m at -1, 10 m at -2, 15 m at -3 ... ; each side judged on its OWN value
+            subRule = "4.4.4";
+            rule = BSMT_SIDE_YARD_DESC;
+            BigDecimal required = BigDecimal.valueOf(3.0).multiply(levelFactor);
+            if (actualSide1 != null && actualSide1.compareTo(BigDecimal.ZERO) > 0) {
+                valid1 = actualSide1.compareTo(required) >= 0;
+                compareSideYard1Result(blockName, required, actualSide1, BigDecimal.ZERO,
+                        BigDecimal.valueOf(maxMeanLength), mostRestrictiveOccupancy, sideYard1Result, valid1,
+                        subRule, rule, level);
+            }
+            if (actualSide2 != null && actualSide2.compareTo(BigDecimal.ZERO) > 0) {
+                valid2 = actualSide2.compareTo(required) >= 0;
+                compareSideYard2Result(blockName, required, actualSide2, BigDecimal.ZERO,
+                        BigDecimal.valueOf(minMeanlength), mostRestrictiveOccupancy, sideYard2Result, valid2,
+                        subRule, rule, level);
+            }
+        } else if (A_R.equalsIgnoreCase(subtypeCode) || A_PO.equalsIgnoreCase(subtypeCode)
+                || F.equalsIgnoreCase(typeCode)) {
             if (plot.getArea().compareTo(BigDecimal.valueOf(PLOTAREA_300)) <= 0) {
-                side2val = SIDEVALUE_THREE;
-                side1val = SIDEVALUE_THREE;
+                side2val = SIDEVALUE_THREE.multiply(levelFactor);
+                side1val = SIDEVALUE_THREE.multiply(levelFactor);
 
                 if (max >= side1val.doubleValue())
                     valid1 = true;

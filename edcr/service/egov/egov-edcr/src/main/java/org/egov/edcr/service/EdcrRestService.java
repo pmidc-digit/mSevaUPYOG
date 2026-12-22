@@ -2135,11 +2135,11 @@ public class EdcrRestService {
                 errors.add(new ErrorDetail("BPA-17",
                         "Site reserved selection is required for Scheme Area"));
             }
-            // If site is reserved, Approved Control Sheet must be YES
-            if (Boolean.TRUE.equals(edcrRequest.getSiteReserved())
-                    && !Boolean.TRUE.equals(edcrRequest.getApprovedCS())) {
-                errors.add(new ErrorDetail("BPA-18", "Approved Control Sheet must be selected as YES when site is reserved"));
-            }
+//            // If site is reserved, Approved Control Sheet must be YES
+//            if (Boolean.TRUE.equals(edcrRequest.getSiteReserved())
+//                    && !Boolean.TRUE.equals(edcrRequest.getApprovedCS())) {
+//                errors.add(new ErrorDetail("BPA-18", "Approved Control Sheet must be selected as YES when site is reserved"));
+//            }
 
         } else if ("NON_SCHEME_AREA".equalsIgnoreCase(edcrRequest.getAreaType())) {
             // Non-Scheme Area Validations
@@ -2150,6 +2150,12 @@ public class EdcrRestService {
             if (StringUtils.isBlank(edcrRequest.getCoreArea())) {
                 errors.add(new ErrorDetail("BPA-20",
                         "Core area selection is required for Non-Scheme Area"));
+            }
+            // Non-scheme type (e.g. AFFORDABLE, ya future mein koi aur) mandatory when isAffordable = true
+            if (Boolean.TRUE.equals(edcrRequest.getIsAffordable())
+                    && StringUtils.isBlank(edcrRequest.getNonSchemeArea())) {
+                errors.add(new ErrorDetail("BPA-22",
+                        "Non-scheme area type is required for Non-Scheme Area"));
             }
         } else {
             errors.add(new ErrorDetail("BPA-21","Invalid Area Type value"));

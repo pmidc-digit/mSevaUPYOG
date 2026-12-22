@@ -2,14 +2,17 @@ package org.egov.wf.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.egov.common.contract.request.RequestInfo;
+import org.egov.common.contract.request.Role;
 import org.egov.common.contract.request.User;
 import org.egov.wf.config.WorkflowConfig;
 import org.egov.wf.producer.Producer;
 import org.egov.wf.repository.ServiceRequestRepository;
 import org.egov.wf.repository.WorKflowRepository;
+import org.egov.wf.repository.querybuilder.WorkflowQueryBuilder;
 import org.egov.wf.util.EscalationUtil;
 import org.egov.wf.web.models.EmailRequest;
 import org.egov.wf.web.models.ProcessInstance;
+import org.egov.wf.web.models.ProcessInstanceReminderCriteria;
 import org.egov.wf.web.models.ProcessStateAndAction;
 import org.egov.wf.web.models.SMSRequest;
 import org.egov.wf.web.models.State;
@@ -19,10 +22,13 @@ import org.egov.wf.web.models.WorkflowReminderResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -243,6 +249,162 @@ class WorkflowNotificationChannelToggleTest {
         assertEquals(0, reminderService.executeWorkloadDigestJob(request));
         assertEquals(0, reminderService.executeIndividualReminderJob(request));
         verify(workflowRepository, never()).getActiveWorkloadSummary(any());
+    }
+
+    @Test
+    void testTransitionSkipsTestingTenantAndTestingSubTenant() {
+        ProcessInstance testingPi = buildProcessInstance();
+        testingPi.setTenantId("PB.TESTING");
+        ProcessStateAndAction psa1 = new ProcessStateAndAction();
+        psa1.setProcessInstanceFromRequest(testingPi);
+
+        ProcessInstance testingZeroPi = buildProcessInstance();
+        testingZeroPi.setTenantId("pb.testing.zero");
+        ProcessStateAndAction psa2 = new ProcessStateAndAction();
+        psa2.setProcessInstanceFromRequest(testingZeroPi);
+
+        notificationService.sendWorkflowTransitionNotification(
+                new RequestInfo(), Arrays.asList(psa1, psa2));
+
+        verify(serviceRequestRepository, never()).fetchResult(any(StringBuilder.class), any());
+        verify(producer, never()).push(any(), any());
+    }
+
+    @Test
+    void testTransitionSkipsTestingUlbEmployeeButNotifiesRealUlbEmployee() {
+        User testingByTenant = buildAssignee();
+        testingByTenant.setUuid("test-emp-1");
+        testingByTenant.setTenantId("pb.testing");
+        testingByTenant.setEmailId("testing-emp1@example.gov.in");
+
+        User testingByRolesOnly = buildAssignee();
+        testingByRolesOnly.setUuid("test-emp-2");
+        testingByRolesOnly.setTenantId("pb");
+        testingByRolesOnly.setRoles(Collections.singletonList(Role.builder().code("WS_CLERK").tenantId("pb.testing").build()));
+        testingByRolesOnly.setEmailId("testing-emp2@example.gov.in");
+
+        User realEmployee = buildAssignee();
+        realEmployee.setUuid("real-emp-1");
+        realEmployee.setTenantId("pb.amritsar");
+        realEmployee.setRoles(Arrays.asList(
+                Role.builder().code("WS_CLERK").tenantId("pb.amritsar").build(),
+                Role.builder().code("WS_CLERK").tenantId("pb.testing").build()));
+        realEmployee.setMobileNumber("9999988888");
+        realEmployee.setEmailId("real-emp@example.gov.in");
+
+        ProcessInstance pi = buildProcessInstance();
+        pi.setTenantId("pb.amritsar");
+        pi.setAssignes(Arrays.asList(testingByTenant, testingByRolesOnly, realEmployee));
+        ProcessStateAndAction psa = new ProcessStateAndAction();
+        psa.setProcessInstanceFromRequest(pi);
+
+        notificationService.sendWorkflowTransitionNotification(
+                new RequestInfo(), Collections.singletonList(psa));
+
+        ArgumentCaptor<SMSRequest> smsCaptor = ArgumentCaptor.forClass(SMSRequest.class);
+        ArgumentCaptor<EmailRequest> emailCaptor = ArgumentCaptor.forClass(EmailRequest.class);
+        verify(producer, times(1)).push(eq(SMS_TOPIC), smsCaptor.capture());
+        verify(producer, times(1)).push(eq(EMAIL_TOPIC), emailCaptor.capture());
+        assertEquals("9999988888", smsCaptor.getValue().getMobileNumber());
+        assertEquals(Collections.singleton("real-emp@example.gov.in"), emailCaptor.getValue().getEmail().getEmailTo());
+    }
+
+    @Test
+    void testDigestSkipsTestingEmployeeAndStripsTestingTenantFromMixedDigest() {
+        User testingEmp = buildAssignee();
+        testingEmp.setTenantId("pb.testing");
+
+        UserWorkloadDigest onlyTestingDigest = UserWorkloadDigest.builder()
+                .userUuid("test-emp")
+                .tenantId("pb.testing")
+                .build();
+        onlyTestingDigest.addServiceSla("WS", "pb.testing", 2, 1, 1, 0);
+
+        notificationService.sendWorkloadDigestNotification(
+                new RequestInfo(), testingEmp, onlyTestingDigest,
+                "Dear {1}, {2} pending across {3} services.",
+                "<html>{1} {2} {4}</html>");
+        verify(producer, never()).push(any(), any());
+
+        User realEmp = buildAssignee();
+        realEmp.setTenantId("pb.amritsar");
+        notificationService.sendWorkloadDigestNotification(
+                new RequestInfo(), realEmp, onlyTestingDigest,
+                "Dear {1}, {2} pending across {3} services.",
+                "<html>{1} {2} {4}</html>");
+        verify(producer, never()).push(any(), any());
+
+        UserWorkloadDigest mixedDigest = UserWorkloadDigest.builder()
+                .userUuid("real-emp")
+                .tenantId("pb.testing")
+                .build();
+        mixedDigest.addServiceSla("WS", "pb.testing", 2, 0, 1, 1);
+        mixedDigest.addServiceSla("WS", "pb.amritsar", 3, 2, 1, 0);
+
+        notificationService.sendWorkloadDigestNotification(
+                new RequestInfo(), realEmp, mixedDigest,
+                "Dear {1}, {2} pending across {3} services.",
+                "<html>{1} | Total:{2} | {4}</html>");
+
+        ArgumentCaptor<SMSRequest> smsCaptor = ArgumentCaptor.forClass(SMSRequest.class);
+        ArgumentCaptor<EmailRequest> emailCaptor = ArgumentCaptor.forClass(EmailRequest.class);
+        verify(producer, times(1)).push(eq(SMS_TOPIC), smsCaptor.capture());
+        verify(producer, times(1)).push(eq(EMAIL_TOPIC), emailCaptor.capture());
+        assertTrue(smsCaptor.getValue().getMessage().contains("3 pending"));
+        assertFalse(emailCaptor.getValue().getEmail().getBody().contains("Testing"));
+        assertTrue(emailCaptor.getValue().getEmail().getBody().contains("Amritsar"));
+        assertTrue(emailCaptor.getValue().getEmail().getBody().contains("Total:3"));
+    }
+
+    @Test
+    void testReminderJobAndQueryBuilderExcludeTestingTenant() {
+        assertTrue(config.isExcludedNotificationTenant("pb.testing"));
+        assertTrue(config.isExcludedNotificationTenant("PB.TESTING"));
+        assertTrue(config.isExcludedNotificationTenant("pb.testing.zero"));
+        assertFalse(config.isExcludedNotificationTenant("pb.testing2"));
+        assertFalse(config.isExcludedNotificationTenant("pb.amritsar"));
+
+        WorkflowQueryBuilder queryBuilder = new WorkflowQueryBuilder(config);
+        List<Object> params = new ArrayList<>();
+        String sql = queryBuilder.getActiveWorkloadSummaryQuery(
+                ProcessInstanceReminderCriteria.builder().tenantId("pb").build(), params);
+        assertTrue(sql.contains("COALESCE(LOWER(pi.tenantid), '') != ?"));
+        assertTrue(sql.contains("COALESCE(LOWER(pi.tenantid), '') NOT LIKE ?"));
+        assertTrue(params.contains("pb.testing"));
+        assertTrue(params.contains("pb.testing.%"));
+
+        lenient().when(escalationUtil.getTenantIds(any())).thenReturn(Arrays.asList("pb.testing", "pb.amritsar"));
+        int explicitTestingSent = reminderService.executeIndividualReminderJob(
+                WorkflowReminderRequest.builder().requestInfo(new RequestInfo()).tenantId("pb.testing").build());
+        assertEquals(0, explicitTestingSent);
+        verify(workflowRepository, never()).getActiveAssignedProcessInstanceIds(any());
+
+        reminderService.executeIndividualReminderJob(
+                WorkflowReminderRequest.builder().requestInfo(new RequestInfo()).tenantId("pb").build());
+        ArgumentCaptor<ProcessInstanceReminderCriteria> criteriaCaptor =
+                ArgumentCaptor.forClass(ProcessInstanceReminderCriteria.class);
+        verify(workflowRepository, times(1)).getActiveAssignedProcessInstanceIds(criteriaCaptor.capture());
+        assertEquals("pb.amritsar", criteriaCaptor.getValue().getTenantId());
+    }
+
+    @Test
+    void testReminderQueriesFilterActiveUsersOnly() {
+        WorkflowQueryBuilder queryBuilder = new WorkflowQueryBuilder(config);
+        ProcessInstanceReminderCriteria criteria = ProcessInstanceReminderCriteria.builder()
+                .tenantId("pb.amritsar")
+                .limit(50)
+                .build();
+
+        String digestSql = queryBuilder.getActiveWorkloadSummaryQuery(criteria, new ArrayList<>());
+        assertTrue(digestSql.contains("INNER JOIN eg_user u ON u.uuid = COALESCE(NULLIF(asg.assignee, ''), NULLIF(pi.assignee, '')) AND u.active = true"));
+
+        String idsSql = queryBuilder.getActiveAssignedProcessInstanceIdsQuery(criteria, new ArrayList<>());
+        assertTrue(idsSql.contains("INNER JOIN eg_user u ON u.uuid = asg.assignee"));
+        assertTrue(idsSql.contains("u.active = true"));
+
+        String countSql = queryBuilder.getActiveAssignedProcessInstanceCountQuery(criteria, new ArrayList<>());
+        assertTrue(countSql.contains("INNER JOIN eg_user u ON u.uuid = asg.assignee"));
+        assertTrue(countSql.contains("u.active = true"));
     }
 
     private User buildAssignee() {

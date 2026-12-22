@@ -10,6 +10,10 @@ export const TRANSACTION_USERNAME = "Transaction.user.userName";
 export const TRANSACTION_USER_EMAIL = "Transaction.user.emailId"
 export const TRANSACTION_USER_MOBILE = "Transaction.user.mobileNumber"
 export const TRANSACTION_REDIRECTURL = "Transaction.redirectUrl"
+export const TRANSACTION_CONSUMERCODE = "Transaction.consumerCode";
+export const TRANSACTION_TXNID = "Transaction.txnId";
+export const RAZORPAY_CURRENCY = "INR";
+export const RAZORPAY_THEME_COLOR = "#3399cc";
 
 export const RAZORPAY_CALLBACK_URL_KEYS = {
     PAYMENT_ID: "&razorpayPaymentId=",

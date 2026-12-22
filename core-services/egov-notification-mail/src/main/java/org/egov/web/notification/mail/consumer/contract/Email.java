@@ -33,4 +33,7 @@ public class Email {
 	@JsonProperty("inlineAttachments")
     private List<EmailAttachment> inlineAttachments;
 
+	@JsonProperty("fileAttachments")
+    private List<EmailAttachment> fileAttachments;
+
 }

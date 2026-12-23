@@ -727,6 +727,7 @@ public class InboxService {
                 }
                 if (!CollectionUtils.isEmpty(applicationNumbers))
                     moduleSearchCriteria.put(BPA_APPLICATION_NUMBER_PARAM, applicationNumbers);
+                moduleSearchCriteria.remove(MOBILE_NUMBER_PARAM);
                 break;
 
             case "bpareg":
@@ -961,14 +962,19 @@ public class InboxService {
         );
     }
 
-	private void excludeCancelledAndTerminatedStates(String moduleName, HashMap<String, String> statusIdNameMap) {
-		if (!CollectionUtils.isEmpty(statusIdNameMap) && moduleName != null
-				&& (moduleName.equalsIgnoreCase("noc-service") || moduleName.equalsIgnoreCase("layout-service")
-						|| moduleName.equalsIgnoreCase("clu-service") || moduleName.equalsIgnoreCase("bpa-service"))) {
-			statusIdNameMap.entrySet().removeIf(
-					entry -> entry.getValue() != null && EXCLUDED_STATUSES.contains(entry.getValue().toUpperCase()));
-		}
-	}
+    private void excludeCancelledAndTerminatedStates(String moduleName, HashMap<String, String> statusIdNameMap) {
+        if (!CollectionUtils.isEmpty(statusIdNameMap) && moduleName != null && (
+                moduleName.equalsIgnoreCase("noc-service") ||
+                        moduleName.equalsIgnoreCase("layout-service") ||
+                        moduleName.equalsIgnoreCase("clu-service") ||
+                        moduleName.equalsIgnoreCase("bpa-service") ||
+                        moduleName.equalsIgnoreCase("bpa") ||
+                        moduleName.equalsIgnoreCase(BPA)
+        )) {
+            statusIdNameMap.entrySet().removeIf(
+                    entry -> entry.getValue() != null && EXCLUDED_STATUSES.contains(entry.getValue().toUpperCase()));
+        }
+    }
 
 
         public InboxResponse fetchInboxDataBackup(InboxSearchCriteria criteria, RequestInfo requestInfo) {

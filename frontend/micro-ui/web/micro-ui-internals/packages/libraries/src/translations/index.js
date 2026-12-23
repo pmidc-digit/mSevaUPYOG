@@ -1,6 +1,7 @@
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 import ReactPostprocessor from "i18next-react-postprocessor";
+import { getLocalResources } from "./languages";
 
 const i18nextConfig = () => ({
   lng: Digit.StoreData.getCurrentLanguage(),
@@ -21,13 +22,8 @@ const i18nextConfig = () => ({
     bindI18n: "loaded",
     bindI18nStore: "added",
   },
-  resources: {
-    en_IN: {
-      translations: {
-        welcome: "Welcome",
-      },
-    },
-  },
+  // Bundled local translations (see ./languages). Loaded in memory, no API / localStorage.
+  resources: getLocalResources(),
 });
 
 function replaceLiterals(text = "", dynamicValues = {}) {

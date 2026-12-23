@@ -183,6 +183,7 @@ const InboxTopBar = ({
   showMigrationTabs = false,
   isMigrated = false,
   onMigrationChange,
+  customTabs = null,
 }) => {
   const { t } = useTranslation();
   const businessServiceLabelMap = React.useMemo(
@@ -211,51 +212,57 @@ const InboxTopBar = ({
   const mobileNoLabel = t("CORE_COMMON_MOBILE_NUMBER");
 
   return (
-    <div className={`new-inbox-topbar${hasMultiApiSearch ? " new-inbox-topbar--stacked" : ""}`}>
+    <div className="new-inbox-topbar">
       <div className="new-inbox-tabs">
-        {showAll && (
-          <button type="button" className={`new-inbox-tab ${activeTab === "ALL" ? "new-inbox-tab-active" : ""}`} onClick={() => onTabClick?.("ALL")}>
-            {t("ALL")}
-            <span className={`new-inbox-tab-count ${activeTab === "ALL" ? "new-inbox-tab-count-active" : ""}`}>{totalCount || 0}</span>
-          </button>
-        )}
-        {/* {showMigrationTabs && ( */}
-        <>
-          <button type="button" className={`new-inbox-tab ${!isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(false)}>
-            {t("OBPAS")}
-          </button>
-          <button type="button" className={`new-inbox-tab ${isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(true)}>
-            {t("eNaksha")}
-          </button>
-        </>
-        {/* )} */}
-        {(statuses || []).map((status) => {
-          const businessService = status?.businessService || status?.businessservice;
-          const businessServiceLabel = status?.businessServiceLabel || businessServiceLabelMap?.[businessService] || businessService;
-          const uniqueKey = status?.statusid || (businessService ? `${status?.applicationstatus}-${businessService}` : status?.applicationstatus);
-          const hasDuplicateName = status?.hasDuplicateName ?? duplicateStatusCodes.has(status?.applicationstatus);
-          return (
-            <button
-              key={uniqueKey}
-              type="button"
-              className={`new-inbox-tab ${activeTab === uniqueKey ? "new-inbox-tab-active" : ""}`}
-              onClick={() => onTabClick?.(uniqueKey, status)}
-            >
-              {t(useWorkflowStatusKeys && businessService ? `WF_${businessService}_${status?.applicationstatus}` : status?.applicationstatus)}
-              {hasDuplicateName && businessServiceLabel ? ` (${businessServiceLabel})` : ""}
-              <span className={`new-inbox-tab-count ${activeTab === uniqueKey ? "new-inbox-tab-count-active" : ""}`}>{getStatusCount(status)}</span>
-            </button>
-          );
-        })}
+        {customTabs ? (
+          customTabs
+        ) : (
+          <>
+            {showAll && (
+              <button type="button" className={`new-inbox-tab ${activeTab === "ALL" ? "new-inbox-tab-active" : ""}`} onClick={() => onTabClick?.("ALL")}>
+                {t("ALL")}
+                <span className={`new-inbox-tab-count ${activeTab === "ALL" ? "new-inbox-tab-count-active" : ""}`}>{totalCount || 0}</span>
+              </button>
+            )}
+            {/* {showMigrationTabs && ( */}
+            <>
+              <button type="button" className={`new-inbox-tab ${!isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(false)}>
+                {t("OBPAS")}
+              </button>
+              <button type="button" className={`new-inbox-tab ${isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(true)}>
+                {t("eNaksha")}
+              </button>
+            </>
+            {/* )} */}
+            {(statuses || []).map((status) => {
+              const businessService = status?.businessService || status?.businessservice;
+              const businessServiceLabel = status?.businessServiceLabel || businessServiceLabelMap?.[businessService] || businessService;
+              const uniqueKey = status?.statusid || (businessService ? `${status?.applicationstatus}-${businessService}` : status?.applicationstatus);
+              const hasDuplicateName = status?.hasDuplicateName ?? duplicateStatusCodes.has(status?.applicationstatus);
+              return (
+                <button
+                  key={uniqueKey}
+                  type="button"
+                  className={`new-inbox-tab ${activeTab === uniqueKey ? "new-inbox-tab-active" : ""}`}
+                  onClick={() => onTabClick?.(uniqueKey, status)}
+                >
+                  {t(useWorkflowStatusKeys && businessService ? `WF_${businessService}_${status?.applicationstatus}` : status?.applicationstatus)}
+                  {hasDuplicateName && businessServiceLabel ? ` (${businessServiceLabel})` : ""}
+                  <span className={`new-inbox-tab-count ${activeTab === uniqueKey ? "new-inbox-tab-count-active" : ""}`}>{getStatusCount(status)}</span>
+                </button>
+              );
+            })}
 
-        {showClearTab && (
-          <button
-            type="button"
-            className={`new-inbox-tab ${activeTab === "CLEAR" ? "new-inbox-tab-active" : ""}`}
-            onClick={() => onTabClick?.("CLEAR")}
-          >
-            {t("CLEAR")}
-          </button>
+            {showClearTab && (
+              <button
+                type="button"
+                className={`new-inbox-tab ${activeTab === "CLEAR" ? "new-inbox-tab-active" : ""}`}
+                onClick={() => onTabClick?.("CLEAR")}
+              >
+                {t("CLEAR")}
+              </button>
+            )}
+          </>
         )}
       </div>
 

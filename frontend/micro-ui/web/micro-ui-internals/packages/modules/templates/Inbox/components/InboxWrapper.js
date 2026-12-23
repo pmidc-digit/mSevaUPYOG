@@ -208,7 +208,6 @@ const InboxWrapper = ({
                           type="button"
                           onClick={quickSearch.onClear}
                           aria-label="Clear search"
-                          className="digit-inbox-quick-search-clear"
                         >
                           &times;
                         </button>

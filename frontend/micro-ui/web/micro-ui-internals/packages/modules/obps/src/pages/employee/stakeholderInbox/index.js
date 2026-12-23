@@ -2,7 +2,7 @@ import React, { Fragment, useCallback, useMemo, useReducer, useState, useEffect,
 import { CaseIcon, Header, Toast } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
-import { InboxTopBar, InboxWrapper, InboxPagination } from "../../../../../templates/Inbox/components";
+import { InboxTopBar, InboxWrapper, InboxPagination, useInboxApiSearch } from "../../../../../templates/Inbox/components";
 import NewFilterFormFieldsComponent from "../../../../../templates/Inbox/NewFilterFormFieldsComponent";
 import useInboxTableConfig from "./useInboxTableConfig";
 import { Link } from "react-router-dom";
@@ -26,7 +26,10 @@ const Inbox = ({ parentRoute }) => {
   // const tenantId = Digit.ULBService.getStateId();
   const tenantId = window.localStorage.getItem("Employee.tenant-id");
 
-  const searchFormDefaultValues = {};
+  const searchFormDefaultValues = useMemo(
+    () => ({ mobileNumber: "", applicationNo: "", applicationNumber: "" }),
+    []
+  );
 
   const filterFormDefaultValues = {
     moduleName: "BPAREG",
@@ -82,14 +85,22 @@ const Inbox = ({ parentRoute }) => {
   };
 
   const formInitValue = useMemo(() => {
-    return (
-      InboxObjectInSessionStorage || {
-        filterForm: filterFormDefaultValues,
-        searchForm: searchFormDefaultValues,
-        tableForm: tableOrderFormDefaultValues,
-      }
-    );
+    if (InboxObjectInSessionStorage) {
+      return {
+        ...InboxObjectInSessionStorage,
+        searchForm: {
+          ...searchFormDefaultValues,
+          ...(InboxObjectInSessionStorage?.searchForm || {}),
+        },
+      };
+    }
+    return {
+      filterForm: filterFormDefaultValues,
+      searchForm: searchFormDefaultValues,
+      tableForm: tableOrderFormDefaultValues,
+    };
   }, [
+    searchFormDefaultValues,
     Object.values(InboxObjectInSessionStorage?.filterForm || {}),
     Object.values(InboxObjectInSessionStorage?.searchForm || {}),
     Object.values(InboxObjectInSessionStorage?.tableForm || {}),
@@ -125,13 +136,7 @@ const Inbox = ({ parentRoute }) => {
 
   const { isLoading: isInboxLoading, data: { table, statuses, totalCount } = {}, isError } = Digit.Hooks.obps.useBPAInbox({
     tenantId: tenantId === "pb" ? "pb.punjab" : tenantId,
-    filters: {
-      ...formState,
-      searchForm: {
-        ...formState.searchForm,
-        ...(topBarSearch && { applicationNo: topBarSearch }),
-      },
-    },
+    filters: formState,
   });
 
   const assigneeCountBaseFilters = useMemo(
@@ -143,10 +148,9 @@ const Inbox = ({ parentRoute }) => {
       },
       searchForm: {
         ...(formState?.searchForm || {}),
-        ...(topBarSearch && { applicationNo: topBarSearch }),
       },
     }),
-    [formState, topBarSearch]
+    [formState]
   );
 
   const assignedToMeFilters = useMemo(
@@ -231,7 +235,30 @@ const Inbox = ({ parentRoute }) => {
     [formState.filterForm, dispatch]
   );
 
-  const propsForInboxTable = useInboxTableConfig({ ...{ parentRoute, onPageSizeChange, formState, totalCount, table, dispatch, onSortingByData } });
+  const {
+    apiMobileValue,
+    apiAppNoValue,
+    handleApiMobileChange,
+    handleApiAppNoChange,
+    onApiSearch,
+    onApiClear,
+  } = useInboxApiSearch({
+    dispatch,
+    tableForm: formState.tableForm,
+    searchForm: formState.searchForm,
+  });
+
+  const propsForInboxTable = useInboxTableConfig({
+    enableColumnSearch: true,
+    parentRoute,
+    onPageSizeChange,
+    formState,
+    totalCount,
+    table,
+    dispatch,
+    onSortingByData,
+    globalSearch: topBarSearch,
+  });
 
   const { control: controlFilterForm, setValue: setFilterFormValue, getValues: getFilterFormValue } = useForm({
     defaultValues: { ...filterFormDefaultValues },
@@ -328,90 +355,89 @@ const Inbox = ({ parentRoute }) => {
               ) : null
             }
             topBar={
-              <div className="new-inbox-topbar">
-                <div className="new-inbox-tabs">
-                  {/* Assignee Buttons */}
-                  {["ASSIGNED_TO_ME", "ASSIGNED_TO_ALL"].map((assigneeCode) => {
-                    const assigneeLabel = assigneeCode === "ASSIGNED_TO_ME" ? t("ES_INBOX_ASSIGNED_TO_ME") : t("ES_INBOX_ASSIGNED_TO_ALL");
-                    const isActive = formState.filterForm.assignee === assigneeCode;
-                    return (
-                      <button
-                        key={assigneeCode}
-                        type="button"
-                        className={`new-inbox-tab ${isActive ? "new-inbox-tab-active" : ""}`}
-                        onClick={() => {
-                          dispatch({
-                            action: "mutateFilterForm",
-                            data: { ...formState.filterForm, assignee: assigneeCode },
-                          });
-                        }}
-                      >
-                        {assigneeLabel}
-                      </button>
-                    );
-                  })}
+              <InboxTopBar
+                apiMobileValue={apiMobileValue}
+                apiAppNoValue={apiAppNoValue}
+                onApiMobileChange={handleApiMobileChange}
+                onApiAppNoChange={handleApiAppNoChange}
+                onApiSearch={onApiSearch}
+                onApiClear={onApiClear}
+                customTabs={
+                  <>
+                    {/* Assignee Buttons */}
+                    {["ASSIGNED_TO_ME", "ASSIGNED_TO_ALL"].map((assigneeCode) => {
+                      const assigneeLabel = assigneeCode === "ASSIGNED_TO_ME" ? t("ES_INBOX_ASSIGNED_TO_ME") : t("ES_INBOX_ASSIGNED_TO_ALL");
+                      const isActive = formState.filterForm.assignee === assigneeCode;
+                      return (
+                        <button
+                          key={assigneeCode}
+                          type="button"
+                          className={`new-inbox-tab ${isActive ? "new-inbox-tab-active" : ""}`}
+                          onClick={() => {
+                            dispatch({
+                              action: "mutateFilterForm",
+                              data: { ...formState.filterForm, assignee: assigneeCode },
+                            });
+                          }}
+                        >
+                          {assigneeLabel}
+                        </button>
+                      );
+                    })}
 
-                  {/* License Type Buttons */}
-                  {[
-                    { code: "ARCHITECT", name: "Architect" },
-                    { code: "ENGINEER", name: "Engineer" },
-                    { code: "TOWNPLANNER", name: "Town Planner" },
-                    { code: "SUPERVISOR", name: "Supervisor" },
-                  ].map((licenseType) => {
-                    const isActive = formState.filterForm.licenseType?.includes(licenseType.code);
-                    return (
-                      <button
-                        key={licenseType.code}
-                        type="button"
-                        className={`new-inbox-tab ${isActive ? "new-inbox-tab-active" : ""}`}
-                        onClick={() => {
-                          const currentLicenseTypes = formState.filterForm.licenseType || [];
-                          const newLicenseTypes = isActive
-                            ? currentLicenseTypes.filter((code) => code !== licenseType.code)
-                            : [...currentLicenseTypes, licenseType.code];
-                          dispatch({
-                            action: "mutateFilterForm",
-                            data: { ...formState.filterForm, licenseType: newLicenseTypes },
-                          });
-                        }}
-                      >
-                        {licenseType.name}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Search Bar */}
-                <div className="new-inbox-search">
-                  <span aria-hidden="true" className="new-inbox-search-icon">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <circle cx="11" cy="11" r="7" stroke="#6B7280" strokeWidth="2" />
-                      <line x1="16.65" y1="16.65" x2="21" y2="21" stroke="#6B7280" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                  </span>
-                  <input
-                    type="text"
-                    className="new-inbox-search-input"
-                    placeholder="Search by application number..."
-                    value={topBarSearch}
-                    onChange={(e) => setTopBarSearch(e.target.value)}
-                  />
-                </div>
-              </div>
+                    {/* License Type Buttons */}
+                    {[
+                      { code: "ARCHITECT", name: "Architect" },
+                      { code: "ENGINEER", name: "Engineer" },
+                      { code: "TOWNPLANNER", name: "Town Planner" },
+                      { code: "SUPERVISOR", name: "Supervisor" },
+                    ].map((licenseType) => {
+                      const isActive = formState.filterForm.licenseType?.includes(licenseType.code);
+                      return (
+                        <button
+                          key={licenseType.code}
+                          type="button"
+                          className={`new-inbox-tab ${isActive ? "new-inbox-tab-active" : ""}`}
+                          onClick={() => {
+                            const currentLicenseTypes = formState.filterForm.licenseType || [];
+                            const newLicenseTypes = isActive
+                              ? currentLicenseTypes.filter((code) => code !== licenseType.code)
+                              : [...currentLicenseTypes, licenseType.code];
+                            dispatch({
+                              action: "mutateFilterForm",
+                              data: { ...formState.filterForm, licenseType: newLicenseTypes },
+                            });
+                          }}
+                        >
+                          {licenseType.name}
+                        </button>
+                      );
+                    })}
+                  </>
+                }
+              />
             }
+            quickSearch={{
+              value: topBarSearch,
+              onChange: (e) => setTopBarSearch(e.target.value),
+              onClear: () => setTopBarSearch(""),
+              placeholder: "Search applications, mobile numbers, or status...",
+            }}
             isLoading={isInboxLoading}
             tableData={table}
             tableProps={propsForInboxTable}
             tableHeader="Applications"
             pagination={
-              <InboxPagination
-                offset={formState.tableForm?.offset || 0}
-                limit={formState.tableForm?.limit || 10}
-                totalCount={totalCount}
-                onPageSizeChange={onPageSizeChange}
-                onNextPage={onNextPage}
-                onPrevPage={onPrevPage}
-              />
+              !String(topBarSearch || "").trim() && (
+                <InboxPagination
+                  offset={formState.tableForm?.offset || 0}
+                  limit={formState.tableForm?.limit || 10}
+                  totalCount={totalCount}
+                  onPageSizeChange={onPageSizeChange}
+                  onNextPage={onNextPage}
+                  onPrevPage={onPrevPage}
+                />
+              )
             }
           />
         </>

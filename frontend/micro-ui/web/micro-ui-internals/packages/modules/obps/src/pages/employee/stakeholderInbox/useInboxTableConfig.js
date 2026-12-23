@@ -1,10 +1,21 @@
 import React, { Fragment, useMemo } from "react";
+import useLocalColumnSearch from "../../../../../templates/Inbox/components/useLocalColumnSearch";
 import { getStatusChangeDateColumn } from "../../../../../templates/Inbox/components/workflowColumns";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
 
-const useInboxTableConfig = ({ parentRoute, onPageSizeChange, formState, totalCount, table, dispatch, onSortingByData }) => {
+const useInboxTableConfig = ({
+  parentRoute,
+  onPageSizeChange,
+  formState,
+  totalCount,
+  table,
+  dispatch,
+  onSortingByData,
+  globalSearch,
+  enableColumnSearch = false,
+}) => {
   const GetCell = (value) => <span className="cell-text styled-cell">{value}</span>;
   const GetStatusCell = (value) =>
     value === "Active" || value > 0 ? <span className="sla-cell-success">{value}</span> : <span className="sla-cell-error">{value}</span>;
@@ -56,7 +67,9 @@ const useInboxTableConfig = ({ parentRoute, onPageSizeChange, formState, totalCo
       //     accessor: row => GetStatusCell(row?.sla),
       // }
     ];
-  });
+  }, [t, parentRoute]);
+
+  const localTable = useLocalColumnSearch(tableColumnConfig, Array.isArray(table) ? table : [], enableColumnSearch);
 
   return {
     getCellProps: (cellInfo) => {
@@ -87,7 +100,8 @@ const useInboxTableConfig = ({ parentRoute, onPageSizeChange, formState, totalCo
     onSort: onSortingByData,
     // sortParams: [{id: getValues("sortBy"), desc: getValues("sortOrder") === "DESC" ? true : false}],
     totalRecords: totalCount,
-    onSearch: formState?.searchForm?.message,
+    onSearch: globalSearch,
+    searchAllFields: true,
     onLastPage: () =>
       dispatch({
         action: "mutateTableForm",
@@ -96,8 +110,8 @@ const useInboxTableConfig = ({ parentRoute, onPageSizeChange, formState, totalCo
     onFirstPage: () => dispatch({ action: "mutateTableForm", data: { ...formState.tableForm, offset: 0 } }),
     // globalSearch: {searchForItemsInTable},
     // searchQueryForTable,
-    data: table,
-    columns: tableColumnConfig,
+    data: localTable.data,
+    columns: localTable.columns,
   };
 };
 

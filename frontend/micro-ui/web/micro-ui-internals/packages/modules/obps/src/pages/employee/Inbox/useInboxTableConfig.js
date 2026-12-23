@@ -79,10 +79,16 @@ const useInboxTableConfig = ({
           const encryptedId = encryptId(row.original["applicationId"]);
           const currentUrl = window.location.href;
           let link;
+          let linkState;
           if (currentUrl.includes("/citizen-others") || currentUrl.includes("/citizen-stakeholder-inbox")) {
             link = `/digit-ui/citizen/obps/stakeholder/${row.original.applicationId}`;
           } else if (currentUrl.includes("/citizen")) {
             link = `${parentRoute}/bpa-app/${encryptedId}`;
+            if (currentUrl.includes("/obps/bpa/inbox")) {
+              linkState = { from: "bpa-inbox" };
+            } else if (currentUrl.includes("/obps/my-applications/citizen-bpa")) {
+              linkState = { from: "citizen-bpa" };
+            }
           } else if (row.original?.tenantId) {
             link = `${parentRoute}/inbox/bpa/${encryptedId}?tenantId=${row.original.tenantId}`;
           } else {
@@ -90,7 +96,7 @@ const useInboxTableConfig = ({
           }
           return (
             <div>
-              <Link to={link}>
+              <Link to={linkState ? { pathname: link, state: linkState } : link}>
                 <span className="link">{row.original["applicationId"]}</span>
               </Link>
             </div>

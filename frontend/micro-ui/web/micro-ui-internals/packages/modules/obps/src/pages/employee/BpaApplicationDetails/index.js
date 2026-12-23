@@ -142,6 +142,7 @@ const BpaApplicationDetail = () => {
   }
   const { data = {}, isLoading, refetch } = Digit.Hooks.obps.useBPADetailsPage(tenantId, { applicationNo: id }, {
     enabled: !!id, // 👈 only runs when valid
+    refetchOnWindowFocus: false,
   });
   const applicationTenantId = data?.applicationData?.tenantId || tenantId;
 
@@ -320,7 +321,16 @@ const BpaApplicationDetail = () => {
       setMalbafees(charges.BPA_MALBA_CHARGES || "");
       setWaterCharges(charges.BPA_WATER_CHARGES || "");
       const savedAdjusted = data.applicationData.additionalDetails.adjustedAmounts;
-      setAdjustedAmounts((prev = []) => (Array.isArray(savedAdjusted) && savedAdjusted.length > 0 ? savedAdjusted : Array.isArray(prev) && prev.length > 0 ? prev : []));
+      setAdjustedAmounts((prev = []) => {
+        if (Array.isArray(prev) && prev.some((row) => row?.userModified)) {
+          return prev;
+        }
+        return Array.isArray(savedAdjusted) && savedAdjusted.length > 0
+          ? savedAdjusted
+          : Array.isArray(prev) && prev.length > 0
+          ? prev
+          : [];
+      });
       setFieldInspectionPending(data.applicationData.additionalDetails.fieldinspection_pending || []);
       setDraftComment(data.applicationData.additionalDetails.draftComment || "");
 
@@ -1815,7 +1825,7 @@ const BpaApplicationDetail = () => {
           additionalDetails: {
             ...data?.BPA?.additionalDetails,
             otherFeesDiscription: otherChargesDisc || "",
-            adjustedAmounts: adjustedAmounts || [],
+            adjustedAmounts: (adjustedAmounts || []).map(({ userModified, ...row }) => row),
             calculations: [...oldCalculations, newCalculation],
             selfCertificationCharges: {
               ...data?.BPA?.additionalDetails?.selfCertificationCharges,
@@ -2237,7 +2247,7 @@ const BpaApplicationDetail = () => {
         additionalDetails: {
           ...data?.BPA?.additionalDetails,
           otherFeesDiscription: otherChargesDisc || "",
-          adjustedAmounts: adjustedAmounts || [],
+          adjustedAmounts: (adjustedAmounts || []).map(({ userModified, ...row }) => row),
           // calculations: [...oldCalculations, newCalculation],
           // selfCertificationCharges: {
           //   ...data?.BPA?.additionalDetails?.selfCertificationCharges,
@@ -2305,6 +2315,7 @@ const BpaApplicationDetail = () => {
             return;
           }
           setShowToast({ key: "success", label: "Application Saved" });
+          setAdjustedAmounts((prev = []) => (prev || []).map(({ userModified, ...row }) => row));
           refetch();
           refetchChecklist && refetchChecklist();
           setTimeout(closeToast, 5000);

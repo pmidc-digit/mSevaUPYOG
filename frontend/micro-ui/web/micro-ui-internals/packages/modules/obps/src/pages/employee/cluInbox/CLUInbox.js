@@ -3,7 +3,7 @@ import { Toast, Dropdown } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import NewFilterFormFieldComponent from "../../../../../templates/Inbox/NewFilterFormFieldsComponent";
-import { InboxTopBar, InboxWrapper, InboxPagination } from "../../../../../templates/Inbox/components";
+import { InboxTopBar, InboxWrapper, InboxPagination, useInboxApiSearch } from "../../../../../templates/Inbox/components";
 import useCLUTableConfig from "./useCLUTableConfig";
 
 const CLUInbox = ({ parentRoute }) => {
@@ -31,7 +31,6 @@ const CLUInbox = ({ parentRoute }) => {
 
   const [activeStatusTab, setActiveStatusTab] = useState("ALL");
   const [topBarSearch, setTopBarSearch] = useState("");
-  const [apiMobileSearch, setApiMobileSearch] = useState("");
 
   const searchFormDefaultValues = useMemo(
     () => ({
@@ -371,18 +370,18 @@ const CLUInbox = ({ parentRoute }) => {
     [formState.tableForm, formState.filterForm]
   );
 
-  const onApiMobileSearch = useCallback(
-    (mobileNumber) => {
-      dispatch({ action: "mutateTableForm", data: { ...formState.tableForm, offset: 0 } });
-      dispatch({ action: "mutateSearchForm", data: { mobileNumber: mobileNumber?.trim() || "", applicationNumber: "" } });
-    },
-    [formState.searchForm, formState.tableForm]
-  );
-
-  const onApiMobileClear = useCallback(() => {
-    setApiMobileSearch("");
-    onApiMobileSearch("");
-  }, [onApiMobileSearch]);
+  const {
+    apiMobileValue,
+    apiAppNoValue,
+    handleApiMobileChange,
+    handleApiAppNoChange,
+    onApiSearch,
+    onApiClear,
+  } = useInboxApiSearch({
+    dispatch,
+    tableForm: formState.tableForm,
+    searchForm: formState.searchForm,
+  });
 
   const propsForInboxTable = useCLUTableConfig({
     enableColumnSearch: true,
@@ -574,13 +573,12 @@ const CLUInbox = ({ parentRoute }) => {
               statuses={[]}
               activeTab={activeStatusTab}
               onTabClick={onStatusTabClick}
-              searchValue={topBarSearch}
-              onSearchChange={(e) => setTopBarSearch(e.target.value)}
-              searchPlaceholder="Search applications, names, mobile numbers, or status..."
-              apiMobileValue={apiMobileSearch}
-              onApiMobileChange={(e) => setApiMobileSearch(e.target.value)}
-              onApiMobileSearch={onApiMobileSearch}
-              onApiMobileClear={onApiMobileClear}
+              apiMobileValue={apiMobileValue}
+              apiAppNoValue={apiAppNoValue}
+              onApiMobileChange={handleApiMobileChange}
+              onApiAppNoChange={handleApiAppNoChange}
+              onApiSearch={onApiSearch}
+              onApiClear={onApiClear}
               totalCount={totalCountData}
               showClearTab={false}
               showAll={false}
@@ -589,6 +587,12 @@ const CLUInbox = ({ parentRoute }) => {
               onMigrationChange={onMigrationChange}
             />
           }
+          quickSearch={{
+            value: topBarSearch,
+            onChange: (e) => setTopBarSearch(e.target.value),
+            onClear: () => setTopBarSearch(""),
+            placeholder: "Search applications, names, mobile numbers, or status...",
+          }}
           isLoading={isInboxLoading}
           tableData={tableData}
           tableProps={{ ...propsForInboxTable, stickyHorizontalScrollbar: true }}

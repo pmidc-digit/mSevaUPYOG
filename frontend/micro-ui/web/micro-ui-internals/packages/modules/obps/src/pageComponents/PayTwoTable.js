@@ -54,18 +54,27 @@ export const PayTwoTable = ({
                                         ? `₹ ${row.adjustedAmount.toLocaleString()}`
                                         : t("CS_NA")
                                 ) : (
-                                    <TextInput
-                                        t={t}
-                                        type="number"
-                                        isMandatory={false}
-                                        value={sanctionFeeData[row.index]?.adjustedAmount || ""}
-                                        onChange={(e) =>
-                                            handleAdjustedAmountChange(row.index, e.target.value, row.amount)
-                                        }
-                                        onBlur={onAdjustedAmountBlur}
-                                        disable={disable || (isEmployee ? !enabledEmployee : false)}
-                                        step={1}
-                                    />
+                                    <div
+                                        onWheel={(e) => {
+                                            const inputEl = e.currentTarget.querySelector("input");
+                                            if (inputEl && document.activeElement === inputEl) {
+                                                inputEl.blur();
+                                            }
+                                        }}
+                                    >
+                                        <TextInput
+                                            t={t}
+                                            type="number"
+                                            isMandatory={false}
+                                            value={sanctionFeeData[row.index]?.adjustedAmount || ""}
+                                            onChange={(e) =>
+                                                handleAdjustedAmountChange(row.index, e.target.value, row.amount)
+                                            }
+                                            onBlur={onAdjustedAmountBlur}
+                                            disable={disable || (isEmployee ? !enabledEmployee : false)}
+                                            step={1}
+                                        />
+                                    </div>
                                 )}
                             </td>
                             { (

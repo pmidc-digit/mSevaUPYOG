@@ -3,7 +3,7 @@ import { Toast, Dropdown } from "@mseva/digit-ui-react-components";
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import NewFilterFormFieldComponent from "../../../../../templates/Inbox/NewFilterFormFieldsComponent";
-import { InboxTopBar, InboxWrapper, InboxPagination } from "../../../../../templates/Inbox/components";
+import { InboxTopBar, InboxWrapper, InboxPagination, useInboxApiSearch } from "../../../../../templates/Inbox/components";
 import useInboxTableConfig from "./useInboxTableConfig";
 import { OBPS_BPA_NOR_BUSINESS_SERVICES } from "../../../../../../constants/constants";
 
@@ -30,7 +30,6 @@ const Inbox = ({ parentRoute }) => {
 
   const [activeStatusTab, setActiveStatusTab] = useState("ALL");
   const [topBarSearch, setTopBarSearch] = useState("");
-  const [apiMobileSearch, setApiMobileSearch] = useState("");
 
   const searchFormDefaultValues = useMemo(() => ({ mobileNumber: "" }), []);
 
@@ -409,18 +408,18 @@ const Inbox = ({ parentRoute }) => {
     [formState.tableForm, formState.filterForm]
   );
 
-  const onApiMobileSearch = useCallback(
-    (mobileNumber) => {
-      dispatch({ action: "mutateTableForm", data: { ...formState.tableForm, offset: 0 } });
-      dispatch({ action: "mutateSearchForm", data: { mobileNumber: mobileNumber?.trim() || "" } });
-    },
-    [formState.searchForm, formState.tableForm]
-  );
-
-  const onApiMobileClear = useCallback(() => {
-    setApiMobileSearch("");
-    onApiMobileSearch("");
-  }, [onApiMobileSearch]);
+  const {
+    apiMobileValue,
+    apiAppNoValue,
+    handleApiMobileChange,
+    handleApiAppNoChange,
+    onApiSearch,
+    onApiClear,
+  } = useInboxApiSearch({
+    dispatch,
+    tableForm: formState.tableForm,
+    searchForm: formState.searchForm,
+  });
 
   const propsForInboxTable = useInboxTableConfig({
     enableColumnSearch: true,
@@ -634,19 +633,24 @@ const Inbox = ({ parentRoute }) => {
               useWorkflowStatusKeys
               activeTab={activeStatusTab}
               onTabClick={onStatusTabClick}
-              searchValue={topBarSearch}
-              onSearchChange={(e) => setTopBarSearch(e.target.value)}
-              searchPlaceholder="Search applications, names, mobile numbers, or status..."
-              apiMobileValue={apiMobileSearch}
-              onApiMobileChange={(e) => setApiMobileSearch(e.target.value)}
-              onApiMobileSearch={onApiMobileSearch}
-              onApiMobileClear={onApiMobileClear}
+              apiMobileValue={apiMobileValue}
+              apiAppNoValue={apiAppNoValue}
+              onApiMobileChange={handleApiMobileChange}
+              onApiAppNoChange={handleApiAppNoChange}
+              onApiSearch={onApiSearch}
+              onApiClear={onApiClear}
               totalCount={totalCountData}
               showMigrationTabs={isEmployee}
               isMigrated={formState?.filterForm?.isMigrated === true}
               onMigrationChange={onMigrationChange}
             />
           }
+          quickSearch={{
+            value: topBarSearch,
+            onChange: (e) => setTopBarSearch(e.target.value),
+            onClear: () => setTopBarSearch(""),
+            placeholder: "Search applications, names, mobile numbers, or status...",
+          }}
           isLoading={isInboxLoading}
           tableData={tableData}
           tableProps={propsForInboxTable}

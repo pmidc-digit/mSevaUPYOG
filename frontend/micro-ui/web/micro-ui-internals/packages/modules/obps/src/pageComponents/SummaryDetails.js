@@ -293,44 +293,7 @@ const SummaryDetails = ({ onSelect, formData, currentStepData, onGoBack }) => {
     }
 
     function getFloorData(block) {
-
-        const floors = []
-        let totalBuiltUpArea = 0
-        let totalFloorArea = 0
-        let totalDeduction = 0
-
-        block?.building?.floors?.forEach((ob) => {
-            if (!ob?.occupancies?.[0]?.type) return;
-            const builtUp = Number(Number(ob.occupancies?.[0]?.builtUpArea || 0).toFixed(2))
-            const floor = Number(Number(ob.occupancies?.[0]?.floorArea || 0).toFixed(2))
-            const deduction = Number(Number(ob.occupancies?.[0]?.deduction || 0).toFixed(2))
-
-            totalBuiltUpArea += builtUp
-            totalFloorArea += floor
-            totalDeduction += deduction
-
-            floors.push({
-                Floor: t(`BPA_FLOOR_NAME_${ob.number}`),
-                Level: ob.number,
-                Occupancy: t(`${ob.occupancies?.[0]?.type}`),
-
-                BuildupArea: builtUp.toFixed(2),
-                Deduction: deduction.toFixed(2),
-                FloorArea: floor.toFixed(2),
-            })
-        })
-
-        // Add Totals Row
-        floors.push({
-            Floor: t("BPA_TOTAL"),
-            Level: "",
-            Occupancy: "",
-            BuildupArea: `${Number(totalBuiltUpArea).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-            Deduction: `${Number(totalDeduction).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-            FloorArea: `${Number(totalFloorArea).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-        })
-
-        return floors
+        return Digit.Utils.obps.getBlockFloorOccupancyRows(block, t, { includeDeduction: true, includeTotal: true });
     }
 
     const tableHeader = [
@@ -1278,7 +1241,9 @@ const SummaryDetails = ({ onSelect, formData, currentStepData, onGoBack }) => {
                         </div>
                     </div>
                     <CardSubHeader className="bpa-block-header" style={{marginTop: "16px"}}>{t("BPA_OCC_SUBOCC_HEADER")}</CardSubHeader>
-                    {currentStepData?.BasicDetails?.edcrDetails?.planDetail?.blocks?.map((block, index) => (
+                    {currentStepData?.BasicDetails?.edcrDetails?.planDetail?.blocks?.map((block, index) => {
+                        const floorRows = getFloorData(block);
+                        return (
                         <div className={currentStepData?.createdResponse?.landInfo?.owners.length > 1 ? "owner-details-card" : ""}
                             key={index}
 
@@ -1294,14 +1259,16 @@ const SummaryDetails = ({ onSelect, formData, currentStepData, onGoBack }) => {
                             </div>
                             <div className="bpa-table-container">
                                 <Table
+                                    key={`summary-floor-${index}-${floorRows.length}`}
                                     className="customTable table-fixed-first-column table-border-style"
                                     t={t}
                                     disableSort={true}
                                     autoSort={false}
                                     manualPagination={false}
                                     isPaginationRequired={false}
+                                    pageSizeLimit={Math.max(floorRows.length, 10)}
                                     initSortId="S N "
-                                    data={getFloorData(block)}
+                                    data={floorRows}
                                     columns={tableColumns}
                                     showFooter={true}
                                     getCellProps={(cellInfo) => {
@@ -1312,7 +1279,8 @@ const SummaryDetails = ({ onSelect, formData, currentStepData, onGoBack }) => {
                                 />
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
 
                     <CardSubHeader className="bpa-block-header" style={{marginTop: "16px"}}>{t("BPA_APP_DETAILS_DEMOLITION_DETAILS_LABEL")}</CardSubHeader>
                     <div className="data-table">

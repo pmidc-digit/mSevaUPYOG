@@ -8,33 +8,32 @@ import Response from "./Response";
 const NOCBreadCrumbs = ({ location, path }) => {
   const { t } = useTranslation();
 
-  // Dynamic breadcrumbs based on current route
-  const getBreadcrumbs = () => {
-    const baseCrumbs = [
-      {
-        path: "/digit-ui/employee",
-        content: t("ES_COMMON_HOME"),
-        show: true,
-      },
-      {
-        path: `${path}/search/application`,
-        content: t("ES_COMMON_INBOX"),
-        show: true,
-      },
-    ];
+  const pathname = location.pathname;
+  const isOverview = pathname.includes("/digit-ui/employee/firenoc/search/application-overview");
 
-    const pathname = location.pathname;
-    const searchCrumb = {
-      path: `${path}/search`,
-      content: t("ES_COMMON_APPLICATION_SEARCH"),
-      show: (location.pathname.includes("/digit-ui/employee/firenoc/search") && !location.pathname.endsWith("/search/application")) ? true : false,
+  const crumbs = [
+    {
+      path: "/digit-ui/employee",
+      content: t("ES_COMMON_HOME"),
+      show: true,
     },
     {
-      path: "/digit-ui/employee/firenoc/search/application-overview/:id",
+      path: `${path}/search/application`,
+      content: t("ES_COMMON_INBOX"),
+      show: true,
+    },
+    {
+      path: `${path}/search`,
+      content: t("ES_COMMON_APPLICATION_SEARCH"),
+      show: pathname.includes("/digit-ui/employee/firenoc/search") && !pathname.endsWith("/search/application"),
+    },
+    {
+      path: pathname,
       content: t("NOC_APP_OVER_VIEW_HEADER"),
-      show: (location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview") || location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview")) ? true : false,
+      show: isOverview,
     },
   ];
+
   return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 

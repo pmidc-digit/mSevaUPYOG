@@ -4,20 +4,15 @@ import Urls from "./urls";
 /*
  * Upload safety check
  * -------------------
- * Filestore can return a fileStoreId even when the object is later missing from the
- * MinIO bucket. After every upload we read the file back through
- * GET /filestore/v1/files/id, which streams the object from MinIO (unlike /files/url,
- * which only signs a URL and never checks existence). If the read fails we retry the
- * check, then re-upload, and finally throw so the caller shows its upload error
- * instead of saving a broken fileStoreId.
+ * Filestore can return 200 with a fileStoreId even when the object is missing from the
+ * bucket. After a successful upload we ask /filestore/v1/files/url for the file's URL and
+ * open that URL once. If the file is there, the upload response is returned as usual.
+ * If not, we throw, so the calling screen shows its upload error and the user uploads again.
+ * No retries and no automatic re-upload.
  *
  * Can be switched off with globalConfigs "DISABLE_UPLOAD_VERIFICATION" = true.
  */
-const MAX_UPLOAD_ATTEMPTS = 2; // first upload + 1 re-upload
-const MAX_VERIFY_ATTEMPTS = 3; // per upload
-const VERIFY_RETRY_DELAY_MS = 1000;
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const FILE_NOT_AVAILABLE_MESSAGE = "File not available after upload. Please upload the file again.";
 
 const isVerificationEnabled = () => !window?.globalConfigs?.getConfig?.("DISABLE_UPLOAD_VERIFICATION");
 
@@ -25,13 +20,13 @@ const getTenantInfo = (tenantId) => (window?.globalConfigs?.getConfig("ENABLE_SI
 
 const getFileStoreIds = (response) => (response?.data?.files || []).map((file) => file?.fileStoreId).filter(Boolean);
 
-// Returns true only if filestore can actually read the object back from the bucket.
+// Opens the URL and returns true if it answers with a 2xx status.
 // The request is aborted as soon as the status is known, so the file body is not downloaded.
-const isFileReadable = async (fileStoreId, tenantId) => {
+const isUrlAvailable = async (url) => {
+  if (!url) return false;
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   try {
-    const url = `${Urls.FileStore}/id?tenantId=${encodeURIComponent(tenantId)}&fileStoreId=${encodeURIComponent(fileStoreId)}`;
-    const res = await fetch(url, { method: "GET", cache: "no-store", credentials: "same-origin", signal: controller?.signal });
+    const res = await fetch(url, { method: "GET", cache: "no-store", signal: controller?.signal });
     const ok = res.ok;
     controller?.abort();
     return ok;
@@ -40,39 +35,39 @@ const isFileReadable = async (fileStoreId, tenantId) => {
   }
 };
 
-const verifyFilesStored = async (fileStoreIds, tenantId) => {
-  let pending = [...fileStoreIds];
-  for (let attempt = 1; attempt <= MAX_VERIFY_ATTEMPTS && pending.length > 0; attempt++) {
-    if (attempt > 1) await wait(VERIFY_RETRY_DELAY_MS);
-    const results = await Promise.all(pending.map((id) => isFileReadable(id, tenantId)));
-    pending = pending.filter((_, index) => !results[index]);
+// Gets the URL of each fileStoreId from /files/url and checks it once. Returns the ids that are not available.
+const findUnavailableFiles = async (fileStoreIds, tenantId) => {
+  let urlResponse;
+  try {
+    urlResponse = await UploadServices.Filefetch(fileStoreIds, tenantId);
+  } catch (e) {
+    return fileStoreIds;
   }
-  return pending; // ids that could not be verified
+  const urlById = {};
+  (urlResponse?.data?.fileStoreIds || []).forEach((item) => {
+    // Images come back as a comma-separated list of sizes; the first one is the original.
+    if (item?.id) urlById[item.id] = (item?.url || "").split(",")[0];
+  });
+  const results = await Promise.all(fileStoreIds.map((id) => isUrlAvailable(urlById[id] || urlResponse?.data?.[id]?.split?.(",")?.[0])));
+  return fileStoreIds.filter((_, index) => !results[index]);
 };
 
-// Runs upload(), checks the response and the stored files; re-uploads once on failure.
+// Runs upload() once. If it succeeds, checks that the uploaded files can be opened; throws if not.
 const uploadWithVerification = async (upload, expectedCount, tenantId) => {
-  let lastError = null;
-  for (let attempt = 1; attempt <= MAX_UPLOAD_ATTEMPTS; attempt++) {
-    try {
-      const response = await upload();
-      const fileStoreIds = getFileStoreIds(response);
+  const response = await upload();
+  const fileStoreIds = getFileStoreIds(response);
 
-      if (fileStoreIds.length < expectedCount) {
-        throw new Error(`File upload failed: expected ${expectedCount} fileStoreId(s), received ${fileStoreIds.length}`);
-      }
-      if (!isVerificationEnabled()) return response;
-
-      const missing = await verifyFilesStored(fileStoreIds, tenantId);
-      if (missing.length === 0) return response;
-
-      throw new Error(`File upload failed: file not found in storage (${missing.join(",")})`);
-    } catch (error) {
-      lastError = error;
-      console.error(`[UploadServices] upload attempt ${attempt}/${MAX_UPLOAD_ATTEMPTS} failed:`, error?.message || error);
-    }
+  if (fileStoreIds.length < expectedCount) {
+    throw new Error(FILE_NOT_AVAILABLE_MESSAGE);
   }
-  throw lastError;
+  if (!isVerificationEnabled()) return response;
+
+  const unavailable = await findUnavailableFiles(fileStoreIds, tenantId);
+  if (unavailable.length > 0) {
+    console.error(`[UploadServices] uploaded file not available: ${unavailable.join(",")}`);
+    throw new Error(FILE_NOT_AVAILABLE_MESSAGE);
+  }
+  return response;
 };
 
 export const UploadServices = {

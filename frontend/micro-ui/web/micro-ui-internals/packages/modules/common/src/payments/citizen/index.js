@@ -30,9 +30,10 @@ const CitizenPayment = ({ stateCode, cityCode, moduleCode }) => {
   const location = useLocation();
   const isResponse = window.location.href.includes("/response");
   const isMobile = window.Digit.Utils.browser.isMobile();
+  const isCollectPage = location.pathname.includes("/collect/");
   return (
     <React.Fragment>
-      <div className="bills-citizen-wrapper">
+      <div className={`bills-citizen-wrapper${isCollectPage ? " bills-citizen-wrapper--full" : ""}`}>
         <Switch>
           <AppContainer>
             {!isResponse ? (

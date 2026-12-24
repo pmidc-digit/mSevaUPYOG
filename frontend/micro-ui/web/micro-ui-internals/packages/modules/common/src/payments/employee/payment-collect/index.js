@@ -497,6 +497,13 @@ export const CollectPayment = (props) => {
       : conf;
   };
   const checkFSM = window.location.href.includes("FSM");
+  const translateWithFallback = (key, fallback) => (t(key) !== key ? t(key) : fallback);
+  const getPayerInitials = (fullName) => {
+    const parts = (fullName || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "PY";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
 
   if (isLoading || (isFireNocPayment && isFireNOCLoading)) {
     return <Loader />;
@@ -504,10 +511,52 @@ export const CollectPayment = (props) => {
 
   return (
     <React.Fragment>
-      <Header styles={{ marginLeft: "15px" }}>{checkFSM ? t("PAYMENT_COLLECT_LABEL") : t("PAYMENT_COLLECT")}</Header>
+      <div className="employee-payment-collect-themed">
+      <Header styles={{ marginLeft: "0px" }}>{checkFSM ? t("PAYMENT_COLLECT_LABEL") : t("PAYMENT_COLLECT")}</Header>
+
+      {/* Summary: payer + amount due */}
+      <div className="digit-details-hero">
+        <div className="digit-details-hero-left">
+          <div className="digit-details-avatar">{getPayerInitials(bill?.payerName)}</div>
+          <div className="digit-details-hero-meta">
+            <div className="digit-details-name-row">
+              <h2 className="digit-details-name">{bill?.payerName || t("CS_NA")}</h2>
+              <span className="digit-details-status-pill employee-payment-collect-pending-pill">
+                <span className="digit-details-status-dot" />
+                {translateWithFallback("PAYMENT_PENDING", "Payment Pending")}
+              </span>
+            </div>
+            <div className="digit-details-sub-row">
+              <span className="digit-details-id-chip">
+                {translateWithFallback("PAYMENT_COMMON_CONSUMER_CODE", "Consumer Code")}: {bill?.consumerCode || consumerCode}
+              </span>
+              {bill?.billNumber && (
+                <span>
+                  {translateWithFallback("PAYMENT_BILL_NUMBER", "Bill Number")}: {bill.billNumber}
+                </span>
+              )}
+              {bill?.mobileNumber && (
+                <span>
+                  {t("CORE_COMMON_PROFILE_MOBILE_NUMBER")}: +91 {bill.mobileNumber}
+                </span>
+              )}
+              {businessService && <span>{t(businessService)}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="digit-details-hero-actions">
+          <div className="employee-payment-collect-amount">
+            <span className="digit-details-kv-label">{translateWithFallback("PAYMENT_CS_TOTAL_AMOUNT_DUE", "Total Amount Due")}</span>
+            <strong className="employee-payment-collect-amount-value">
+              ₹ {(Number(bill?.totalAmount) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </strong>
+          </div>
+        </div>
+      </div>
+
       <FormComposer
         cardStyle={{ paddingBottom: "100px" }}
-        className="card"
+        className="card employee-payment-collect-form"
         label={t("PAYMENT_COLLECT_LABEL")}
         config={getFormConfig()}
         onSubmit={onSubmit}
@@ -522,6 +571,7 @@ export const CollectPayment = (props) => {
           }
         }}
       ></FormComposer>
+      </div>
       {toast && (
         <Toast
           error={toast.key === "error"}

@@ -17,7 +17,9 @@ const GCBreadCrumbs = ({ location, t }) => {
     {
       path: "/digit-ui/employee/garbagecollection/inbox",
       content: t("CS_COMMON_INBOX"),
-      show: location.pathname.includes("/garbagecollection/inbox") ? true : false,
+      show:
+        location.pathname.includes("/garbagecollection/inbox") ||
+        location.pathname.includes("/garbagecollection/applicationsearch/application-details"),
     },
     {
       path: "/digit-ui/employee/garbagecollection/create-application",

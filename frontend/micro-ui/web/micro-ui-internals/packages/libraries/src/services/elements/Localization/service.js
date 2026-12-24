@@ -1,15 +1,12 @@
 import i18next from "i18next";
-import {
-  applyLocalTranslations,
-  addLocalTranslations,
-  getLocalMessages,
-  normaliseLocale,
-} from "../../../translations/languages";
+import { addLocalTranslations, normaliseLocale } from "../../../translations/languages";
+import { loadModules, getLoadedModules } from "../../../translations/remote";
 
-// Localization is served entirely from local JSON files (see src/translations/languages).
-// No call is made to the localization API and no translations are cached in localStorage.
+// Translations come from static per-module JSON files (see src/translations/remote.js),
+// fetched only when a module is first needed and cached by the browser over HTTP.
+// Small bundled overrides live in src/translations/languages. Nothing is stored in localStorage.
 
-// Remove translation caches written to localStorage by the previous API-based implementation.
+// Remove translation caches written to localStorage by the old API-based implementation.
 const clearLegacyLocaleCache = () => {
   try {
     Object.keys(window.localStorage)
@@ -21,26 +18,20 @@ const clearLegacyLocaleCache = () => {
 };
 clearLegacyLocaleCache();
 
-const toMessageList = (locale) =>
-  Object.entries(getLocalMessages(locale)).map(([code, message]) => ({ code, message, locale }));
-
 export const LocalizationService = {
-  // Kept for backward compatibility with existing callers: `modules` and `tenantId` are ignored,
-  // all keys for the locale come from its local JSON file.
-  getLocale: async ({ locale = "en_IN" } = {}) => {
-    const lng = normaliseLocale(locale);
-    applyLocalTranslations(lng);
-    return toMessageList(lng);
-  },
+  // Loads the given modules (e.g. ["rainmaker-common", "rainmaker-pt"]) for the locale.
+  // tenantId is only used if the request has to fall back to the localization API.
+  getLocale: async ({ modules = [], locale = "en_IN", tenantId } = {}) => loadModules({ modules, locale, tenantId }),
+
   changeLanguage: (locale, tenantId) => {
     const lng = normaliseLocale(locale);
-    applyLocalTranslations(lng);
-    // Only the selected language is remembered, not translation data.
     localStorage.setItem("Employee.locale", locale);
     localStorage.setItem("Citizen.locale", locale);
     Digit.SessionStorage.set("locale", locale);
-    i18next.changeLanguage(locale);
+    // Load the modules already in use for the new language, then switch.
+    loadModules({ modules: getLoadedModules(), locale: lng, tenantId }).finally(() => i18next.changeLanguage(locale));
   },
+
   // Add translations at runtime (in memory only).
   addLocalTranslations: (locale = "en_IN", messages = {}) => addLocalTranslations(locale, messages),
   updateResources: (locale = "en_IN", messages = []) => addLocalTranslations(locale, messages),

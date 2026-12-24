@@ -1,4 +1,7 @@
 {
   "welcome": "Welcome",
-  "CS_COMMON_CHOOSE_LOCATION": "Location"
+  "ASMT_CREATE_OLD": "Dear {OWNER_NAME}, Your assessment with {ASSESSMENTNUMBER} for financial year {FINANCIALYEAR} and property id {PROPERTYID} has been created. Click on the link below to pay your property tax https://wa.me/+918750975975?text=mSeva or https://mseva.lgpunjab.gov.in Please ignore if already paid. Thank you. By PMIDC|1301157492438182299|1407165408160162631",
+  "TENANTS_MOHALLA_DB_42": "Nawanshahr 42",
+  "TL_COMMON_TABLE_COL_LICENSE_TYPE": "License Type",
+  "pa_IN": "Punjabi"
 }

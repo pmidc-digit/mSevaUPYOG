@@ -29,6 +29,18 @@ public class ReportRequest extends org.egov.domain.model.MetaDataRequest {
     @JsonAlias({"email"})
     private String emailId;
 
+    @JsonProperty("sendMail")
+    @JsonAlias({"sendmail", "sendEmail", "sendemail"})
+    private Boolean sendMail;
+
+    public Boolean getSendMail() {
+        return sendMail;
+    }
+
+    public void setSendMail(Boolean sendMail) {
+        this.sendMail = sendMail;
+    }
+
     public String getEmailId() {
         return emailId;
     }

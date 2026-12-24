@@ -7,6 +7,10 @@ import Response from "./Response";
 
 const NOCBreadCrumbs = ({ location }) => {
   const { t } = useTranslation();
+
+  const pathname = location.pathname;
+  const isOverview = pathname.includes("/digit-ui/employee/firenoc/search/application-overview");
+
   const crumbs = [
     {
       path: "/digit-ui/employee",
@@ -14,38 +18,22 @@ const NOCBreadCrumbs = ({ location }) => {
       show: true,
     },
     {
-      path: "/digit-ui/employee/firenoc/search",
+      path: `${path}/search/application`,
       content: t("ES_COMMON_INBOX"),
-      show: (location.pathname.includes("firenoc/inbox") && !location.pathname.includes("application-overview")) ? true : false,
+      show: true,
     },
     {
-      path: "/digit-ui/employee/firenoc/search/",
-      content: `NOC Home`,
-      show: location.pathname.includes("firenoc/new-application") ? true : false,
-    },
-
-    {
-      path: "/digit-ui/employee/firenoc/search/application",
-      content: t("ES_COMMON_SEARCH_APPLICATION"),
-      show: (location.pathname.includes("noc/search/application") || location.pathname.includes("firenoc/search/application")) ? true : false,
-
-    },
-    {
-      path: "/digit-ui/employee/firenoc/inbox/application-overview/:id",
-      content: t("NOC_APPLICATION_OVERVIEW_HEADER"),
-      show: (location.pathname.includes("noc/inbox/application-overview") || location.pathname.includes("firenoc/inbox/application-overview") || location.pathname.includes("firenoc/application-overview")) ? true : false,
-    },
-    {
-      path: "/digit-ui/employee/firenoc/search",
+      path: `${path}/search`,
       content: t("ES_COMMON_APPLICATION_SEARCH"),
-      show: (location.pathname.includes("/digit-ui/employee/firenoc/search") && !location.pathname.endsWith("/search/application")) ? true : false,
+      show: pathname.includes("/digit-ui/employee/firenoc/search") && !pathname.endsWith("/search/application"),
     },
     {
-      path: "/digit-ui/employee/firenoc/search/application-overview/:id",
+      path: pathname,
       content: t("NOC_APP_OVER_VIEW_HEADER"),
-      show: (location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview") || location.pathname.includes("/digit-ui/employee/firenoc/search/application-overview")) ? true : false,
+      show: isOverview,
     },
   ];
+
   return <ModuleBreadCrumb crumbs={crumbs} />;
 };
 

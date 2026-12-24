@@ -1490,7 +1490,7 @@ const documentsColumns = [
           <Row
             className="border-none"
             label={t(`BUILDING_APPLICATION_FEES`)}
-            text={`₹ ${Math.round(datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea * 10.7639 * 2.5)}`}
+            text={`₹ ${Math.round((Digit.Utils.obps.getTotalBuiltUpArea(datafromAPI?.planDetail) || 0) * 10.7639 * 2.5)}`}
           />
           <Row className="border-none" label={t(`BOUNDARY_WALL_FEES`)} text={`₹ ${data?.boundaryWallLength * 2.5}`} />
           <CardSubHeader className="obps-pages-citizen-new-building-permit-check-page--style-57">{t("BPA_P2_SUMMARY_FEE_EST")}</CardSubHeader>

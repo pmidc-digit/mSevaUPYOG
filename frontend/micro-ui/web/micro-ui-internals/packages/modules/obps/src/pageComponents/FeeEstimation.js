@@ -53,6 +53,7 @@ const tdStyle = {
 
 const FeeEstimation = ({
     currentStepData,
+    edcrDetails,
     development = "0",
     otherCharges = "0",
     lessAdjusment = "0",
@@ -98,7 +99,15 @@ const FeeEstimation = ({
     const employeeHiddenStatuses = ["INITIATED", "INPROGRESS", "CITIZEN_APPROVAL_INPROCESS", "PENDING_APPL_FEE", "FIELDINSPECTION_INPROGRESS"];
     const shouldShowEmployeeSanctionFee = !hidePayTwo && isEmployee && currentStepData?.createdResponse?.businessService != "BPA_LOW" && !employeeHiddenStatuses.includes(currentStepData?.createdResponse?.status);
 
-
+    const resolvedEdcrDetails =
+        edcrDetails ||
+        currentStepData?.BasicDetails?.edcrDetails ||
+        currentStepData?.edcrDetails;
+    const resolvedBuiltUpArea = Digit?.Utils?.obps?.getTotalBuiltUpArea?.(resolvedEdcrDetails?.planDetail);
+    const resolvedAdditionalDetails = {
+        ...currentStepData?.createdResponse?.additionalDetails,
+        ...(resolvedBuiltUpArea !== undefined ? { builtUpArea: resolvedBuiltUpArea.toString() } : {}),
+    };
 
     const {
         isLoading: bpaCalculatorLoading,
@@ -114,11 +123,12 @@ const FeeEstimation = ({
                 isOnlyEstimates: "true",
                 BPA: {
                     ...currentStepData?.createdResponse,
+                    ...(resolvedBuiltUpArea !== undefined ? { additionalDetails: resolvedAdditionalDetails } : {}),
                     applicationType: currentStepData?.createdResponse?.additionalDetails?.applicationType || null
                 }
             }]
         },
-        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "ApplicationFee"],
+        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "ApplicationFee", resolvedBuiltUpArea ?? ""],
         enabled: Boolean(currentStepData?.createdResponse?.applicationNo && currentStepData?.createdResponse?.tenantId),
     });
 
@@ -138,7 +148,7 @@ const FeeEstimation = ({
                 BPA: {
                     ...BPA,
                     additionalDetails: {
-                        ...currentStepData?.createdResponse?.additionalDetails,
+                        ...resolvedAdditionalDetails,
                         adjustedAmounts: [
                             ...(Array.isArray(sanctionFeeData) && sanctionFeeData.length > 0
                                 ? sanctionFeeData
@@ -159,7 +169,7 @@ const FeeEstimation = ({
                 }
             }]
         },
-        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "SanctionFee"],
+        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "SanctionFee", resolvedBuiltUpArea ?? ""],
         enabled: Boolean(currentStepData?.createdResponse?.applicationNo && currentStepData?.createdResponse?.tenantId),
     });
 

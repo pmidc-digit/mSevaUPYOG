@@ -302,11 +302,10 @@ const CheckPage = ({ onSubmit, value }) => {
           <Row
             className="border-none"
             label={t("BPA_TOTAL_BUILT_UP_AREA_HEADER")}
-            text={
-              datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea
-                ? `${datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea} ${t("BPA_SQ_MTRS_LABEL")}`
-                : t("NA")
-            }
+            text={(() => {
+              const totalBuiltUpArea = Digit.Utils.obps.getTotalBuiltUpArea(datafromAPI?.planDetail);
+              return totalBuiltUpArea ? `${totalBuiltUpArea} ${t("BPA_SQ_MTRS_LABEL")}` : t("NA");
+            })()}
           ></Row>
           <Row
             className="border-none"

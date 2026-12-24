@@ -230,7 +230,14 @@ const CheckPage = ({ onSubmit, value }) => {
         <hr className="obps-pages-citizen-ocbuilding-permit-check-page--style-10" />
         <CardSubHeader>{`${t("BPA_ACTUAL_BUILDING_EXTRACT_HEADER")}`}</CardSubHeader>
         <StatusTable>
-          <Row className="border-none" label={`${t("BPA_TOTAL_BUILT_UP_AREA_HEADER")}`} text={datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea ? `${datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea} ${t("BPA_SQ_MTRS_LABEL")}` : t("NA")}></Row>
+          <Row
+            className="border-none"
+            label={`${t("BPA_TOTAL_BUILT_UP_AREA_HEADER")}`}
+            text={(() => {
+              const totalBuiltUpArea = Digit.Utils.obps.getTotalBuiltUpArea(datafromAPI?.planDetail);
+              return totalBuiltUpArea ? `${totalBuiltUpArea} ${t("BPA_SQ_MTRS_LABEL")}` : t("NA");
+            })()}
+          ></Row>
           <Row className="border-none" label={`${t("BPA_SCRUTINY_DETAILS_NUMBER_OF_FLOORS_LABEL")}`} text={datafromAPI?.planDetail?.blocks?.[0]?.building?.totalFloors}></Row>
           <Row className="border-none" label={`${t("BPA_HEIGHT_FROM_GROUND_LEVEL_FROM_MUMTY")}`} text={`${datafromAPI?.planDetail?.blocks?.[0]?.building?.declaredBuildingHeight} ${t("BPA_MTRS_LABEL")}`}></Row>
         </StatusTable>

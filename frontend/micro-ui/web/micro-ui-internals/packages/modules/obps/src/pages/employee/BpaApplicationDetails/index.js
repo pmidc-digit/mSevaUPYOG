@@ -3164,6 +3164,7 @@ const BpaApplicationDetail = () => {
           ) : (
             <FeeEstimation
               data={data}
+              edcrDetails={data?.edcrDetails}
               disable={isBpaReadOnly}
               currentStepData={{
                 createdResponse: {

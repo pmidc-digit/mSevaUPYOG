@@ -129,19 +129,7 @@ const CheckPage = ({ onSubmit, value }) => {
 
 
   function getFloorData(block) {
-    let floors = [];
-    block?.building?.floors.map((ob) => {
-      floors.push({
-        Floor: t(`BPA_FLOOR_NAME_${ob.number}`),
-        Level: ob.number,
-        Occupancy: t(`${ob.occupancies?.[0]?.type}`),
-        BuildupArea: Number(ob.occupancies?.[0]?.builtUpArea).toFixed(2),
-        FloorArea: Number(ob.occupancies?.[0]?.floorArea).toFixed(2) || 0,
-        // CarpetArea: ob.occupancies?.[0]?.CarpetArea || 0,
-        key: t(`BPA_FLOOR_NAME_${ob.number}`),
-      });
-    });
-    return floors;
+    return Digit.Utils.obps.getBlockFloorOccupancyRows(block, t, { includeDeduction: false, includeTotal: false });
   }
 
   function getSubOccupancyValues(index) {
@@ -243,7 +231,9 @@ const CheckPage = ({ onSubmit, value }) => {
         </StatusTable>
         <hr className="obps-pages-citizen-ocbuilding-permit-check-page--style-11" />
         <CardSubHeader>{`${t("BPA_OCC_SUBOCC_HEADER")}`}</CardSubHeader>
-        {datafromAPI?.planDetail?.blocks.map((block, index) => (
+        {datafromAPI?.planDetail?.blocks.map((block, index) => {
+          const floorRows = getFloorData(block);
+          return (
           <div key={index}  style={datafromAPI?.planDetail?.blocks?.length > 1 ?{ marginTop: "19px", background: "#FAFAFA", border: "1px solid #D6D5D4", borderRadius: "4px", padding: "8px", lineHeight: "19px", maxWidth: "960px", minWidth: "280px" } : {}}>
             <CardSubHeader className="obps-pages-citizen-ocbuilding-permit-check-page--style-12">{`${t("BPA_BLOCK_SUBHEADER")}`} {index + 1}</CardSubHeader>
               <StatusTable>
@@ -251,14 +241,16 @@ const CheckPage = ({ onSubmit, value }) => {
               </StatusTable>
             <div className="obps-pages-citizen-ocbuilding-permit-check-page--style-13">
               <Table
+                key={`oc-checkpage-floor-${index}-${floorRows.length}`}
                 className="customTable table-fixed-first-column table-border-style"
                 t={t}
                 disableSort={false}
                 autoSort={true}
                 manualPagination={false}
                 isPaginationRequired={false}
+                pageSizeLimit={Math.max(floorRows.length, 10)}
                 initSortId="S N "
-                data={getFloorData(block)}
+                data={floorRows}
                 columns={tableColumns}
                 getCellProps={(cellInfo) => {
                   return {
@@ -267,7 +259,9 @@ const CheckPage = ({ onSubmit, value }) => {
                 }}
               />
             </div>
-          </div>))}
+          </div>
+          );
+        })}
           <hr className="obps-pages-citizen-ocbuilding-permit-check-page--style-14" />
         <CardSubHeader>{`${t("BPA_APP_DETAILS_DEMOLITION_DETAILS_LABEL")}`}</CardSubHeader>
         <StatusTable className="obps-pages-citizen-ocbuilding-permit-check-page--style-15">

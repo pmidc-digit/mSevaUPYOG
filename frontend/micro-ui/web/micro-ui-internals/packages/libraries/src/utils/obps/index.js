@@ -73,3 +73,69 @@ export const getTotalBuiltUpArea = (planDetail) => {
   const virtualArea = toFiniteArea(planDetail?.virtualBuilding?.totalBuitUpArea);
   return Number.isFinite(virtualArea) ? Number(virtualArea.toFixed(2)) : undefined;
 };
+
+/**
+ * Builds Blockwise Occupancy table rows across all occupancies per floor (instead of only occupancies[0]),
+ * matching the EDCR report's per-row 2-decimal rounding in footer totals.
+ */
+export const getBlockFloorOccupancyRows = (block, t, { includeDeduction = true, includeTotal = true } = {}) => {
+  const floors = [];
+  let totalBuiltUpArea = 0;
+  let totalFloorArea = 0;
+  let totalDeduction = 0;
+
+  (block?.building?.floors || []).forEach((floorObj) => {
+    const floorLabel = t(`BPA_FLOOR_NAME_${floorObj?.number}`);
+    (floorObj?.occupancies || []).forEach((occ) => {
+      const subTypeCode = occ?.typeHelper?.subtype?.code;
+      const occLabelKey =
+        occ?.typeHelper?.subtype?.name ||
+        (subTypeCode ? `BPA_SUBOCCUPANCYTYPE_${subTypeCode.toUpperCase().replace(/-/g, "_")}` : null) ||
+        occ?.type ||
+        occ?.typeHelper?.type?.name ||
+        occ?.typeHelper?.type?.code;
+      if (!occLabelKey) return;
+
+      const rawBuiltUp = toFiniteArea(occ?.builtUpArea);
+      const rawFloor = toFiniteArea(occ?.floorArea);
+      const rawDeduction = toFiniteArea(occ?.deduction);
+
+      const builtUp = Number((Number.isFinite(rawBuiltUp) ? rawBuiltUp : 0).toFixed(2));
+      const floor = Number((Number.isFinite(rawFloor) ? rawFloor : 0).toFixed(2));
+      const deduction = Number((Number.isFinite(rawDeduction) ? rawDeduction : 0).toFixed(2));
+
+      totalBuiltUpArea += builtUp;
+      totalFloorArea += floor;
+      totalDeduction += deduction;
+
+      const row = {
+        Floor: floorLabel,
+        Level: floorObj?.number,
+        Occupancy: t(`${occLabelKey}`),
+        BuildupArea: builtUp.toFixed(2),
+        FloorArea: floor.toFixed(2),
+        key: floorLabel,
+      };
+      if (includeDeduction) {
+        row.Deduction = deduction.toFixed(2);
+      }
+      floors.push(row);
+    });
+  });
+
+  if (includeTotal) {
+    const totalRow = {
+      Floor: t("BPA_TOTAL"),
+      Level: "",
+      Occupancy: "",
+      BuildupArea: `${totalBuiltUpArea.toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
+      FloorArea: `${totalFloorArea.toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
+    };
+    if (includeDeduction) {
+      totalRow.Deduction = `${totalDeduction.toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`;
+    }
+    floors.push(totalRow);
+  }
+
+  return floors;
+};

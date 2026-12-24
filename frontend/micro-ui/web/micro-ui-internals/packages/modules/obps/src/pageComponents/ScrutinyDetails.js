@@ -105,42 +105,7 @@ const ScrutinyDetails = ({ onSelect, userType, formData, config, currentStepData
   );
 
   function getFloorData(block) {
-    const floors = [];
-    let totalBuiltUpArea = 0;
-    let totalFloorArea = 0;
-    let totalDeduction = 0;
-
-    block?.building?.floors?.forEach((ob) => {
-      const builtUp = Number(Number(ob.occupancies?.[0]?.builtUpArea || 0).toFixed(2));
-      const floor = Number(Number(ob.occupancies?.[0]?.floorArea || 0).toFixed(2));
-      const deduction = Number(Number(ob.occupancies?.[0]?.deduction || 0).toFixed(2));
-
-      totalBuiltUpArea += builtUp;
-      totalFloorArea += floor;
-      totalDeduction += deduction;
-
-      floors.push({
-        Floor: t(`BPA_FLOOR_NAME_${ob.number}`),
-        Level: ob.number,
-        Occupancy: t(`${ob.occupancies?.[0]?.type}`),
-
-        BuildupArea: builtUp.toFixed(2),
-        Deduction: deduction.toFixed(2),
-        FloorArea: floor.toFixed(2),
-      });
-    });
-
-    // Add Totals Row
-    floors.push({
-      Floor: t("BPA_TOTAL"),
-      Level: "",
-      Occupancy: "",
-      BuildupArea: `${Number(totalBuiltUpArea).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-      Deduction: `${Number(totalDeduction).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-      FloorArea: `${Number(totalFloorArea).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-    });
-
-    return floors;
+    return Digit.Utils.obps.getBlockFloorOccupancyRows(block, t, { includeDeduction: true, includeTotal: true });
   }
 
   function getsuboptions() {
@@ -607,7 +572,9 @@ const ScrutinyDetails = ({ onSelect, userType, formData, config, currentStepData
 
           <div className="bpa-stepper-form-section">
             <CardSubHeader className="bpa-section-header">{t("BPA_OCC_SUBOCC_HEADER")}</CardSubHeader>
-            {data?.planDetail?.blocks?.map((block, index) => (
+            {data?.planDetail?.blocks?.map((block, index) => {
+              const floorRows = getFloorData(block);
+              return (
               <div key={index} className="bpa-block-section">
                 <CardSubHeader className="bpa-block-header">
                   {t("BPA_BLOCK_SUBHEADER")} {index + 1}
@@ -622,14 +589,16 @@ const ScrutinyDetails = ({ onSelect, userType, formData, config, currentStepData
 
                 <div className="bpa-table-container">
                   <Table
+                    key={`scrutiny-floor-${index}-${floorRows.length}`}
                     className="customTable table-fixed-first-column table-border-style"
                     t={t}
                     disableSort={true}
                     autoSort={false}
                     manualPagination={false}
                     isPaginationRequired={false}
+                    pageSizeLimit={Math.max(floorRows.length, 10)}
                     initSortId="S N "
-                    data={getFloorData(block)}
+                    data={floorRows}
                     columns={tableColumns}
                     showFooter={true}
                     getCellProps={(cellInfo) => {
@@ -640,7 +609,8 @@ const ScrutinyDetails = ({ onSelect, userType, formData, config, currentStepData
                   />
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="bpa-stepper-form-section">

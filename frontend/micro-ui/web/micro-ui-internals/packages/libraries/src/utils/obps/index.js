@@ -46,12 +46,30 @@ export const isAppStatus = (status, ...expectedBaseStatuses) => {
   });
 };
 
+const toFiniteArea = (val) => {
+  if (val === null || val === undefined || val === "") return NaN;
+  return Number(val);
+};
+
 /**
- * Hides FORWARD* workflow actions when APPROVE is already available in the user's role-filtered actions.
+ * Sums totalBuitUpArea across all blocks in an EDCR planDetail (matching blocks[0] for single-block plans)
+ * and falls back to virtualBuilding.totalBuitUpArea if blocks has no numeric area.
  */
-export const filterForwardWhenApprovePresent = (actions) => {
-  if (!Array.isArray(actions) || actions.length === 0) return actions;
-  const hasApprove = actions.some((act) => (act?.action || "").trim().toUpperCase() === "APPROVE");
-  if (!hasApprove) return actions;
-  return actions.filter((act) => !(act?.action || "").trim().toUpperCase().includes("FORWARD"));
+export const getTotalBuiltUpArea = (planDetail) => {
+  const blocks = Array.isArray(planDetail?.blocks) ? planDetail.blocks : [];
+  if (blocks.length > 0) {
+    let hasArea = false;
+    const total = blocks.reduce((sum, block) => {
+      const area = toFiniteArea(block?.building?.totalBuitUpArea);
+      if (Number.isFinite(area)) {
+        hasArea = true;
+        return sum + area;
+      }
+      return sum;
+    }, 0);
+    if (hasArea) return Number(total.toFixed(2));
+  }
+
+  const virtualArea = toFiniteArea(planDetail?.virtualBuilding?.totalBuitUpArea);
+  return Number.isFinite(virtualArea) ? Number(virtualArea.toFixed(2)) : undefined;
 };

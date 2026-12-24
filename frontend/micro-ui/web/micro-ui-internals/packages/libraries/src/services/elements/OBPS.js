@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { MdmsService } from "./MDMS";
 import React from "react";
 import { UploadServices } from "../atoms/UploadServices";
-import { isAppStatus } from "../../utils/obps";
+import { getTotalBuiltUpArea, isAppStatus } from "../../utils/obps";
 
 export const OBPSService = {
   scrutinyDetails: (tenantId, params) =>
@@ -1127,7 +1127,14 @@ const getFormattedULBName = (ulbCode = "") => {
             value: " ",
             isHeader: true,
           },
-          { title: "BPA_TOTAL_BUILT_UP_AREA_HEADER", value: Number(edcr?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea).toFixed(2), isUnit: "BPA_SQ_MTRS_LABEL" },
+          {
+            title: "BPA_TOTAL_BUILT_UP_AREA_HEADER",
+            value: (() => {
+              const totalBuiltUpArea = getTotalBuiltUpArea(edcr?.planDetail);
+              return totalBuiltUpArea !== undefined ? totalBuiltUpArea.toFixed(2) : "";
+            })(),
+            isUnit: "BPA_SQ_MTRS_LABEL",
+          },
           { title: "BPA_SCRUTINY_DETAILS_NUMBER_OF_FLOORS_LABEL", value: edcr?.planDetail?.blocks?.[0]?.building?.totalFloors || "NA" },
           { title: "BPA_HEIGHT_FROM_GROUND_LEVEL", value: Number(edcr?.planDetail?.blocks?.[0]?.building?.buildingHeight).toFixed(2), isUnit: "BPA_MTRS_LABEL" },
         ],

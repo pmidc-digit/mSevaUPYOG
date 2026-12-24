@@ -193,6 +193,15 @@ const ChallanApplicationDetails = () => {
     { enabled: id ? true : false }
   );
 
+  const isPaid = (reciept_data?.Payments?.length || 0) > 0;
+
+  // Fetch the pending bill only when no payment exists for this application
+  const { data: billData, isLoading: billDataLoading } = Digit.Hooks.useFetchPayment(
+    { tenantId, consumerCode: id, businessService: "GC.ONE_TIME_FEE" },
+    { enabled: !!id && !!tenantId && !recieptDataLoading && !isPaid }
+  );
+  const pendingBill = !isPaid ? billData?.Bill?.[0] : null;
+
   const getAcknowledgement = async () => {
     setLoader(true);
     try {
@@ -394,6 +403,13 @@ const ChallanApplicationDetails = () => {
   const applicationStatus = getChallanData?.applicationStatus;
   const statusTone = getStatusTone(applicationStatus);
   const documents = getChallanData?.documents || [];
+  const payments = reciept_data?.Payments || [];
+  const totalPaidAmount = payments.reduce((sum, p) => sum + (Number(p?.totalAmountPaid) || 0), 0);
+  const isPendingForPayment = applicationStatus === "PENDING_FOR_PAYMENT";
+  const amountDue = Number(pendingBill?.totalAmount) || 0;
+  const showAmountDue = isPendingForPayment && !isPaid;
+  const showPayButton = showAmountDue && amountDue > 0;
+  const formatDate = (epoch) => (epoch ? new Date(epoch).toLocaleDateString("en-GB") : null);
   const canEdit = applicationStatus == "INITIATED";
   const canDiscontinue = applicationStatus == "CONNECTION_ACTIVATED" && getChallanData?.status == "Active";
 
@@ -465,7 +481,7 @@ const ChallanApplicationDetails = () => {
                 </div>
               </div>
 
-              {(canEdit || canDiscontinue) && (
+              {(canEdit || canDiscontinue || showAmountDue || isPaid) && (
                 <div className="digit-details-hero-actions">
                   {canEdit && (
                     <button
@@ -474,6 +490,27 @@ const ChallanApplicationDetails = () => {
                       onClick={() => history.push(`/digit-ui/employee/garbagecollection/create-application/${getChallanData?.applicationNo}`)}
                     >
                       {t("COMMON_EDIT")}
+                    </button>
+                  )}
+                  {(showAmountDue || isPaid) && (
+                    <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
+                      <span className="digit-details-kv-label">
+                        {isPaid
+                          ? translateWithFallback(t, "GC_TOTAL_AMOUNT_PAID", "Total Amount Paid")
+                          : translateWithFallback(t, "PAYMENT_CS_TOTAL_AMOUNT_DUE", "Total Amount Due")}
+                      </span>
+                      <strong style={{ fontSize: "1.5rem", fontWeight: 700, color: "#0f172a" }}>
+                        ₹ {Number(isPaid ? totalPaidAmount : amountDue).toLocaleString("en-IN")}
+                      </strong>
+                    </div>
+                  )}
+                  {showPayButton && (
+                    <button
+                      type="button"
+                      className="digit-details-btn digit-details-btn--success"
+                      onClick={() => history.push(`/digit-ui/employee/payment/collect/GC.ONE_TIME_FEE/${id}/${tenantId}?tenantId=${tenantId}`)}
+                    >
+                      {translateWithFallback(t, "CS_APPLICATION_DETAILS_MAKE_PAYMENT", "Pay Now")}
                     </button>
                   )}
                   {canDiscontinue && (
@@ -532,6 +569,70 @@ const ChallanApplicationDetails = () => {
                 {renderKV(t("GC_LOCATION"), getChallanData?.location, true)}
               </div>
             </div>
+
+            {/* Payment Details */}
+            {payments.length > 0 && (
+              <div className="digit-details-card">
+                <div className="digit-details-card-header">
+                  <h3 className="digit-details-card-title">{translateWithFallback(t, "GC_PAYMENT_DETAILS", "Payment Details")}</h3>
+                  {payments.length > 1 && <span className="digit-details-count-badge">{payments.length}</span>}
+                </div>
+                {payments.map((payment, index) => {
+                  const detail = payment?.paymentDetails?.[0] || {};
+                  return (
+                    <div
+                      key={payment?.id || index}
+                      className="digit-details-kv-grid digit-details-kv-grid--three"
+                      style={index > 0 ? { marginTop: "16px", paddingTop: "16px", borderTop: "1px solid #e2e8f0" } : undefined}
+                    >
+                      {renderKV(translateWithFallback(t, "GC_RECEIPT_NUMBER", "Receipt Number"), detail?.receiptNumber)}
+                      {renderKV(translateWithFallback(t, "GC_RECEIPT_DATE", "Receipt Date"), formatDate(detail?.receiptDate || payment?.transactionDate))}
+                      {renderKV(
+                        translateWithFallback(t, "GC_AMOUNT_PAID", "Amount Paid"),
+                        payment?.totalAmountPaid != null ? `₹ ${payment.totalAmountPaid}` : null
+                      )}
+                      {renderKV(translateWithFallback(t, "GC_PAYMENT_MODE", "Payment Mode"), payment?.paymentMode && t(payment.paymentMode))}
+                      {renderKV(translateWithFallback(t, "GC_TRANSACTION_NUMBER", "Transaction Number"), payment?.transactionNumber)}
+                      {renderKV(translateWithFallback(t, "GC_PAYMENT_STATUS", "Payment Status"), payment?.paymentStatus && t(payment.paymentStatus))}
+                      {renderKV(translateWithFallback(t, "GC_PAID_BY", "Paid By"), payment?.paidBy || payment?.payerName)}
+                      {renderKV(translateWithFallback(t, "GC_PAYER_MOBILE", "Payer Mobile Number"), payment?.mobileNumber)}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Bill Details (shown when application is not yet paid) */}
+            {pendingBill && (
+              <div className="digit-details-card">
+                <div className="digit-details-card-header">
+                  <h3 className="digit-details-card-title">{translateWithFallback(t, "GC_BILL_DETAILS", "Bill Details")}</h3>
+                  <span className="digit-details-status-pill" style={PENDING_PILL_STYLE}>
+                    <span className="digit-details-status-dot" />
+                    {translateWithFallback(t, "GC_PAYMENT_PENDING", "Payment Pending")}
+                  </span>
+                </div>
+                <div className="digit-details-kv-grid digit-details-kv-grid--three">
+                  {renderKV(translateWithFallback(t, "GC_BILL_NUMBER", "Bill Number"), pendingBill?.billNumber)}
+                  {renderKV(translateWithFallback(t, "GC_BILL_DATE", "Bill Date"), formatDate(pendingBill?.billDate))}
+                  {renderKV(
+                    translateWithFallback(t, "GC_BILL_EXPIRY_DATE", "Due Date"),
+                    formatDate(pendingBill?.billDetails?.[0]?.expiryDate)
+                  )}
+                  {(pendingBill?.billDetails?.[0]?.billAccountDetails || [])
+                    .filter((item) => Number(item?.amount) !== 0)
+                    .map((item, idx) => (
+                      <React.Fragment key={item?.id || idx}>
+                        {renderKV(t(item?.taxHeadCode), `₹ ${item?.amount}`)}
+                      </React.Fragment>
+                    ))}
+                  {renderKV(
+                    translateWithFallback(t, "GC_TOTAL_AMOUNT_DUE", "Total Amount Due"),
+                    pendingBill?.totalAmount != null ? `₹ ${pendingBill.totalAmount}` : null
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Documents */}
             <div className="digit-details-card">
@@ -626,7 +727,7 @@ const ChallanApplicationDetails = () => {
 
       {showToast && <Toast isDleteBtn={true} error={error} label={getLable} onClose={closeToast} />}
 
-      {(loader || recieptDataLoading || workflowDetails?.isLoading) && <Loader page={true} />}
+      {(loader || recieptDataLoading || (billDataLoading && !isPaid && !!id) || workflowDetails?.isLoading) && <Loader page={true} />}
     </React.Fragment>
   );
 };

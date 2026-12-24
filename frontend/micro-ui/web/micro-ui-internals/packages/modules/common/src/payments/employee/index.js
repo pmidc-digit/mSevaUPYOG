@@ -10,6 +10,7 @@ import { testForm } from "../../hoc/testForm-config";
 import { subFormRegistry } from "@mseva/digit-ui-libraries";
 import { useTranslation } from "react-i18next";
 import IFrameInterface from "./IFrameInterface";
+import { ModuleBreadCrumb } from "@mseva/digit-ui-react-components";
 
 subFormRegistry.addSubForm("testForm", testForm);
 
@@ -28,11 +29,16 @@ const EmployeePayment = ({ stateCode, cityCode, moduleCode }) => {
   
   return (
     <React.Fragment>
-      <p className="breadcrumb" style={{ marginLeft: "15px" }}>
-        <Link to={`/digit-ui/employee`}>{t("ES_COMMON_HOME")}</Link>
-        {isFsm ? <Link to={`/digit-ui/employee/fsm/home`}>/ {t("ES_TITLE_FSM")} </Link> : null}
-        {isFsm ? <Link to={`/digit-ui/employee/fsm/inbox`}>/ {t("ES_TITLE_INBOX")}</Link> : null}/ {link}
-      </p>
+      <div className="employee-payment-breadcrumb">
+        <ModuleBreadCrumb
+          crumbs={[
+            { path: "/digit-ui/employee", content: t("ES_COMMON_HOME"), show: true },
+            { path: "/digit-ui/employee/fsm/home", content: t("ES_TITLE_FSM"), show: !!isFsm },
+            { path: "/digit-ui/employee/fsm/inbox", content: t("ES_TITLE_INBOX"), show: !!isFsm },
+            { content: link, show: !!link },
+          ]}
+        />
+      </div>
       <Switch>
         <Route path={`${currentPath}/collect/:businessService/:consumerCode`}>
           <CollectPayment {...commonProps} basePath={currentPath} />

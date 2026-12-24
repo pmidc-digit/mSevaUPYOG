@@ -650,3 +650,32 @@
             font-size: 12px;
           }
         }
+
+/* Collect (payment) page: full width and tighter top spacing under the header */
+.bills-citizen-wrapper.bills-citizen-wrapper--full {
+  width: 100%;
+  margin-top: 0;
+  padding-left: 0;
+  padding-right: 0;
+
+  .app-container {
+    width: 100%;
+    margin-top: 0;
+    padding: 12px 24px;
+    box-sizing: border-box;
+  }
+
+  .digit-module-breadcrumb {
+    margin-top: 0;
+  }
+
+  .payment-themed-page {
+    padding: 0;
+  }
+
+  @media (max-width: 600px) {
+    .app-container {
+      padding: 8px 10px;
+    }
+  }
+}

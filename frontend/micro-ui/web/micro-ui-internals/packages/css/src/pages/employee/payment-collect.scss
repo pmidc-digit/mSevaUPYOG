@@ -1,0 +1,145 @@
+/* Employee payment pages: breadcrumb styled like the GC application details page */
+.employee-payment-breadcrumb {
+  position: relative;
+  z-index: 1;
+  margin-left: 10px;
+}
+
+/* Employee "Collect Payment / Generate Receipt" page aligned with the digit-details theme */
+.employee-payment-collect-themed {
+  width: 100%;
+  padding: 0 16px 24px;
+  box-sizing: border-box;
+
+  .employee-payment-collect-pending-pill {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+  }
+
+  .employee-payment-collect-amount {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.2;
+  }
+
+  .employee-payment-collect-amount-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  /* Form card */
+  .employee-payment-collect-form {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    border: none;
+
+    .employeeCard,
+    .card {
+      width: 100%;
+      max-width: 100%;
+      margin: 0;
+      background: #ffffff;
+      border: 1px solid #cbd9ee;
+      border-radius: 14px;
+      padding: 0 18px 18px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+
+    /* Section headers look like digit-details card headers */
+    .card-section-header {
+      display: flex;
+      align-items: center;
+      margin: 18px -18px 14px -18px !important;
+      padding: 11px 18px;
+      background: #e8f0fe;
+      border-top: 1px solid #cbd9ee;
+      border-bottom: 1px solid #cbd9ee;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #1e3a8a;
+    }
+    .card-section-header:first-child {
+      margin-top: 0 !important;
+      border-top: none;
+    }
+
+    .break-line {
+      display: none;
+    }
+
+    /* Label / field rows */
+    .label-field-pair {
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .card-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    input.employee-card-input,
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    textarea,
+    .employee-select-wrap {
+      border: 1px solid #cbd9ee !important;
+      border-radius: 8px !important;
+      background: #ffffff;
+    }
+    input:focus,
+    textarea:focus,
+    .employee-select-wrap--focused {
+      border-color: #1d4ed8 !important;
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+      outline: none;
+    }
+
+    /* Payment mode radios as selectable chips */
+    .radio-wrap {
+      gap: 10px !important;
+    }
+    .radio-wrap > div {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 14px;
+      margin: 0 !important;
+      background: #ffffff;
+      border: 1px solid #cbd9ee;
+      border-radius: 10px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .radio-wrap > div:hover {
+      border-color: #1d4ed8;
+      background: #eff6ff;
+    }
+    .radio-wrap > div:has(input:checked) {
+      border-color: #1d4ed8;
+      background: #eff6ff;
+    }
+    .radio-wrap label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #0f172a;
+      margin-left: 8px;
+    }
+  }
+
+  @media (max-width: 600px) {
+    padding: 0 8px 16px;
+
+    .employee-payment-collect-amount {
+      align-items: flex-start;
+    }
+  }
+}

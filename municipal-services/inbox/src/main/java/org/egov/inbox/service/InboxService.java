@@ -193,7 +193,10 @@ public class InboxService {
                     "PENDING_APPL_FEE_PAYMENT",
                     "PROFESSIONAL_ACTION_REQUIRED",
                     "BLOCKED",
-                    "PENDING_SANC_FEE_PAYMENT"
+                    "PENDING_SANC_FEE_PAYMENT",
+                    "CITIZEN_APPROVAL_INPROCESS",
+                    "PENDING_APPL_FEE",
+                    "INITIATED"
             )
     );
     

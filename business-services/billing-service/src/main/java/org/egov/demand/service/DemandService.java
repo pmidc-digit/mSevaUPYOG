@@ -274,12 +274,19 @@ public class DemandService {
 		update(demandRequest, paymentBackUpdateAudit);
 		String tenantId = demands.get(0).getTenantId();
 		String businessService = demands.get(0).getBusinessService();
-		if (ObjectUtils.isEmpty(paymentBackUpdateAudit))
-			billRepoV2.updateBillStatus(demands.stream().map(Demand::getConsumerCode).collect(Collectors.toList()),
-					businessService, BillStatus.EXPIRED);
-		else
+		if (ObjectUtils.isEmpty(paymentBackUpdateAudit)) {
+			List<String> unpaidConsumerCodes = demands.stream()
+					.filter(d -> !Boolean.TRUE.equals(d.getIsPaymentCompleted()))
+					.map(Demand::getConsumerCode)
+					.distinct()
+					.collect(Collectors.toList());
+			if (!CollectionUtils.isEmpty(unpaidConsumerCodes)) {
+				billRepoV2.updateBillStatus(unpaidConsumerCodes, businessService, BillStatus.EXPIRED);
+			}
+		} else {
 			billRepoV2.updateBillStatus(demands.stream().map(Demand::getConsumerCode).collect(Collectors.toList()),
 					businessService, BillStatus.PAID);
+		}
 		// producer.push(applicationProperties.getDemandIndexTopic(), demandRequest);
 		return new DemandResponse(responseInfoFactory.getResponseInfo(requestInfo, HttpStatus.CREATED), demands);
 	}

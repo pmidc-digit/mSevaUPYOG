@@ -39,7 +39,9 @@
  */
 package org.egov.demand.repository.querybuilder;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -255,6 +257,24 @@ public class DemandQueryBuilder {
 		return true;
 	}
 	
+	public String getDemandLockQuery(Set<String> demandIds, String tenantId, List<Object> preparedStatementValues) {
+
+		List<String> sortedIds = new ArrayList<>(demandIds);
+		Collections.sort(sortedIds);
+
+		StringBuilder query = new StringBuilder("SELECT id FROM egbs_demand_v1 WHERE tenantid = ? AND id IN (");
+		preparedStatementValues.add(tenantId);
+		for (int i = 0; i < sortedIds.size(); i++) {
+			query.append("?");
+			if (i < sortedIds.size() - 1) {
+				query.append(",");
+			}
+			preparedStatementValues.add(sortedIds.get(i));
+		}
+		query.append(") ORDER BY id FOR UPDATE");
+		return query.toString();
+	}
+
 	private static String getIdQueryForStrings(Set<String> idList) {
 
 		StringBuilder builder = new StringBuilder();

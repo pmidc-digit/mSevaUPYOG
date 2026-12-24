@@ -1,6 +1,6 @@
 import React from "react";
 import { Card, CardHeader } from "@mseva/digit-ui-react-components";
-import { amountToWords, buildFeeHistoryByTax } from "./src/utils";
+import { amountToWords, buildFeeHistoryByTax, formatDate as formatAnyDate } from "./src/utils";
 import EXIF from "./src/utils/exif-compat";
 const getMohallaLocale = (value = "", tenantId = "") => {
     let convertedValue = convertDotValues(tenantId);
@@ -687,7 +687,6 @@ const getMohallaLocale = (value = "", tenantId = "") => {
   };
 
   const getBPAAcknowledgement = async (application, allData, tenantInfo, t, ulbType, ulbName, edcr, collectionData = []) => {
-    const user = Digit.UserService.getUser();
     const stateCode = Digit.ULBService.getStateId();
     const isEmployee = window.location.href.includes("/employee");
     let OwnerPhoto = "";
@@ -717,19 +716,27 @@ const getMohallaLocale = (value = "", tenantId = "") => {
           values: [
             {
               title: t("BPA_ARCHITECT_NAME"),
-              value: user?.info?.name || "-",
+              value: application?.additionalDetails?.stakeholderName || application?.additionalDetails?.architectName || "-",
             },
             {
               title: t("BPA_ARCHITECT_MOBILE_NUMBER"),
-              value: user?.info?.mobileNumber || "-",
+              value: application?.additionalDetails?.architectMobileNumber || "-",
             },
             {
               title: t("BPA_ARCHITECT_ID"),
-              value: application?.additionalDetails?.architectid || "-",
+              value: application?.additionalDetails?.architectid || application?.additionalDetails?.stakeholderRegistrationNumber || "-",
             },
             {
               title: t("BPA_ARCHITECT_EMAIL"),
-              value: user?.info?.emailId || "-",
+              value: application?.additionalDetails?.architectEmailId || "-",
+            },
+            {
+              title: t("BPA_PROFESSIONAL_REGISTRATION_ID_VALIDITY_LABEL"),
+              value: formatAnyDate(application?.additionalDetails?.professionalRegIdValidity) || "-",
+            },
+            {
+              title: t("BPA_PROFESSIONAL_ADDRESS_LABEL"),
+              value: application?.additionalDetails?.stakeholderAddress || "-",
             },
           ],
         },

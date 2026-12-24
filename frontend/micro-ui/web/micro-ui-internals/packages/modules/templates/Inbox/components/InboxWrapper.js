@@ -134,6 +134,7 @@ const InboxWrapper = ({
   pagination,
   fetchAllData = null,
   showExport = true,
+  quickSearch = null,
   tableHeaderAction = null,
   headerAction = null,
   showTableOnEmpty = false,
@@ -181,8 +182,38 @@ const InboxWrapper = ({
           <div className="new-inbox-table-card" ref={tableCardRef}>
             <div className="new-inbox-table-header cardHeaderWithOptions">
               <span>{t(tableHeader)}</span>
-              {(tableHeaderAction || (showExport && !isLoading && tableData?.length > 0)) && (
+              {(quickSearch || tableHeaderAction || (showExport && !isLoading && tableData?.length > 0)) && (
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", marginLeft: "auto", flexWrap: "wrap" }}>
+                  {quickSearch && (
+                    <div className="new-inbox-search digit-inbox-quick-search">
+                      <span aria-hidden="true" className="new-inbox-search-icon">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <circle cx="11" cy="11" r="7" stroke="#6B7280" strokeWidth="2" />
+                          <line x1="16.65" y1="16.65" x2="21" y2="21" stroke="#6B7280" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                      </span>
+                      <input
+                        type="text"
+                        className="new-inbox-search-input"
+                        value={quickSearch.value || ""}
+                        onChange={quickSearch.onChange}
+                        onPaste={(event) => {
+                          const input = event.currentTarget;
+                          window.setTimeout(() => quickSearch.onChange?.({ target: { value: input.value } }), 0);
+                        }}
+                        placeholder={quickSearch.placeholder || "Search in results..."}
+                      />
+                      {quickSearch.value ? (
+                        <button
+                          type="button"
+                          onClick={quickSearch.onClear}
+                          aria-label="Clear search"
+                        >
+                          &times;
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
                   {tableHeaderAction}
                   {showExport && !isLoading && tableData?.length > 0 && (
                     <InboxExportMenu

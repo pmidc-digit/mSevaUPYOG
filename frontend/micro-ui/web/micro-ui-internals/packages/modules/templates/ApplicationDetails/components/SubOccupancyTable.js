@@ -4,42 +4,8 @@ import { useTranslation } from "react-i18next";
 
 
 export const getFloorData = (block, t) => {
-  let floors = [];
-  let totalBuiltUpArea = 0
-  let totalFloorArea = 0
-  let totalDeduction = 0
-  block?.building?.floors.forEach((ob) => {
-      if (!ob?.occupancies?.[0]?.type) return;
-
-    const builtUp = Number(Number(ob.occupancies?.[0]?.builtUpArea || 0).toFixed(2))
-    const floor = Number(Number(ob.occupancies?.[0]?.floorArea || 0).toFixed(2))
-    const deduction = Number(Number(ob.occupancies?.[0]?.deduction || 0).toFixed(2))
-
-    totalBuiltUpArea += builtUp
-    totalFloorArea += floor
-    totalDeduction += deduction
-    floors.push({
-      Floor: t(`BPA_FLOOR_NAME_${ob.number}`),
-      Level: ob.number,
-      Occupancy: t(`${ob.occupancies?.[0]?.type}`),
-      BuildupArea: builtUp.toFixed(2),
-      Deduction: deduction.toFixed(2),
-      FloorArea: floor.toFixed(2),
-      // CarpetArea: ob.occupancies?.[0]?.CarpetArea || 0,
-      key: t(`BPA_FLOOR_NAME_${ob.number}`),
-    });
-  });
-
-  floors.push({
-    Floor: t("BPA_TOTAL"),
-    Level: "",
-    Occupancy: "",
-    BuildupArea: `${Number(totalBuiltUpArea).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-    Deduction: `${Number(totalDeduction).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-    FloorArea: `${Number(totalFloorArea).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`,
-  })
-  return floors;
-}
+  return window.Digit.Utils.obps.getBlockFloorOccupancyRows(block, t, { includeDeduction: true, includeTotal: true });
+};
 
 export const stringReplaceAll = (str = "", searcher = "", replaceWith = "") => {
   if (searcher == "") return str;
@@ -49,18 +15,31 @@ export const stringReplaceAll = (str = "", searcher = "", replaceWith = "") => {
   return str;
 };
 
-export const getSubOccupancyValues = (index, applicationData, t) => {
+export const getSubOccupancyValues = (index, applicationData, t, block) => {
   let values = applicationData?.landInfo?.unit;
   let returnValue = "";
-  if (values?.length > 0) {
-    let splitArray = values[index]?.usageCategory?.split(',');
+  if (values?.length > 0 && values[index]?.usageCategory) {
+    let splitArray = values[index]?.usageCategory?.split(",");
     if (splitArray?.length) {
-      const returnValueArray = splitArray.map(data => data ? `${t(`BPA_SUBOCCUPANCYTYPE_${stringReplaceAll(data?.toUpperCase(), "-", "_")}`)}` : "NA");
-      returnValue = returnValueArray.join(', ')
+      const returnValueArray = splitArray.map((data) =>
+        data ? `${t(`BPA_SUBOCCUPANCYTYPE_${stringReplaceAll(data?.toUpperCase(), "-", "_")}`)}` : "NA"
+      );
+      returnValue = returnValueArray.join(", ");
+    }
+  }
+  if (!returnValue && block?.building?.occupancies?.length > 0) {
+    const edcrSubTypes = block.building.occupancies
+      .map((occ) => occ?.typeHelper?.subtype?.code)
+      .filter(Boolean);
+    const uniqueSubTypes = [...new Set(edcrSubTypes)];
+    if (uniqueSubTypes.length > 0) {
+      returnValue = uniqueSubTypes
+        .map((code) => `${t(`BPA_SUBOCCUPANCYTYPE_${stringReplaceAll(code.toUpperCase(), "-", "_")}`)}`)
+        .join(", ");
     }
   }
   return returnValue ? returnValue : "NA";
-}
+};
 
 export const tableHeader = [
   {
@@ -128,27 +107,33 @@ const SubOccupancyTable = ({ edcrDetails, applicationData }) => {
         })}
         {/* </StatusTable> */}
 
-        {edcrDetails?.subOccupancyTableDetails?.[0]?.value?.planDetail?.blocks.map((block, index) => (
+        {edcrDetails?.subOccupancyTableDetails?.[0]?.value?.planDetail?.blocks?.map((block, index) => {
+          const floorRows = getFloorData(block, t);
+          return (
           <div key={index} style={edcrDetails?.subOccupancyTableDetails?.[0]?.value?.planDetail?.blocks?.length > 0 ? { marginBottom: "30px", background: "#FAFAFA", border: "1px solid #D6D5D4", padding: "8px", borderRadius: "4px", maxWidth: "950px", minWidth: "280px" } : { marginBottom: "30px" }}>
             <CardSubHeader style={{ marginBottom: "8px", paddingBottom: "9px", color: "#0B0C0C", fontSize: "18px", lineHeight: "19px" }}>{t("BPA_BLOCK_SUBHEADER")} {index + 1}</CardSubHeader>
             <StatusTable>
-              <Row className="border-none" textStyle={{ wordBreak: "break-word" }} label={`${t("BPA_SUB_OCCUPANCY_LABEL")}`} text={getSubOccupancyValues(index, applicationData, t)}></Row>
+              <Row className="border-none" textStyle={{ wordBreak: "break-word" }} label={`${t("BPA_SUB_OCCUPANCY_LABEL")}`} text={getSubOccupancyValues(index, applicationData, t, block)}></Row>
             </StatusTable>
-            <div style={window.location.href.includes("citizen") || isMobile ? { overflow: "scroll" } : { maxWidth: "950px", maxHeight: "280px" }}>
+            <div style={window.location.href.includes("citizen") || isMobile ? { overflow: "scroll" } : { maxWidth: "950px", maxHeight: "280px", overflow: "auto" }}>
               <Table
+                key={`sub-occ-${index}-${floorRows.length}`}
                 className="customTable table-fixed-first-column table-border-style"
                 t={t}
                 disableSort={true}
                 autoSort={false}
                 manualPagination={false}
                 isPaginationRequired={false}
+                pageSizeLimit={Math.max(floorRows.length, 10)}
                 initSortId="S N "
-                data={getFloorData(block, t)}
+                data={floorRows}
                 columns={tableColumns}
                 getCellProps={(cellInfo) => { return { style: {} } }}
               />
             </div>
-          </div>))}
+          </div>
+          );
+        })}
       </div>
     </Fragment>
   )

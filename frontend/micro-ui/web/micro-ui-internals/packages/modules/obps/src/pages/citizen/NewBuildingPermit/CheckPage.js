@@ -710,19 +710,7 @@ const CheckPage = ({ onSubmit, value, onGoBack }) => {
   });
 
   function getFloorData(block) {
-    let floors = [];
-    block?.building?.floors.map((ob) => {
-      floors.push({
-        Floor: t(`BPA_FLOOR_NAME_${ob.number}`),
-        Level: ob.number,
-        Occupancy: t(`${ob.occupancies?.[0]?.type}`),
-        BuildupArea: Number(ob.occupancies?.[0]?.builtUpArea).toFixed(2),
-        FloorArea: Number(ob.occupancies?.[0]?.floorArea).toFixed(2) || 0,
-        // CarpetArea: ob.occupancies?.[0]?.CarpetArea || 0,
-        key: t(`BPA_FLOOR_NAME_${ob.number}`),
-      });
-    });
-    return floors;
+    return Digit.Utils.obps.getBlockFloorOccupancyRows(block, t, { includeDeduction: false, includeTotal: false });
   }
 
   function routeTo(jumpTo) {
@@ -1180,7 +1168,9 @@ const documentsColumns = [
         {/*  */}
         <hr className="obps-pages-citizen-new-building-permit-check-page--style-34"  />
         <CardSubHeader className="obps-pages-citizen-new-building-permit-check-page--style-35">{t("BPA_OCC_SUBOCC_HEADER")}</CardSubHeader>
-        {datafromAPI?.planDetail?.blocks.map((block, index) => (
+        {datafromAPI?.planDetail?.blocks.map((block, index) => {
+          const floorRows = getFloorData(block);
+          return (
           <div
             key={index}
             style={
@@ -1211,14 +1201,16 @@ const documentsColumns = [
             </StatusTable>
             <div className="obps-pages-citizen-new-building-permit-check-page--style-37">
               <Table
+                key={`checkpage-floor-${index}-${floorRows.length}`}
                 className="customTable table-fixed-first-column table-border-style"
                 t={t}
                 disableSort={false}
                 autoSort={true}
                 manualPagination={false}
                 isPaginationRequired={false}
+                pageSizeLimit={Math.max(floorRows.length, 10)}
                 initSortId="S N "
-                data={getFloorData(block)}
+                data={floorRows}
                 columns={tableColumns}
                 getCellProps={(cellInfo) => {
                   return {
@@ -1228,7 +1220,8 @@ const documentsColumns = [
               />
             </div>
           </div>
-        ))}
+          );
+        })}
         {/*  */}
         <hr className="obps-pages-citizen-new-building-permit-check-page--style-38" />
         <CardSubHeader className="obps-pages-citizen-new-building-permit-check-page--style-39">{t("BPA_APP_DETAILS_DEMOLITION_DETAILS_LABEL")}</CardSubHeader>
@@ -1490,7 +1483,7 @@ const documentsColumns = [
           <Row
             className="border-none"
             label={t(`BUILDING_APPLICATION_FEES`)}
-            text={`₹ ${Math.round(datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea * 10.7639 * 2.5)}`}
+            text={`₹ ${Math.round((Digit.Utils.obps.getTotalBuiltUpArea(datafromAPI?.planDetail) || 0) * 10.7639 * 2.5)}`}
           />
           <Row className="border-none" label={t(`BOUNDARY_WALL_FEES`)} text={`₹ ${data?.boundaryWallLength * 2.5}`} />
           <CardSubHeader className="obps-pages-citizen-new-building-permit-check-page--style-57">{t("BPA_P2_SUMMARY_FEE_EST")}</CardSubHeader>

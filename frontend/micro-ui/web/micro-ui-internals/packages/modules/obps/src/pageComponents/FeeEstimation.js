@@ -53,6 +53,7 @@ const tdStyle = {
 
 const FeeEstimation = ({
     currentStepData,
+    edcrDetails,
     development = "0",
     otherCharges = "0",
     lessAdjusment = "0",
@@ -98,7 +99,15 @@ const FeeEstimation = ({
     const employeeHiddenStatuses = ["INITIATED", "INPROGRESS", "CITIZEN_APPROVAL_INPROCESS", "PENDING_APPL_FEE", "FIELDINSPECTION_INPROGRESS"];
     const shouldShowEmployeeSanctionFee = !hidePayTwo && isEmployee && currentStepData?.createdResponse?.businessService != "BPA_LOW" && !employeeHiddenStatuses.includes(currentStepData?.createdResponse?.status);
 
-
+    const resolvedEdcrDetails =
+        edcrDetails ||
+        currentStepData?.BasicDetails?.edcrDetails ||
+        currentStepData?.edcrDetails;
+    const resolvedBuiltUpArea = Digit?.Utils?.obps?.getTotalBuiltUpArea?.(resolvedEdcrDetails?.planDetail);
+    const resolvedAdditionalDetails = {
+        ...currentStepData?.createdResponse?.additionalDetails,
+        ...(resolvedBuiltUpArea !== undefined ? { builtUpArea: resolvedBuiltUpArea.toString() } : {}),
+    };
 
     const {
         isLoading: bpaCalculatorLoading,
@@ -114,11 +123,12 @@ const FeeEstimation = ({
                 isOnlyEstimates: "true",
                 BPA: {
                     ...currentStepData?.createdResponse,
+                    ...(resolvedBuiltUpArea !== undefined ? { additionalDetails: resolvedAdditionalDetails } : {}),
                     applicationType: currentStepData?.createdResponse?.additionalDetails?.applicationType || null
                 }
             }]
         },
-        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "ApplicationFee"],
+        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "ApplicationFee", resolvedBuiltUpArea ?? ""],
         enabled: Boolean(currentStepData?.createdResponse?.applicationNo && currentStepData?.createdResponse?.tenantId),
     });
 
@@ -138,7 +148,7 @@ const FeeEstimation = ({
                 BPA: {
                     ...BPA,
                     additionalDetails: {
-                        ...currentStepData?.createdResponse?.additionalDetails,
+                        ...resolvedAdditionalDetails,
                         adjustedAmounts: [
                             ...(Array.isArray(sanctionFeeData) && sanctionFeeData.length > 0
                                 ? sanctionFeeData
@@ -159,7 +169,7 @@ const FeeEstimation = ({
                 }
             }]
         },
-        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "SanctionFee"],
+        queryKey: ["BPA_CALCULATION", currentStepData?.createdResponse?.applicationNo, "SanctionFee", resolvedBuiltUpArea ?? ""],
         enabled: Boolean(currentStepData?.createdResponse?.applicationNo && currentStepData?.createdResponse?.tenantId),
     });
 
@@ -249,7 +259,7 @@ const FeeEstimation = ({
 
                 return dataSan.Calculations[0].taxHeadEstimates.map((tax, index) => {
                     const prevItem = prevByTax[tax.taxHeadCode] || {};
-                    const isEdited = !!prevItem.edited;
+                    const isEdited = !!prevItem.edited || !!prevItem.userModified;
 
                     return {
                         index,
@@ -265,6 +275,7 @@ const FeeEstimation = ({
                         remark: isEdited ? prevItem.remark || "" : (tax?.remark || ""),
                         documentError: null,
                         edited: prevItem.edited || false,
+                        ...(prevItem.userModified ? { userModified: true } : {}),
                     };
                 });
             });
@@ -321,7 +332,7 @@ const FeeEstimation = ({
         setSanctionFeeData((prev) =>
             prev.map((item) =>
                 item.index === index
-                    ? { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue }
+                    ? { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue, userModified: true }
                     : item
             )
         );
@@ -333,7 +344,7 @@ const FeeEstimation = ({
                 const currentRemark = (item?.remark || originalRemark || "") + "";
                 const isReverted = normalizedValue === null ? originalEstimate === 0 : normalizedValue === originalEstimate;
                 if (isReverted) {
-                    return { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue, edited: false, remark: originalRemark || "" };
+                    return { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue, edited: false, remark: originalRemark || "", userModified: true };
                 }
                 const adjustedDiffers = normalizedValue !== originalEstimate;
                 const remarkEmpty = !currentRemark || currentRemark.trim() === "";
@@ -342,6 +353,7 @@ const FeeEstimation = ({
                     adjustedAmount: normalizedValue === null ? 0 : normalizedValue,
                     remark: currentRemark,
                     edited: adjustedDiffers && remarkEmpty,
+                    userModified: true,
                 };
             })
         );
@@ -357,7 +369,7 @@ const FeeEstimation = ({
         setSanctionFeeData((prev) =>
             prev.map((item) =>
                 item.index === index
-                    ? { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue }
+                    ? { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue, userModified: true }
                     : item
             )
         );
@@ -371,7 +383,7 @@ const FeeEstimation = ({
                 const currentRemark = (item?.remark || originalRemark || "") + "";
                 const isReverted = normalizedValue === null ? originalEstimate === 0 : normalizedValue === originalEstimate;
                 if (isReverted) {
-                    return { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue, edited: false, remark: originalRemark || "" };
+                    return { ...item, adjustedAmount: normalizedValue === null ? 0 : normalizedValue, edited: false, remark: originalRemark || "", userModified: true };
                 }
                 const adjustedDiffers = normalizedValue !== originalEstimate;
                 const remarkEmpty = !currentRemark || currentRemark.trim() === "";
@@ -380,6 +392,7 @@ const FeeEstimation = ({
                     adjustedAmount: normalizedValue === null ? 0 : normalizedValue,
                     remark: currentRemark,
                     edited: adjustedDiffers && remarkEmpty,
+                    userModified: true,
                 };
             })
         );
@@ -394,14 +407,14 @@ const FeeEstimation = ({
 
         setAdjustedAmounts((prev) =>
             (prev || []).map((item) =>
-                item.index === index ? { ...item, remark: value, edited: adjustedDiffers && remarkEmpty } : item
+                item.index === index ? { ...item, remark: value, edited: adjustedDiffers && remarkEmpty, userModified: true } : item
             )
         );
 
         // keep sanctionFeeData in sync for UI
         setSanctionFeeData((prev) =>
             (prev || []).map((item) =>
-                item.index === index ? { ...item, remark: value, edited: adjustedDiffers && remarkEmpty } : item
+                item.index === index ? { ...item, remark: value, edited: adjustedDiffers && remarkEmpty, userModified: true } : item
             )
         );
     };
@@ -422,7 +435,7 @@ const FeeEstimation = ({
             if (response?.data?.files?.length > 0) {
                 setAdjustedAmounts((prev) => // For direct Upload of File use setAdjustedAmounts
                     prev.map((item, i) =>
-                        i === index ? { ...item, filestoreId: response?.data?.files[0]?.fileStoreId, onDocumentLoading: false, documentError: null } : item
+                        i === index ? { ...item, filestoreId: response?.data?.files[0]?.fileStoreId, onDocumentLoading: false, documentError: null, userModified: true } : item
                     ));
             } else {
                 //   setErrors((prev) => ({ ...prev, ecbcElectricalLoadFile: t("PT_FILE_UPLOAD_ERROR") }))
@@ -444,7 +457,7 @@ const FeeEstimation = ({
     const handleFileDelete = (index) => {
         setAdjustedAmounts((prev) => // For direct Upload of File use setAdjustedAmounts
             prev.map((item, i) =>
-                i === index ? { ...item, filestoreId: null } : item
+                i === index ? { ...item, filestoreId: null, userModified: true } : item
             )
         );
     };
@@ -562,7 +575,7 @@ const FeeEstimation = ({
 
             {collectionData?.length > 0 && <OBPSPaymentHistory payments={collectionData} t={t} />}
 
-            {!hidePayTwo && currentStepData?.createdResponse?.businessService === "BPA_LOW" && (bpaCalculatorLoadingSan ? <Loader /> :<PayTwoTable {...{sanctionFeeDataWithTotal,disable,isEmployee,sanctionFeeData,handleAdjustedAmountChange,onAdjustedAmountBlur,handleFileUpload,handleFileDelete,routeTo, t, handleRemarkChange, enabledEmployee}}/>)}
+            {!hidePayTwo && currentStepData?.createdResponse?.businessService === "BPA_LOW" && ((bpaCalculatorLoadingSan && sanctionFeeDataWithTotal.length === 0) ? <Loader /> :<PayTwoTable {...{sanctionFeeDataWithTotal,disable,isEmployee,sanctionFeeData,handleAdjustedAmountChange,onAdjustedAmountBlur,handleFileUpload,handleFileDelete,routeTo, t, handleRemarkChange, enabledEmployee}}/>)}
             
             {shouldShowCitizenSanctionFee && (bpaCalculatorLoadingSan ? <Loader /> :<div><CardSubHeader style={{ fontSize: "20px", color: "#3f4351" }}>
                 {t("BPA_SANCTION_FEE")}
@@ -582,7 +595,7 @@ const FeeEstimation = ({
             </div>)}
 
             {/* {!hidePayTwo && isEmployee && currentStepData?.createdResponse?.businessService != "BPA_LOW" && (bpaCalculatorLoadingSan ? <Loader /> :<PayTwoTableRegular {...{sanctionFeeDataWithTotal,disable,isEmployee,sanctionFeeData,handleAdjustedAmountChange: handleAdjustedAmountChangeRegular,onAdjustedAmountBlur,handleFileUpload,handleFileDelete,routeTo, t, handleRemarkChange}}/>)} */}
-            {shouldShowEmployeeSanctionFee && (bpaCalculatorLoadingSan ? <Loader /> :<PayTwoTable {...{sanctionFeeDataWithTotal,disable,isEmployee,sanctionFeeData,handleAdjustedAmountChange,onAdjustedAmountBlur,handleFileUpload,handleFileDelete,routeTo, t, handleRemarkChange, enabledEmployee}}/>)}
+            {shouldShowEmployeeSanctionFee && ((bpaCalculatorLoadingSan && sanctionFeeDataWithTotal.length === 0) ? <Loader /> :<PayTwoTable {...{sanctionFeeDataWithTotal,disable,isEmployee,sanctionFeeData,handleAdjustedAmountChange,onAdjustedAmountBlur,handleFileUpload,handleFileDelete,routeTo, t, handleRemarkChange, enabledEmployee}}/>)}
 
             <FeeHistoryTable feeHistory={feeHistory} t={t} />
 

@@ -170,7 +170,11 @@ const InboxTopBar = ({
   onSearchChange,
   searchPlaceholder = "Search by application number...",
   apiMobileValue = "",
+  apiAppNoValue = "",
   onApiMobileChange,
+  onApiAppNoChange,
+  onApiSearch,
+  onApiClear,
   onApiMobileSearch,
   onApiMobileClear,
   totalCount = 0,
@@ -179,6 +183,7 @@ const InboxTopBar = ({
   showMigrationTabs = false,
   isMigrated = false,
   onMigrationChange,
+  customTabs = null,
 }) => {
   const { t } = useTranslation();
   const businessServiceLabelMap = React.useMemo(
@@ -201,103 +206,128 @@ const InboxTopBar = ({
     return status?.totalCount ?? status?.count ?? status?.noOfRecords ?? 0;
   };
 
+  const hasMultiApiSearch = typeof onApiSearch === "function";
+  const resolvedApiClear = onApiClear || onApiMobileClear;
+  const applicationNoLabel = t("ES_INBOX_APPLICATION_NO") !== "ES_INBOX_APPLICATION_NO" ? t("ES_INBOX_APPLICATION_NO") : "Application Number";
+  const mobileNoLabel = t("CORE_COMMON_MOBILE_NUMBER");
+
   return (
     <div className="new-inbox-topbar">
       <div className="new-inbox-tabs">
-        {showAll && (
-          <button type="button" className={`new-inbox-tab ${activeTab === "ALL" ? "new-inbox-tab-active" : ""}`} onClick={() => onTabClick?.("ALL")}>
-            {t("ALL")}
-            <span className={`new-inbox-tab-count ${activeTab === "ALL" ? "new-inbox-tab-count-active" : ""}`}>{totalCount || 0}</span>
-          </button>
-        )}
-        {/* {showMigrationTabs && ( */}
-        <>
-          <button type="button" className={`new-inbox-tab ${!isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(false)}>
-            {t("OBPAS")}
-          </button>
-          <button type="button" className={`new-inbox-tab ${isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(true)}>
-            {t("eNaksha")}
-          </button>
-        </>
-        {/* )} */}
-        {(statuses || []).map((status) => {
-          const businessService = status?.businessService || status?.businessservice;
-          const businessServiceLabel = status?.businessServiceLabel || businessServiceLabelMap?.[businessService] || businessService;
-          const uniqueKey = status?.statusid || (businessService ? `${status?.applicationstatus}-${businessService}` : status?.applicationstatus);
-          const hasDuplicateName = status?.hasDuplicateName ?? duplicateStatusCodes.has(status?.applicationstatus);
-          return (
-            <button
-              key={uniqueKey}
-              type="button"
-              className={`new-inbox-tab ${activeTab === uniqueKey ? "new-inbox-tab-active" : ""}`}
-              onClick={() => onTabClick?.(uniqueKey, status)}
-            >
-              {t(useWorkflowStatusKeys && businessService ? `WF_${businessService}_${status?.applicationstatus}` : status?.applicationstatus)}
-              {hasDuplicateName && businessServiceLabel ? ` (${businessServiceLabel})` : ""}
-              <span className={`new-inbox-tab-count ${activeTab === uniqueKey ? "new-inbox-tab-count-active" : ""}`}>{getStatusCount(status)}</span>
-            </button>
-          );
-        })}
+        {customTabs ? (
+          customTabs
+        ) : (
+          <>
+            {showAll && (
+              <button type="button" className={`new-inbox-tab ${activeTab === "ALL" ? "new-inbox-tab-active" : ""}`} onClick={() => onTabClick?.("ALL")}>
+                {t("ALL")}
+                <span className={`new-inbox-tab-count ${activeTab === "ALL" ? "new-inbox-tab-count-active" : ""}`}>{totalCount || 0}</span>
+              </button>
+            )}
+            {/* {showMigrationTabs && ( */}
+            <>
+              <button type="button" className={`new-inbox-tab ${!isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(false)}>
+                {t("OBPAS")}
+              </button>
+              <button type="button" className={`new-inbox-tab ${isMigrated ? "new-inbox-tab-active" : ""}`} onClick={() => onMigrationChange?.(true)}>
+                {t("eNaksha")}
+              </button>
+            </>
+            {/* )} */}
+            {(statuses || []).map((status) => {
+              const businessService = status?.businessService || status?.businessservice;
+              const businessServiceLabel = status?.businessServiceLabel || businessServiceLabelMap?.[businessService] || businessService;
+              const uniqueKey = status?.statusid || (businessService ? `${status?.applicationstatus}-${businessService}` : status?.applicationstatus);
+              const hasDuplicateName = status?.hasDuplicateName ?? duplicateStatusCodes.has(status?.applicationstatus);
+              return (
+                <button
+                  key={uniqueKey}
+                  type="button"
+                  className={`new-inbox-tab ${activeTab === uniqueKey ? "new-inbox-tab-active" : ""}`}
+                  onClick={() => onTabClick?.(uniqueKey, status)}
+                >
+                  {t(useWorkflowStatusKeys && businessService ? `WF_${businessService}_${status?.applicationstatus}` : status?.applicationstatus)}
+                  {hasDuplicateName && businessServiceLabel ? ` (${businessServiceLabel})` : ""}
+                  <span className={`new-inbox-tab-count ${activeTab === uniqueKey ? "new-inbox-tab-count-active" : ""}`}>{getStatusCount(status)}</span>
+                </button>
+              );
+            })}
 
-        {showClearTab && (
-          <button
-            type="button"
-            className={`new-inbox-tab ${activeTab === "CLEAR" ? "new-inbox-tab-active" : ""}`}
-            onClick={() => onTabClick?.("CLEAR")}
-          >
-            {t("CLEAR")}
-          </button>
+            {showClearTab && (
+              <button
+                type="button"
+                className={`new-inbox-tab ${activeTab === "CLEAR" ? "new-inbox-tab-active" : ""}`}
+                onClick={() => onTabClick?.("CLEAR")}
+              >
+                {t("CLEAR")}
+              </button>
+            )}
+          </>
         )}
       </div>
 
       <div className="new-inbox-search-actions">
-        {onApiMobileSearch && (
+        {(hasMultiApiSearch || onApiMobileSearch) && (
           <form
             className="new-inbox-api-search"
             onSubmit={(event) => {
               event.preventDefault();
-              onApiMobileSearch(apiMobileValue);
+              if (hasMultiApiSearch) {
+                onApiSearch({ mobileNumber: apiMobileValue, applicationNumber: apiAppNoValue });
+              } else {
+                onApiMobileSearch(apiMobileValue);
+              }
             }}
           >
             <input
               type="tel"
               inputMode="numeric"
+              maxLength={10}
               className="new-inbox-api-search-input"
               value={apiMobileValue}
               onChange={onApiMobileChange}
-              placeholder={t("CORE_COMMON_MOBILE_NUMBER")}
+              placeholder={mobileNoLabel}
             />
+            {hasMultiApiSearch && (
+              <input
+                type="text"
+                className="new-inbox-api-search-input"
+                value={apiAppNoValue}
+                onChange={onApiAppNoChange}
+                placeholder={applicationNoLabel}
+              />
+            )}
             <button type="submit" className="new-inbox-api-search-button">
               {t("ES_COMMON_SEARCH")}
             </button>
-            {apiMobileValue && (
-              <button type="button" className="new-inbox-api-clear-button" onClick={onApiMobileClear}>
-                {t("ES_COMMON_CLEAR_SEARCH")}
-              </button>
-            )}
+            <button type="button" className="new-inbox-api-clear-button" onClick={resolvedApiClear}>
+              {t("ES_COMMON_CLEAR_SEARCH")}
+            </button>
           </form>
         )}
 
-        <div className="new-inbox-search">
-          <span aria-hidden="true" className="new-inbox-search-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <circle cx="11" cy="11" r="7" stroke="#6B7280" strokeWidth="2" />
-              <line x1="16.65" y1="16.65" x2="21" y2="21" stroke="#6B7280" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </span>
+        {typeof onSearchChange === "function" && (
+          <div className="new-inbox-search">
+            <span aria-hidden="true" className="new-inbox-search-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="11" cy="11" r="7" stroke="#6B7280" strokeWidth="2" />
+                <line x1="16.65" y1="16.65" x2="21" y2="21" stroke="#6B7280" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </span>
 
-          <input
-            type="text"
-            className="new-inbox-search-input"
-            value={searchValue}
-            onChange={onSearchChange}
-            onPaste={(event) => {
-              const input = event.currentTarget;
-              window.setTimeout(() => onSearchChange?.({ target: { value: input.value } }), 0);
-            }}
-            placeholder={searchPlaceholder}
-          />
-        </div>
+            <input
+              type="text"
+              className="new-inbox-search-input"
+              value={searchValue}
+              onChange={onSearchChange}
+              onPaste={(event) => {
+                const input = event.currentTarget;
+                window.setTimeout(() => onSearchChange?.({ target: { value: input.value } }), 0);
+              }}
+              placeholder={searchPlaceholder}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

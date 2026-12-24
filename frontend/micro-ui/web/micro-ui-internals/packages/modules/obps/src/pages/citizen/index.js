@@ -35,6 +35,8 @@ import CitizenCLUInbox from "../employee/cluInbox/CitizenCLUInbox";
 import CitizenInbox from "../employee/Inbox/CitizenInbox";
 import VerifyDocument from "./VerifyDocument";
 
+const BPA_APP_ORIGIN_KEY = "OBPS_BPA_APP_ORIGIN";
+
 const OBPSBreadCrumbs = ({ location }) => {
   const { t } = useTranslation();
   const user = Digit.UserService.getUser();
@@ -43,14 +45,37 @@ const OBPSBreadCrumbs = ({ location }) => {
     user?.info?.roles?.some((role) => role?.code === "BPA_ARCHITECT") ||
     user?.info?.roles?.some((role) => role?.code?.includes("BPA") && role?.tenantId === tenantId);
 
+  const pathname = location.pathname || "";
+
+  // Track which inbox/entry route led into the shared bpa-app detail page so breadcrumbs stay in the same flow.
+  useEffect(() => {
+    if (pathname.includes("obps/bpa/inbox") || pathname.includes("obps/home")) {
+      sessionStorage.setItem(BPA_APP_ORIGIN_KEY, "bpa-inbox");
+    } else if (pathname.includes("obps/my-applications")) {
+      sessionStorage.setItem(BPA_APP_ORIGIN_KEY, "citizen-bpa");
+    } else if (pathname.includes("/obps/search/application") || pathname.includes("/obps/search/obps-application")) {
+      sessionStorage.setItem(BPA_APP_ORIGIN_KEY, "search");
+    }
+  }, [pathname]);
+
   const getBreadcrumbs = () => {
     const breadcrumbs = [];
+    const isBpaApp = pathname.includes("obps/bpa-app");
+    const isProfessionalBpaInbox = pathname.includes("obps/bpa/inbox");
+    const locationOrigin = location?.state?.from;
+    const sessionOrigin = sessionStorage.getItem(BPA_APP_ORIGIN_KEY);
+    const bpaAppOrigin =
+      locationOrigin ||
+      (isUserRegistered ? sessionOrigin || "bpa-inbox" : "citizen-bpa");
+    const isCitizenBpaApp = isBpaApp && bpaAppOrigin === "citizen-bpa";
+    const isProfessionalBpaApp = isBpaApp && !isCitizenBpaApp;
+
     const isMyApplications =
-      location.pathname?.includes("obps/my-applications") ||
-      location.pathname?.includes("obps/bpa-app") ||
-      location.pathname?.includes("obps/layout/application-overview") ||
-      location.pathname?.includes("obps/clu/application-overview") ||
-      (location.pathname?.includes("obps/stakeholder") && !location.pathname?.includes("obps/stakeholder/apply"));
+      pathname.includes("obps/my-applications") ||
+      isCitizenBpaApp ||
+      pathname.includes("obps/layout/application-overview") ||
+      pathname.includes("obps/clu/application-overview") ||
+      (pathname.includes("obps/stakeholder") && !pathname.includes("obps/stakeholder/apply"));
 
     const subCardLabelMap = {
       "citizen-bpa": { label: "Building Plan Approval", link: "/digit-ui/citizen/obps/my-applications/citizen-bpa" },
@@ -59,51 +84,58 @@ const OBPSBreadCrumbs = ({ location }) => {
       "citizen-layout": { label: "Layout", link: "/digit-ui/citizen/obps/my-applications/citizen-layout" },
       "citizen-clu": { label: "Change of Land Use", link: "/digit-ui/citizen/obps/my-applications/citizen-clu" },
     };
-    let subCardKey = Object.keys(subCardLabelMap)?.find((key) => location.pathname?.includes(key));
+    let subCardKey = Object.keys(subCardLabelMap)?.find((key) => pathname.includes(key));
     if (!subCardKey) {
-      if (location.pathname?.includes("obps/bpa-app")) subCardKey = "citizen-bpa";
-      else if (location.pathname?.includes("obps/layout/application-overview")) subCardKey = "citizen-layout";
-      else if (location.pathname?.includes("obps/clu/application-overview")) subCardKey = "citizen-clu";
+      if (isCitizenBpaApp) subCardKey = "citizen-bpa";
+      else if (pathname.includes("obps/layout/application-overview")) subCardKey = "citizen-layout";
+      else if (pathname.includes("obps/clu/application-overview")) subCardKey = "citizen-clu";
     }
     const hasSecondBreadcrumb =
-      location.pathname.includes("obps/bpa") ||
-      location.pathname.includes("obps/ocbpa") ||
-      location.pathname.includes("obps/my-applications") ||
-      location.pathname.includes("obps/stakeholder") ||
-      location.pathname.includes("obps/edcrscrutiny") ||
-      location.pathname.includes("obps/layout") ||
-      location.pathname.includes("obps/clu") ||
-      location.pathname.includes("obps/edcr") ||
-      location.pathname.includes("/response") ||
-      location.pathname.includes("obps/search")||
-      location.pathname.includes("obps/home")
+      pathname.includes("obps/bpa") ||
+      pathname.includes("obps/ocbpa") ||
+      pathname.includes("obps/my-applications") ||
+      pathname.includes("obps/stakeholder") ||
+      pathname.includes("obps/edcrscrutiny") ||
+      pathname.includes("obps/layout") ||
+      pathname.includes("obps/clu") ||
+      pathname.includes("obps/edcr") ||
+      pathname.includes("/response") ||
+      pathname.includes("obps/search") ||
+      pathname.includes("obps/home");
 
     const bpainbox =
-      location.pathname.includes("obps/bpa-app") ||
-      location.pathname.includes("obps/bpa/building_plan_scrutiny") ||
-      location.pathname.includes("obps/self-certification/response") ||
-      location.pathname.includes("obps/ocbpa/PB") ||
-      location.pathname.includes("/obps/search/application");
+      isProfessionalBpaApp ||
+      isProfessionalBpaInbox ||
+      pathname.includes("obps/bpa/building_plan_scrutiny") ||
+      pathname.includes("obps/self-certification/response") ||
+      pathname.includes("obps/ocbpa/PB") ||
+      pathname.includes("/obps/search/application");
 
     const layoutinbox =
-      location.pathname.includes("obps/layout/application-overview") ||
-      location.pathname.includes("obps/layout/my-applications") ||
-      location.pathname.includes("obps/layout/response") ||
-      location.pathname.includes("/obps/my-applications/citizen-layout");
+      pathname.includes("obps/layout/application-overview") ||
+      pathname.includes("obps/layout/my-applications") ||
+      pathname.includes("obps/layout/response") ||
+      pathname.includes("/obps/my-applications/citizen-layout");
       
       const cluinbox =
-        location.pathname.includes("obps/clu/application-overview") ||
-        location.pathname.includes("obps/clu/my-applications") ||
-        location.pathname.includes("obps/clu/response") ||
-        location.pathname.includes("/obps/my-applications/citizen-clu");
+        pathname.includes("obps/clu/application-overview") ||
+        pathname.includes("obps/clu/my-applications") ||
+        pathname.includes("obps/clu/response") ||
+        pathname.includes("/obps/my-applications/citizen-clu");
 
+    const showObapsHome = hasSecondBreadcrumb && (isUserRegistered || isProfessionalBpaInbox || isProfessionalBpaApp);
+    const showBpaInbox = bpainbox && (isUserRegistered || isProfessionalBpaInbox || isProfessionalBpaApp);
+    const showLayoutInbox = layoutinbox && isUserRegistered;
+    const showCluInbox = cluinbox && isUserRegistered;
+    const hasAfterModuleObps = showObapsHome || isMyApplications || Boolean(subCardKey) || showBpaInbox || showLayoutInbox || showCluInbox;
+    const hasAfterProfessionalHome = isMyApplications || Boolean(subCardKey) || showBpaInbox || showLayoutInbox || showCluInbox;
 
     breadcrumbs.push(
       <span key="home">
         <Link to="/digit-ui/citizen" style={{ textDecoration: "none", marginRight: "5px" }}>
           {t("ES_COMMON_HOME")}
         </Link>
-        {hasSecondBreadcrumb && <span style={{ marginRight: "5px" }}>/</span>}
+        <span style={{ marginRight: "5px" }}>/</span>
       </span>
     );
 
@@ -115,11 +147,11 @@ const OBPSBreadCrumbs = ({ location }) => {
         >
           {t("MODULE_OBPS")}
         </Link>
-        {(hasSecondBreadcrumb || isMyApplications) && <span style={{ marginRight: "5px" }}>/</span>}
+        {hasAfterModuleObps && <span style={{ marginRight: "5px" }}>/</span>}
       </span>
       );
 
-    if (hasSecondBreadcrumb && isUserRegistered) {
+    if (showObapsHome) {
       breadcrumbs.push(
         <span key="obps">
           <Link
@@ -128,7 +160,7 @@ const OBPSBreadCrumbs = ({ location }) => {
           >
             {t("OBAPS Home")}
           </Link>
-          {((bpainbox && isUserRegistered) || isMyApplications) && <span style={{ marginRight: "5px" }}>/</span>}
+          {hasAfterProfessionalHome && <span style={{ marginRight: "5px" }}>/</span>}
         </span>
       );
     }
@@ -142,14 +174,14 @@ const OBPSBreadCrumbs = ({ location }) => {
           >
             {t("ES_COMMON_OBPS_INBOX_LABEL")}
           </Link>
-          {(subCardKey || bpainbox || layoutinbox || cluinbox) && <span style={{ marginRight: "5px" }}>/</span>}
+          {(subCardKey || showBpaInbox || showLayoutInbox || showCluInbox) && <span style={{ marginRight: "5px" }}>/</span>}
         </span>
       );
     }
 
   if (subCardKey) {
-      const isDetail = location.pathname?.includes("bpa-app") || location.pathname?.includes("application-overview");
-      const hasNextBreadcrumb = (bpainbox || layoutinbox || cluinbox) && isUserRegistered;
+      const isDetail = pathname.includes("bpa-app") || pathname.includes("application-overview");
+      const hasNextBreadcrumb = showBpaInbox || showLayoutInbox || showCluInbox;
 
       breadcrumbs.push(
         <span key="sub-card">
@@ -167,18 +199,22 @@ const OBPSBreadCrumbs = ({ location }) => {
 
 
 
-    if (bpainbox && isUserRegistered) {
+    if (showBpaInbox) {
       breadcrumbs.push(
         <span key="bpa-inbox">
-          <Link to="/digit-ui/citizen/obps/bpa/inbox" style={{ textDecoration: "none" }}>
-            {t("CS_COMMON_INBOX")}
-          </Link>
+          {isProfessionalBpaInbox ? (
+            <span>{t("CS_COMMON_INBOX")}</span>
+          ) : (
+            <Link to="/digit-ui/citizen/obps/bpa/inbox" style={{ textDecoration: "none" }}>
+              {t("CS_COMMON_INBOX")}
+            </Link>
+          )}
           {/* {hasThirdBreadcrumb && <span style={{ marginRight: "5px" }}>/</span>} */}
         </span>
       );
     }
 
-    if (layoutinbox && isUserRegistered) {
+    if (showLayoutInbox) {
       breadcrumbs.push(
         <span key="layout-inbox">
           <Link to="/digit-ui/citizen/obps/layout/my-applications" className="obps-pages-citizen-index--style-6">
@@ -187,7 +223,7 @@ const OBPSBreadCrumbs = ({ location }) => {
         </span>
       );
     }
-    if (cluinbox && isUserRegistered) {
+    if (showCluInbox) {
     breadcrumbs.push(
       <span key="clu-inbox">
         <Link to="/digit-ui/citizen/obps/clu/my-applications" className="obps-pages-citizen-index--style-6">

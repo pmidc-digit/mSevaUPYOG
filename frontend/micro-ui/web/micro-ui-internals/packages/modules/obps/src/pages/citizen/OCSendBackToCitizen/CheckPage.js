@@ -198,19 +198,7 @@ const CheckPage = ({ onSubmit, value }) => {
   }
 
   function getFloorData(block) {
-    let floors = [];
-    block?.building?.floors.map((ob) => {
-      floors.push({
-        Floor: t(`BPA_FLOOR_NAME_${ob.number}`),
-        Level: ob.number,
-        Occupancy: t(`${ob.occupancies?.[0]?.type}`),
-        BuildupArea: Number(ob.occupancies?.[0]?.builtUpArea).toFixed(2),
-        FloorArea: Number(ob.occupancies?.[0]?.floorArea).toFixed(2) || 0,
-        // CarpetArea: ob.occupancies?.[0]?.CarpetArea || 0,
-        key: t(`BPA_FLOOR_NAME_${ob.number}`),
-      });
-    });
-    return floors;
+    return Digit.Utils.obps.getBlockFloorOccupancyRows(block, t, { includeDeduction: false, includeTotal: false });
   }
 
   function routeTo(jumpTo) {
@@ -302,11 +290,10 @@ const CheckPage = ({ onSubmit, value }) => {
           <Row
             className="border-none"
             label={t("BPA_TOTAL_BUILT_UP_AREA_HEADER")}
-            text={
-              datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea
-                ? `${datafromAPI?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea} ${t("BPA_SQ_MTRS_LABEL")}`
-                : t("NA")
-            }
+            text={(() => {
+              const totalBuiltUpArea = Digit.Utils.obps.getTotalBuiltUpArea(datafromAPI?.planDetail);
+              return totalBuiltUpArea ? `${totalBuiltUpArea} ${t("BPA_SQ_MTRS_LABEL")}` : t("NA");
+            })()}
           ></Row>
           <Row
             className="border-none"
@@ -321,7 +308,9 @@ const CheckPage = ({ onSubmit, value }) => {
         </StatusTable>
         <hr className="obps-pages-citizen-ocsend-back-to-citizen-check-page--style-9" />
         <CardSubHeader>{t("BPA_OCC_SUBOCC_HEADER")}</CardSubHeader>
-        {datafromAPI?.planDetail?.blocks.map((block, index) => (
+        {datafromAPI?.planDetail?.blocks.map((block, index) => {
+          const floorRows = getFloorData(block);
+          return (
           <div key={index}>
             <CardSubHeader className="obps-pages-citizen-ocsend-back-to-citizen-check-page--style-10">
               {t("BPA_BLOCK_SUBHEADER")} {index + 1}
@@ -336,14 +325,16 @@ const CheckPage = ({ onSubmit, value }) => {
             </StatusTable>
             <div className="obps-pages-citizen-ocsend-back-to-citizen-check-page--style-11">
               <Table
+                key={`oc-sendback-floor-${index}-${floorRows.length}`}
                 className="customTable table-fixed-first-column table-border-style"
                 t={t}
                 disableSort={false}
                 autoSort={true}
                 manualPagination={false}
                 isPaginationRequired={false}
+                pageSizeLimit={Math.max(floorRows.length, 10)}
                 initSortId="S N "
-                data={getFloorData(block)}
+                data={floorRows}
                 columns={tableColumns}
                 getCellProps={(cellInfo) => {
                   return {
@@ -353,7 +344,8 @@ const CheckPage = ({ onSubmit, value }) => {
               />
             </div>
           </div>
-        ))}
+          );
+        })}
         <hr className="obps-pages-citizen-ocsend-back-to-citizen-check-page--style-12" />
         <CardSubHeader>{t("BPA_APP_DETAILS_DEMOLITION_DETAILS_LABEL")}</CardSubHeader>
         <StatusTable className="obps-pages-citizen-ocsend-back-to-citizen-check-page--style-13">

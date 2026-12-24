@@ -182,6 +182,22 @@ public class InboxService {
     @Autowired
     private RLInboxFilterService rlInboxFilterService;
 
+    private static final Set<String> EXCLUDED_STATUSES = new HashSet<>(
+            Arrays.asList(
+                    "CANCELLED",
+                    "INITIATE",
+                    "SEND_TO_CITIZEN",
+                    "CITIZEN_APPROVAL_PENDING",
+                    "INPROGRESS",
+                    "PENDING_APPL_FEE_PAYMENT",
+                    "PROFESSIONAL_ACTION_REQUIRED",
+                    "BLOCKED",
+                    "CITIZEN_APPROVAL_INPROCESS",
+                    "PENDING_APPL_FEE",
+                    "INITIATED"
+            )
+    );
+
 
     @Autowired
     public InboxService(InboxConfiguration config, ServiceRequestRepository serviceRequestRepository,
@@ -713,6 +729,7 @@ public class InboxService {
                 }
                 if (!CollectionUtils.isEmpty(applicationNumbers))
                     moduleSearchCriteria.put(BPA_APPLICATION_NUMBER_PARAM, applicationNumbers);
+                moduleSearchCriteria.remove(MOBILE_NUMBER_PARAM);
                 break;
 
             case "bpareg":
@@ -948,18 +965,19 @@ public class InboxService {
     }
 
     private void excludeCancelledAndTerminatedStates(String moduleName, HashMap<String, String> statusIdNameMap) {
-        if (!CollectionUtils.isEmpty(statusIdNameMap) && moduleName != null && (
-                moduleName.equalsIgnoreCase("noc-service") ||
-                        moduleName.equalsIgnoreCase("layout-service") ||
-                        moduleName.equalsIgnoreCase("clu-service")
-        )) {
-            statusIdNameMap.entrySet().removeIf(entry -> {
-                String statusName = entry.getValue();
-                return statusName != null && (
-                        statusName.equalsIgnoreCase("CANCELLED")
-
-                );
-            });
+        if (CollectionUtils.isEmpty(statusIdNameMap) || moduleName == null) {
+            return;
+        }
+        if (moduleName.equalsIgnoreCase("noc-service") ||
+                moduleName.equalsIgnoreCase("layout-service") ||
+                moduleName.equalsIgnoreCase("clu-service")) {
+            statusIdNameMap.entrySet().removeIf(
+                    entry -> entry.getValue() != null && entry.getValue().equalsIgnoreCase("CANCELLED"));
+        } else if (moduleName.equalsIgnoreCase("bpa-service") ||
+                moduleName.equalsIgnoreCase("bpa") ||
+                moduleName.equalsIgnoreCase(BPA)) {
+            statusIdNameMap.entrySet().removeIf(
+                    entry -> entry.getValue() != null && EXCLUDED_STATUSES.contains(entry.getValue().toUpperCase()));
         }
     }
 

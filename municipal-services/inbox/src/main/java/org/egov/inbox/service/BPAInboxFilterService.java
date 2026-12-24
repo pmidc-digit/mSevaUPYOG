@@ -411,7 +411,10 @@ public class BPAInboxFilterService {
         searcherRequest.put(SEARCH_CRITERIA_PARAM, searchCriteria);
 
         StringBuilder uri = new StringBuilder();
-        uri.append(searcherHost).append(bpaStakeholderInboxTenantWiseApplnNosEndpoint);
+        String endpoint = (isMobileNumberPresent && !citizenHasStakeholderRoles(requestInfo, citizenRoles))
+                ? bpaCitizenInboxTenantWiseApplnNosEndpoint
+                : bpaStakeholderInboxTenantWiseApplnNosEndpoint;
+        uri.append(searcherHost).append(endpoint);
 
         Object result = restTemplate.postForObject(uri.toString(), searcherRequest, Map.class);
         List<Map<String, String>> tenantWiseApplns = JsonPath.read(result, "$.BPA.*");

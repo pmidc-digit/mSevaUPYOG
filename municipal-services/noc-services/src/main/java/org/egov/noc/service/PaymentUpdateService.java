@@ -22,8 +22,10 @@ import org.egov.noc.repository.NOCRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.springframework.util.CollectionUtils;
 
 
 @Service
@@ -98,6 +100,20 @@ public class PaymentUpdateService {
 //								application.setAction(NOCConstants.ACTION_PAY);
 							}
 						);
+
+					if (requestInfo != null && requestInfo.getUserInfo() != null
+							&& "SYSTEM".equalsIgnoreCase(requestInfo.getUserInfo().getType())
+							&& CollectionUtils.isEmpty(requestInfo.getUserInfo().getRoles())) {
+						if (requestInfo.getUserInfo().getRoles() == null) {
+							requestInfo.getUserInfo().setRoles(new ArrayList<>());
+						}
+						Role systemRole = Role.builder()
+								.code("SYSTEM")
+								.name("SYSTEM user for cron job")
+								.tenantId(tenantIdFromSearch.split("\\.")[0])
+								.build();
+						requestInfo.getUserInfo().getRoles().add(systemRole);
+					}
 
 					Role role = Role.builder().code("SYSTEM_PAYMENT").tenantId(tenantIdFromSearch).build();
 					requestInfo.getUserInfo().getRoles().add(role);

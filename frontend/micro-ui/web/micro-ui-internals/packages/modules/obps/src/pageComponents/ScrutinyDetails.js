@@ -543,11 +543,10 @@ const ScrutinyDetails = ({ onSelect, userType, formData, config, currentStepData
               <Row
                 className="border-none"
                 label={t("BPA_TOTAL_BUILT_UP_AREA_HEADER")}
-                text={
-                  data?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea
-                    ? `${Number(data?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea).toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}`
-                    : t("NA")
-                }
+                text={(() => {
+                  const totalBuiltUpArea = Digit.Utils.obps.getTotalBuiltUpArea(data?.planDetail);
+                  return totalBuiltUpArea ? `${totalBuiltUpArea.toFixed(2)} ${t("BPA_SQ_MTRS_LABEL")}` : t("NA");
+                })()}
               ></Row>
               <Row
                 className="border-none"

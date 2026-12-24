@@ -396,7 +396,14 @@ const getMohallaLocale = (value = "", tenantId = "") => {
         //     value: " ",
         //     isHeader: true,
         //   },
-          { title: t("BPA_TOTAL_BUILT_UP_AREA_HEADER"), value: Number(edcr?.planDetail?.blocks?.[0]?.building?.totalBuitUpArea).toFixed(2), isUnit: "BPA_SQ_MTRS_LABEL" },
+          {
+            title: t("BPA_TOTAL_BUILT_UP_AREA_HEADER"),
+            value: (() => {
+              const totalBuiltUpArea = Digit.Utils.obps.getTotalBuiltUpArea(edcr?.planDetail);
+              return totalBuiltUpArea !== undefined ? totalBuiltUpArea.toFixed(2) : "NA";
+            })(),
+            isUnit: "BPA_SQ_MTRS_LABEL",
+          },
           { title: t("BPA_SCRUTINY_DETAILS_NUMBER_OF_FLOORS_LABEL"), value: edcr?.planDetail?.blocks?.[0]?.building?.totalFloors || "-" },
           { title: t("BPA_HEIGHT_FROM_GROUND_LEVEL"), value: Number(edcr?.planDetail?.blocks?.[0]?.building?.buildingHeight).toFixed(2), isUnit: "BPA_MTRS_LABEL" },
         ]

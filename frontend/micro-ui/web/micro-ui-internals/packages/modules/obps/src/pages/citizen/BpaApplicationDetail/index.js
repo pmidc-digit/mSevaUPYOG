@@ -2570,6 +2570,7 @@ const BpaApplicationDetail = () => {
                         className="obps-pages-citizen-bpa-application-detail-index--style-20"
                       >
                         <FeeEstimation
+                          edcrDetails={data?.edcrDetails}
                           currentStepData={{
                             createdResponse: {
                               ...(data?.applicationData || {}),

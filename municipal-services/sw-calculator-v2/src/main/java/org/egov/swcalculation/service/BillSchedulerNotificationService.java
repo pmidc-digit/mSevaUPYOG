@@ -53,7 +53,7 @@ public class BillSchedulerNotificationService {
 	private Set<String> getToRecipients() {
 		String recipients = configs.getMailRecipients();
 		if (StringUtils.isBlank(recipients)) {
-			recipients = "rabhi5067@gmail.com";
+			recipients = "msevasupport@gmail.com";
 		}
 		return Arrays.stream(recipients.split(","))
 				.map(String::trim)

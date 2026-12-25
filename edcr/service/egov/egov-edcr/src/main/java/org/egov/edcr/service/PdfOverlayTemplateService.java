@@ -90,12 +90,12 @@ public class PdfOverlayTemplateService {
 	private static final float TARGET_DRAWING_TO_TABLE_HEIGHT_RATIO = 1.00f;
 
 	/*
-	 * Height (mm) of the page the table is rendered on. OpenHTMLToPDF cannot size a page to its content, and a
-	 * section that does not fit the rest of a 297 mm page is moved to the next page, which leaves a blank band
-	 * at the end of every page (visible as big gaps between tables). One very tall page avoids those breaks.
-	 * PDF page limit is about 5080 mm; if the table is still longer it paginates and flattenPanelPages joins it.
+	 * The table is rendered on one very tall page so that no section is pushed to a new page (that left a blank
+	 * band at the end of every 297 mm page = extra gap between tables). Afterwards the page is cropped back to
+	 * a whole number of 297 mm pages, exactly like the old output, so the rest of the layout is unchanged.
 	 */
-	private static final int PANEL_PAGE_HEIGHT_MM = 5000;
+	private static final int PANEL_RENDER_PAGE_HEIGHT_MM = 5000;
+	private static final float A4_HEIGHT_PT = 297f * 72f / 25.4f;
 	private static final float LAYOUT_PANEL_WIDTH = 360f;   // 5 inch table in paged mode
 	private static final float LAYOUT_MARGIN = 28.35f;      // 10 mm (left / right of the paged layout)
 
@@ -334,7 +334,9 @@ public class PdfOverlayTemplateService {
 
 			PDDocument single = new PDDocument();
 
-			single.importPage(panelDoc.getPage(0));
+			PDPage imported = single.importPage(panelDoc.getPage(0));
+
+			cropTallPanelPage(panelDoc, imported);
 
 			return single;
 		}
@@ -390,6 +392,34 @@ public class PdfOverlayTemplateService {
 	}
 
 	/**
+	 * The table page is PANEL_RENDER_PAGE_HEIGHT_MM tall. Cut off the empty part below the last row and keep a
+	 * whole number of 297 mm pages (same height rule as the old multi-page output). Content is at the top of the
+	 * page, so the bottom part is removed. On any problem the page is left unchanged.
+	 */
+	private void cropTallPanelPage(PDDocument measuredDoc, PDPage page) {
+		try {
+			PDRectangle mb = page.getMediaBox();
+			float h = mb.getHeight();
+			if (h <= A4_HEIGHT_PT * 1.5f) {
+				return;
+			}
+			float[] blank = detectVerticalBlank(measuredDoc, 0, 0.999f, 6000f);
+			float contentH = h - blank[1];
+			if (!(contentH > 0f)) {
+				return;
+			}
+			int pages = Math.max(1, (int) Math.ceil(contentH / A4_HEIGHT_PT));
+			float newH = Math.min(h, pages * A4_HEIGHT_PT);
+			PDRectangle cropped = new PDRectangle(mb.getLowerLeftX(), mb.getUpperRightY() - newH, mb.getWidth(), newH);
+			page.setMediaBox(cropped);
+			page.setCropBox(cropped);
+			LOG.info("Table page cropped: {} pt -> {} pt ({} x 297 mm page(s))", h, newH, pages);
+		} catch (Exception | Error e) {
+			LOG.warn("Could not crop table page, using it as rendered: {}", e.toString());
+		}
+	}
+
+	/**
 	 * Generates the table PDF.
 	 *
 	 * IMPORTANT:
@@ -420,9 +450,9 @@ public class PdfOverlayTemplateService {
 		 * Render using standard 297mm pages and combine multiple pages afterwards.
 		 */
 		String widthCss = compact
-		        ? "<style>@page { size: " + ptToMm(panelWidthPt) + "mm " + PANEL_PAGE_HEIGHT_MM + "mm; margin: 0; } "
+		        ? "<style>@page { size: " + ptToMm(panelWidthPt) + "mm " + PANEL_RENDER_PAGE_HEIGHT_MM + "mm; margin: 0; } "
 		          + "table { width: 100%; table-layout: fixed; border-collapse: collapse; border-spacing: 0; }</style>"
-		        : "<style>@page { size: " + ptToMm(panelWidthPt) + "mm " + PANEL_PAGE_HEIGHT_MM + "mm; margin: 8pt; }</style>";
+		        : "<style>@page { size: " + ptToMm(panelWidthPt) + "mm " + PANEL_RENDER_PAGE_HEIGHT_MM + "mm; margin: 8pt; }</style>";
 
 		String htmlWithSize = html.replace("</head>", widthCss + "</head>");
 
@@ -1270,13 +1300,17 @@ public class PdfOverlayTemplateService {
 	 * the layout size the page from real content. Returns {0, 0} if it cannot be measured.
 	 */
 	private float[] detectVerticalBlank(PDDocument doc, int pageIndex) {
+	    return detectVerticalBlank(doc, pageIndex, 0.5f, 3000f);
+	}
+
+	private float[] detectVerticalBlank(PDDocument doc, int pageIndex, float maxFraction, float maxPixels) {
 	    if (!TRIM_BLANK) {
 	        return new float[] { 0f, 0f };
 	    }
 	    try {
 	        PDPage page = doc.getPage(pageIndex);
 	        float w = page.getMediaBox().getWidth(), h = page.getMediaBox().getHeight();
-	        float dpi = Math.max(10f, Math.min(72f, 3000f * 72f / Math.max(w, h)));
+	        float dpi = Math.max(10f, Math.min(72f, maxPixels * 72f / Math.max(w, h)));
 	        BufferedImage img = new PDFRenderer(doc).renderImageWithDPI(pageIndex, dpi, ImageType.GRAY);
 	        int width = img.getWidth(), height = img.getHeight();
 	        int[] px = new int[width];
@@ -1295,8 +1329,8 @@ public class PdfOverlayTemplateService {
 	            // one pixel of safety on each side, never cut content
 	            float top = Math.max(0, first - 1) * 72f / dpi;
 	            float bottom = Math.max(0, height - 1 - (last + 1)) * 72f / dpi;
-	            top = Math.min(top, h * 0.5f);
-	            bottom = Math.min(bottom, h * 0.5f);
+	            top = Math.min(top, h * maxFraction);
+	            bottom = Math.min(bottom, h * maxFraction);
 	            LOG.info("Page {} blank strips: top={} pt, bottom={} pt", pageIndex + 1, top, bottom);
 	            return new float[] { top, bottom };
 	        }

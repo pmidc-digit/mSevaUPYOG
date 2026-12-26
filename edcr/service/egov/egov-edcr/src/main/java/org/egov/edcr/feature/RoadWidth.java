@@ -275,11 +275,15 @@ public class RoadWidth extends FeatureProcess {
         if (requiredRoadWidth != null && requiredRoadWidth.compareTo(BigDecimal.ZERO) > 0
                 && roadWidth.compareTo(requiredRoadWidth) < 0) {
 
-            HashMap<String, String> errors = new HashMap<>();
-            errors.put("Road width Error:", 
-                "Provided road width is less than minimum required road width of " 
-                + requiredRoadWidth + " m");
-            pl.addErrors(errors);
+        	if (Far.shouldSkipValidation(pl.getEdcrRequest(), "RoadWidth")) {
+                LOG.info("RoadWidth validation skipped: provided {} m < required {} m", roadWidth, requiredRoadWidth);
+            } else {
+                HashMap<String, String> errors = new HashMap<>();
+                errors.put("Road width Error:",
+                        "Provided road width is less than minimum required road width of "
+                        + requiredRoadWidth + " m");
+                pl.addErrors(errors);
+            }
         }
 
         

@@ -219,6 +219,33 @@ public class SetBackService extends FeatureProcess {
         return pl;
     }
 
+    /**
+     * When front setback validation is skipped, drop every
+     * "BLK_<n>_LVL_<n>_FRONT_SETBACK not defined in the plan" error (any block, any level).
+     * Runs after the yard services, so errors added later by them are removed too.
+     */
+    private void removeSkippedFrontSetbackErrors(Plan pl) {
+        if (!Far.shouldSkipValidation(pl.getEdcrRequest(), DcrConstants.EDCR_SKIP_FRONT_SETBACK)) {
+            return;
+        }
+        if (pl.getErrors() == null || pl.getErrors().isEmpty()) {
+            return;
+        }
+        java.util.regex.Pattern layer = java.util.regex.Pattern
+                .compile("BLK_\\d+_LVL_-?\\d+_FRONT_SETBACK", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+        pl.getErrors().entrySet().removeIf(e -> {
+            String key = e.getKey() == null ? "" : e.getKey();
+            String msg = e.getValue() == null ? "" : e.getValue();
+            boolean match = (layer.matcher(key).find() || layer.matcher(msg).find())
+                    && (key + " " + msg).toLowerCase().contains("not defined");
+            if (match) {
+                LOG.info("Front setback skipped: removed error [{}] = {}", key, msg);
+            }
+            return match;
+        });
+    }
+    
 	
 	@Override
 	public Plan process(Plan pl) {
@@ -307,6 +334,7 @@ public class SetBackService extends FeatureProcess {
 	        }
 	    }
 
+	    removeSkippedFrontSetbackErrors(pl);
 	    buildResult(pl, scrutinyDetailList);
 
 	    return pl;

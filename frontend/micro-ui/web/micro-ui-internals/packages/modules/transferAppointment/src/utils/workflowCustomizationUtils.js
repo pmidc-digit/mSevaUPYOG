@@ -21,6 +21,7 @@ const BUSINESS_SERVICE_LABELS = {
   Layout_mcl_up: "Layout_mcl_up - Layout (MCL UP)",
   Layout_mcl_abv: "Layout_mcl_abv - Layout (MCL Above)",
   Layout_mco_abv: "Layout_mco_abv - Layout (MCO Above)",
+  Layout_mcUp: "Layout_mcUp - Layout (MC UP)",
   Layout_mclup: "Layout_mclup - Layout",
   ARCHITECT: "ARCHITECT - Architect Registration",
   ENGINEER: "ENGINEER - Engineer Registration",
@@ -38,14 +39,48 @@ export const resolveModuleForBusinessService = (code, backendBusiness) => {
   return backendBusiness || "BPAREG";
 };
 
+export const mapBusinessServiceCodesToOptions = (codes = []) =>
+  (codes || []).map((code) => ({
+    code,
+    name: BUSINESS_SERVICE_LABELS[code] || code,
+    module: resolveModuleForBusinessService(code),
+  }));
+
 /**
  * OBPAS Business Services derived from shared ALL_OBPS_BUSINESS_SERVICES constant.
  */
-export const OBPAS_WORKFLOW_BUSINESS_SERVICES = (ALL_OBPS_BUSINESS_SERVICES || []).map((code) => ({
-  code,
-  name: BUSINESS_SERVICE_LABELS[code] || code,
-  module: resolveModuleForBusinessService(code),
-}));
+export const OBPAS_WORKFLOW_BUSINESS_SERVICES = mapBusinessServiceCodesToOptions(ALL_OBPS_BUSINESS_SERVICES);
+
+/**
+ * Resolves Business Service dropdown options from MDMS Workflow.obpasbusinessservices
+ * matching the selected ULB's ulbType, with safe fallback to OBPAS_WORKFLOW_BUSINESS_SERVICES.
+ */
+export const getBusinessServicesForULB = ({ mdmsBusinessServices = [], selectedULB } = {}) => {
+  if (!selectedULB) return [];
+  if (!Array.isArray(mdmsBusinessServices) || mdmsBusinessServices.length === 0) {
+    return OBPAS_WORKFLOW_BUSINESS_SERVICES;
+  }
+
+  const targetType = String(
+    selectedULB?.city?.ulbType || selectedULB?.ulbType || selectedULB?.city?.ulbGrade || ""
+  )
+    .trim()
+    .toLowerCase();
+
+  if (!targetType) {
+    return OBPAS_WORKFLOW_BUSINESS_SERVICES;
+  }
+
+  const matchedEntry = mdmsBusinessServices.find(
+    (entry) => String(entry?.ulbType || "").trim().toLowerCase() === targetType
+  );
+
+  if (Array.isArray(matchedEntry?.businessservice) && matchedEntry.businessservice.length > 0) {
+    return mapBusinessServiceCodesToOptions(matchedEntry.businessservice);
+  }
+
+  return OBPAS_WORKFLOW_BUSINESS_SERVICES;
+};
 
 /**
  * Indexes existing AutoSkipStates entries by `state` code, preferring active

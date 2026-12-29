@@ -11,7 +11,7 @@ import {
 } from "@mseva/digit-ui-react-components";
 import JurisdictionTable from "../../components/JurisdictionTable";
 import { isStateLevelUser } from "../../utils/jurisdictionUtils";
-import { OBPAS_WORKFLOW_BUSINESS_SERVICES } from "../../utils/workflowCustomizationUtils";
+import { getBusinessServicesForULB } from "../../utils/workflowCustomizationUtils";
 import { WorkflowCustomizationService } from "../../services/workflowCustomizationService";
 
 /**
@@ -21,9 +21,15 @@ import { WorkflowCustomizationService } from "../../services/workflowCustomizati
  */
 const WorkflowCustomization = () => {
   const { t } = useTranslation();
+  const stateCode = Digit.ULBService.getStateId();
   const currentUserTenantId = Digit.ULBService.getCurrentTenantId();
   const isStateUser = isStateLevelUser(currentUserTenantId);
   const { data: rawTenants = [], isLoading: tenantsLoading } = Digit.Hooks.useTenants();
+  const { data: workflowMdmsData = {}, isLoading: mdmsLoading } = Digit.Hooks.useCustomMDMS(
+    stateCode,
+    "Workflow",
+    [{ name: "obpasbusinessservices" }]
+  );
 
   const ulbOptions = useMemo(() => {
     return [...(rawTenants || [])].sort((a, b) =>
@@ -33,6 +39,25 @@ const WorkflowCustomization = () => {
 
   const [selectedULB, setSelectedULB] = useState(null);
   const [selectedBusinessService, setSelectedBusinessService] = useState(null);
+
+  const businessServiceOptions = useMemo(
+    () =>
+      getBusinessServicesForULB({
+        mdmsBusinessServices: workflowMdmsData?.Workflow?.obpasbusinessservices,
+        selectedULB,
+      }),
+    [workflowMdmsData, selectedULB]
+  );
+
+  const handleUlbSelect = useCallback(
+    (nextUlb) => {
+      setSelectedULB(nextUlb);
+      if (nextUlb?.code !== selectedULB?.code) {
+        setSelectedBusinessService(null);
+      }
+    },
+    [selectedULB]
+  );
   const [searchedContext, setSearchedContext] = useState(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [stateRows, setStateRows] = useState([]);
@@ -379,7 +404,7 @@ const WorkflowCustomization = () => {
                 t={t}
                 option={ulbOptions}
                 selected={selectedULB}
-                select={setSelectedULB}
+                select={handleUlbSelect}
                 optionKey="name"
                 disable={!isStateUser || tenantsLoading}
                 placeholder={
@@ -401,12 +426,17 @@ const WorkflowCustomization = () => {
               </CardLabel>
               <Dropdown
                 t={t}
-                option={OBPAS_WORKFLOW_BUSINESS_SERVICES}
+                option={businessServiceOptions}
                 selected={selectedBusinessService}
                 select={setSelectedBusinessService}
                 optionKey="name"
+                disable={!selectedULB || mdmsLoading}
                 placeholder={
-                  t("WF_CUSTOMIZATION_SELECT_SERVICE") !== "WF_CUSTOMIZATION_SELECT_SERVICE"
+                  !selectedULB
+                    ? "Select ULB first"
+                    : mdmsLoading
+                    ? "Loading Business Services..."
+                    : t("WF_CUSTOMIZATION_SELECT_SERVICE") !== "WF_CUSTOMIZATION_SELECT_SERVICE"
                     ? t("WF_CUSTOMIZATION_SELECT_SERVICE")
                     : "Select Business Service"
                 }

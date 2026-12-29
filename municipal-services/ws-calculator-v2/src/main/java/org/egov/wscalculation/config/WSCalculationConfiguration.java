@@ -136,7 +136,7 @@ public class WSCalculationConfiguration {
     	@Value("${kafka.topics.notification.mail.name}")
     	private String emailNotifyTopic;
 
-    	@Value("${notification.mail.recipients:rabhi5067@gmail.com}")
+    	@Value("${notification.mail.recipients:msevasupport@gmail.com}")
     	private String mailRecipients;
 
     	@Value("${notification.mail.cc.recipients:}")

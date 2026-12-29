@@ -1860,7 +1860,7 @@ const BpaApplicationDetail = () => {
       );
       const colHeaders = tableHeader.map((h) => t(h.name));
       const preComputedBlocks = (data?.edcrDetails?.planDetail?.blocks || []).map((block, i) => ({
-        subOccupancy: getSubOccupancyValues(i, data?.applicationData, t),
+        subOccupancy: getSubOccupancyValues(i, data?.applicationData, t, block),
         floors: getFloorData(block, t), // returns [{Floor, Level, Occupancy, BuildupArea, Deduction, FloorArea}] + totals row
       }));
       acknowledgementData.details = acknowledgementData?.details.map((d) =>

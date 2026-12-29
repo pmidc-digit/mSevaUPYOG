@@ -16,6 +16,22 @@ export const stringReplaceAll = (str = "", searcher = "", replaceWith = "") => {
 };
 
 export const getSubOccupancyValues = (index, applicationData, t, block) => {
+  if (block?.building) {
+    const buildingSubTypeNames = (block.building.occupancies || [])
+      .map((occ) => occ?.typeHelper?.subtype?.name)
+      .filter(Boolean);
+    const subTypeNames =
+      buildingSubTypeNames.length > 0
+        ? buildingSubTypeNames
+        : (block.building.floors || [])
+            .flatMap((fl) => (fl?.occupancies || []).map((occ) => occ?.typeHelper?.subtype?.name))
+            .filter(Boolean);
+    const uniqueNames = [...new Set(subTypeNames)];
+    if (uniqueNames.length > 0) {
+      return uniqueNames.map((name) => t(name)).join(", ");
+    }
+  }
+
   let values = applicationData?.landInfo?.unit;
   let returnValue = "";
   if (values?.length > 0 && values[index]?.usageCategory) {

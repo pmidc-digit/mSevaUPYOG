@@ -19,6 +19,8 @@ import { epochToDisplayDate, formatAmount, getInitialFieldValue, getReportTitle,
 //  - epoch columns as dd/mm/yyyy, currency / total columns with Indian digit grouping, right aligned
 //  - "Total" row for columns marked total: true (over all rows)
 //  - PDF (page size from additionalConfig.print.pdfPageSize, landscape when > 6 columns) and XLS of ALL rows
+//  - server pagination (isServerPaginated): only one page of rows is loaded; totals, sort and "Search in results"
+//    work on that page, downloads fetch all rows of the search first
 
 // text of a raw API row used by the "Search in results" box (same as Table's allFieldsGlobalFilter)
 const getSearchableText = (value) => {
@@ -27,6 +29,63 @@ const getSearchableText = (value) => {
   if (Array.isArray(value)) return value.map(getSearchableText).join(" ");
   if (typeof value === "object") return Object.values(value).map(getSearchableText).join(" ");
   return "";
+};
+
+// sum of every column marked total: true, over the given rows ({ [columnIndex]: number | undefined })
+const computeTotals = (rows, headers, visibleIdx) => {
+  const result = {};
+  visibleIdx.forEach((i) => {
+    if (!headers[i]?.total) return;
+    let sum;
+    rows.forEach((row) => {
+      const n = toNumber(row?.[i]);
+      if (typeof n === "number" && !isNaN(n)) sum = (sum || 0) + n;
+    });
+    result[i] = sum;
+  });
+  return result;
+};
+
+// spinner over the current rows while the next page is fetched (rows stay visible, dimmed, and not clickable)
+const PageLoading = ({ loading, children }) => (
+  <div style={{ position: "relative" }} aria-busy={loading}>
+    <div style={{ opacity: loading ? 0.4 : 1, pointerEvents: loading ? "none" : null, transition: "opacity 0.15s" }}>{children}</div>
+    {loading ? (
+      <div
+        role="status"
+        aria-label="Loading"
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 5,
+          background: "rgba(255, 255, 255, 0.3)",
+        }}
+      >
+        <Loader />
+      </div>
+    ) : null}
+  </div>
+);
+
+const MobilePager = ({ currentPage, pageSize, totalRecords, onNextPage, onPrevPage, disabled }) => {
+  const lastPage = Math.max(0, Math.ceil(totalRecords / pageSize) - 1);
+  if (lastPage === 0) return null;
+  return (
+    <div className="rpt-mobile-pager" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", margin: "16px 0" }}>
+      <button type="button" className="rpt-btn rpt-btn--secondary" disabled={disabled || currentPage === 0} onClick={onPrevPage}>
+        Previous
+      </button>
+      <span>
+        Page {currentPage + 1} of {lastPage + 1}
+      </span>
+      <button type="button" className="rpt-btn rpt-btn--secondary" disabled={disabled || currentPage >= lastPage} onClick={onNextPage}>
+        Next
+      </button>
+    </div>
+  );
 };
 
 function activateModal(state, action) {
@@ -108,6 +167,18 @@ const ReportSearchApplication = ({
   reportName,
   resultLabel,
   tenantId,
+  // server pagination (see pages/Report.js)
+  isServerPaginated = false,
+  isPageLoading = false,
+  currentPage = 0,
+  pageSize = 10,
+  totalRecords = 0,
+  onNextPage,
+  onPrevPage,
+  onFirstPage,
+  onLastPage,
+  onPageSizeChange,
+  fetchAllRows,
 }) => {
   const { t } = useTranslation();
   const { register, control, handleSubmit, getValues, reset, formState } = useForm({
@@ -119,6 +190,7 @@ const ReportSearchApplication = ({
   const [tableSortBy, setTableSortBy] = useState([]);
   const handleTableSort = useCallback((sortBy) => setTableSortBy(sortBy || []), []);
   const [currentlyActiveMobileModal, setActiveMobileModal] = useReducer(activateModal, false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const isMobile = window.Digit.Utils.browser.isMobile();
 
   const reportDetails = data?.reportDetails;
@@ -159,20 +231,10 @@ const ReportSearchApplication = ({
     [headers, t]
   );
 
-  const totals = useMemo(() => {
-    const result = {};
-    visibleIdx.forEach((i) => {
-      if (!headers[i]?.total) return;
-      let sum;
-      rowData.forEach((row) => {
-        const n = toNumber(row?.[i]);
-        if (typeof n === "number" && !isNaN(n)) sum = (sum || 0) + n;
-      });
-      result[i] = sum;
-    });
-    return result;
-  }, [rowData, headers, visibleIdx]);
+  const totals = useMemo(() => computeTotals(rowData, headers, visibleIdx), [rowData, headers, visibleIdx]);
   const hasTotals = Object.keys(totals).length > 0 && rowData.length > 0;
+  // with more than one page on the server, on-screen totals cover the visible page only
+  const isPartialData = isServerPaginated && totalRecords > rowData.length;
 
   // numbers (incl. "1,234.50" and epoch dates) sort numerically, everything else by displayed text
   const makeSortType = useCallback(
@@ -226,10 +288,27 @@ const ReportSearchApplication = ({
 
   // ---- downloads (all rows, not only the visible page) ----
   const exportHeaders = useMemo(() => ["S. No", ...visibleIdx.map((i) => t(headers[i]?.label))], [visibleIdx, headers, t]);
-  const getExportRows = () => {
-    const rows = rowData.map((row, r) => [r + 1, ...visibleIdx.map((i) => formatCell(row, i))]);
-    if (hasTotals) rows.push(["Total", ...visibleIdx.map((i) => (i in totals && totals[i] !== undefined ? formatAmount(totals[i]) : ""))]);
+  const getExportRows = (allRows) => {
+    const rows = allRows.map((row, r) => [r + 1, ...visibleIdx.map((i) => formatCell(row, i))]);
+    const allTotals = computeTotals(allRows, headers, visibleIdx);
+    if (Object.keys(allTotals).length > 0 && allRows.length > 0)
+      rows.push(["Total", ...visibleIdx.map((i) => (i in allTotals && allTotals[i] !== undefined ? formatAmount(allTotals[i]) : ""))]);
     return rows;
+  };
+
+  // downloads always cover the whole search: with server pagination the rows are fetched first
+  const withAllRows = (build) => async () => {
+    if (isDownloading) return;
+    setIsDownloading(true);
+    try {
+      const allRows = fetchAllRows ? await fetchAllRows() : rowData;
+      build(allRows || []);
+    } catch (err) {
+      console.error("Report download failed", err);
+      window.alert(t("REPORTS_DOWNLOAD_FAILED") !== "REPORTS_DOWNLOAD_FAILED" ? t("REPORTS_DOWNLOAD_FAILED") : "Could not download the report. Please try again.");
+    } finally {
+      setIsDownloading(false);
+    }
   };
 
   const downloadOptions = [
@@ -238,27 +317,27 @@ const ReportSearchApplication = ({
       label: "PDF document",
       badge: "PDF",
       color: "#dc2626",
-      onClick: () => {
-        const pageSize = String(reportDetails?.additionalConfig?.print?.pdfPageSize || "LEGAL").toUpperCase();
+      onClick: withAllRows((allRows) => {
+        const pdfPageSize = String(reportDetails?.additionalConfig?.print?.pdfPageSize || "LEGAL").toUpperCase();
         const pageOrientation = visibleIdx.length > 6 ? "landscape" : "portrait";
-        Digit.Download.TablePDF("mSeva Reports", exportHeaders, getExportRows(), reportName, {
+        Digit.Download.TablePDF("mSeva Reports", exportHeaders, getExportRows(allRows), reportName, {
           subheading: reportTitle,
-          pageSize,
+          pageSize: pdfPageSize,
           pageOrientation,
           subtitle: resultLabel,
           emptyCellText: "",
         });
-      },
+      }),
     },
     {
       key: "xls",
       label: "Excel spreadsheet",
       badge: "XLS",
       color: "#16a34a",
-      onClick: () => {
+      onClick: withAllRows((allRows) => {
         // same as the old DataTables XLS button: only rows matching the search box, in the current sort order
         const query = String(searchText || "").trim().toLowerCase();
-        let rows = rowData.map((row, position) => ({ row, position }));
+        let rows = allRows.map((row, position) => ({ row, position }));
         if (query) rows = rows.filter(({ row }) => getSearchableText(row).toLowerCase().includes(query));
         const sorters = (tableSortBy || [])
           .filter((s) => String(s?.id || "").startsWith("col_"))
@@ -282,12 +361,12 @@ const ReportSearchApplication = ({
           return typeof n === "number" && !isNaN(n) ? n : formatCell(row, i);
         };
         const aoa = rows.map(({ row }, r) => [r + 1, ...visibleIdx.map((i) => cellValue(row, i))]);
-        if (hasTotals && rows.length) {
+        if (visibleIdx.some((i) => headers[i]?.total) && rows.length) {
           // totals of the exported rows (equal to the on-screen totals when nothing is searched)
           aoa.push([
             "Total",
             ...visibleIdx.map((i) => {
-              if (!(i in totals)) return "";
+              if (!headers[i]?.total) return "";
               let sum;
               rows.forEach(({ row }) => {
                 const n = toNumber(row?.[i]);
@@ -327,13 +406,15 @@ const ReportSearchApplication = ({
           sheetName: reportName,
           cellFormat: (key, value) => (amountKeys.has(key) ? (value % 1 === 0 ? "#,##0" : "#,##0.00") : undefined),
         });
-      },
+      }),
     },
   ];
 
   const searchFormFieldsComponentProps = { formState, Controller, register, control, t, reset, data, tenantId, onReset };
 
-  const totalLabel = t("REPORTS_TOTAL") !== "REPORTS_TOTAL" ? t("REPORTS_TOTAL") : "Total";
+  const baseTotalLabel = t("REPORTS_TOTAL") !== "REPORTS_TOTAL" ? t("REPORTS_TOTAL") : "Total";
+  const pageTotalLabel = t("REPORTS_PAGE_TOTAL") !== "REPORTS_PAGE_TOTAL" ? t("REPORTS_PAGE_TOTAL") : "Page total";
+  const totalLabel = isPartialData ? pageTotalLabel : baseTotalLabel;
   const totalIdx = visibleIdx.filter((i) => i in totals);
 
   // last row of the table: totals for columns marked "total" in report metadata
@@ -369,7 +450,7 @@ const ReportSearchApplication = ({
     </div>
   );
 
-  const recordCount = rowData.length;
+  const recordCount = isServerPaginated ? totalRecords : rowData.length;
   const recordsText = `${recordCount} ${recordCount === 1 ? "record" : "records"}`;
 
   if (isLoading) return <Loader />;
@@ -387,8 +468,9 @@ const ReportSearchApplication = ({
   }
 
   if (isMobile) {
+    const rowOffset = isServerPaginated ? currentPage * pageSize : 0;
     const mobileCards = rowData.map((row, r) => {
-      const obj = { "S. No": r + 1 };
+      const obj = { "S. No": rowOffset + r + 1 };
       visibleIdx.forEach((i) => (obj[t(headers[i]?.label)] = formatCell(row, i)));
       return obj;
     });
@@ -434,7 +516,19 @@ const ReportSearchApplication = ({
         ) : tableData ? (
           <React.Fragment>
             <TotalsRow />
-            <DetailsCard data={mobileCards} isTwoDynamicPrefix={true} />
+            <PageLoading loading={isPageLoading}>
+              <DetailsCard data={mobileCards} isTwoDynamicPrefix={true} />
+            </PageLoading>
+            {isServerPaginated ? (
+              <MobilePager
+                currentPage={currentPage}
+                pageSize={pageSize}
+                totalRecords={totalRecords}
+                onNextPage={onNextPage}
+                onPrevPage={onPrevPage}
+                disabled={isPageLoading}
+              />
+            ) : null}
           </React.Fragment>
         ) : null}
       </div>
@@ -485,18 +579,33 @@ const ReportSearchApplication = ({
                   type="search"
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
-                  placeholder={t("REPORTS_SEARCH_IN_RESULTS") !== "REPORTS_SEARCH_IN_RESULTS" ? t("REPORTS_SEARCH_IN_RESULTS") : "Search in results"}
+                  placeholder={
+                    isPartialData
+                      ? t("REPORTS_SEARCH_IN_PAGE") !== "REPORTS_SEARCH_IN_PAGE"
+                        ? t("REPORTS_SEARCH_IN_PAGE")
+                        : "Search in this page"
+                      : t("REPORTS_SEARCH_IN_RESULTS") !== "REPORTS_SEARCH_IN_RESULTS"
+                      ? t("REPORTS_SEARCH_IN_RESULTS")
+                      : "Search in results"
+                  }
                   aria-label="Search in results"
                 />
               </div>
-              <DownloadMenu options={downloadOptions} label={t("CS_COMMON_DOWNLOAD")} disabled={!recordCount} />
+              <DownloadMenu
+                options={downloadOptions}
+                label={isDownloading ? t("CS_COMMON_LOADING") !== "CS_COMMON_LOADING" ? t("CS_COMMON_LOADING") : "Preparing..." : t("CS_COMMON_DOWNLOAD")}
+                disabled={!recordCount || isDownloading}
+              />
             </div>
           </div>
 
           <TotalsRow />
 
+          <PageLoading loading={isPageLoading}>
           <div className="rpt-table-wrap">
             <Table
+              // the Table keeps its own page size once mounted: remount when the server page size changes
+              key={isServerPaginated ? `server-${pageSize}` : "client"}
               tableRef={tableRef}
               t={t}
               className={"table reports-table"}
@@ -516,7 +625,14 @@ const ReportSearchApplication = ({
                   },
                 };
               }}
-              manualPagination={false}
+              manualPagination={isServerPaginated}
+              currentPage={isServerPaginated ? currentPage : 0}
+              pageSizeLimit={isServerPaginated ? pageSize : 10}
+              onNextPage={onNextPage}
+              onPrevPage={onPrevPage}
+              onFirstPage={onFirstPage}
+              onLastPage={onLastPage}
+              onPageSizeChange={onPageSizeChange}
               totalRecords={Count}
               isReportTable={true}
               footerRow={tableFooterRow}
@@ -525,6 +641,7 @@ const ReportSearchApplication = ({
               onSort={handleTableSort}
             />
           </div>
+          </PageLoading>
         </section>
       ) : null}
     </div>

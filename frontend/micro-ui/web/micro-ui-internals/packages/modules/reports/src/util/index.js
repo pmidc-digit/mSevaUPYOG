@@ -116,6 +116,30 @@ export const getInitialFieldValue = (field, t) => {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Longest fromDate..toDate span (in days) shown on screen; longer ranges are emailed (report service report.max.inline.days). */
+export const MAX_INLINE_DAYS = 15;
+
+/**
+ * Active report codes of the MDMS master report.EmailEnabledReports
+ * (data/pb/report/EmailEnabledReports.json: { EmailEnabledReports: [{ code, active }] }).
+ */
+export const getEmailEnabledReportCodes = (mdmsData) =>
+  (mdmsData?.report?.EmailEnabledReports || []).filter((r) => r && r.code && r.active !== false).map((r) => r.code);
+
+/** true when the report is in the email-enabled list (gets the "send by email" option over MAX_INLINE_DAYS). */
+export const isEmailEnabledReport = (reportName, emailEnabledReports = []) => {
+  const name = String(reportName || "").trim().toLowerCase();
+  return !!name && emailEnabledReports.some((code) => String(code).trim().toLowerCase() === name);
+};
+
+/** Whole calendar days between the form's fromDate and toDate (like the service's ChronoUnit.DAYS.between), or null. */
+export const getDateRangeDays = (formData = {}) => {
+  const from = parseLocalDate(formData.fromDate);
+  const to = parseLocalDate(formData.toDate);
+  if (!from || !to) return null;
+  return Math.round((to.getTime() - from.getTime()) / DAY_MS);
+};
+
 /**
  * Builds the report-service searchParams from the form values, following the old searchForm.search():
  *  - display-only fields are not sent, "All" / empty values are skipped
@@ -123,7 +147,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *  - boundarylist sends the locality code array
  * Returns { searchParams, error } where error is a localisation key when validation fails.
  */
-export const buildSearchParams = ({ formData = {}, searchFields = [], moduleName, reportName }) => {
+export const buildSearchParams = ({ formData = {}, searchFields = [], moduleName, reportName, emailEnabledReports = [] }) => {
   const searchParams = [];
   const fieldByName = {};
   searchFields.forEach((f) => (fieldByName[f.name] = f));
@@ -180,13 +204,15 @@ export const buildSearchParams = ({ formData = {}, searchFields = [], moduleName
   if (typeof from === "number" && typeof to === "number" && to < from) {
     return { searchParams, error: "REPORT_SEARCHFORM_DATE_GREATER" };
   }
-  // Old rule: PT ReceiptRegister_V2 allows at most 7 days
+  // Old rule: PT ReceiptRegister_V2 shows at most 7 days on screen (ranges over MAX_INLINE_DAYS are emailed instead
+  // when the report is in the MDMS EmailEnabledReports list)
   if (
     moduleName === "rainmaker-pt" &&
     reportName === "ReceiptRegister_V2" &&
     typeof from === "number" &&
     typeof to === "number" &&
-    (to - from) / DAY_MS > 7
+    (to - from) / DAY_MS > 7 &&
+    !(isEmailEnabledReport(reportName, emailEnabledReports) && getDateRangeDays(formData) > MAX_INLINE_DAYS)
   ) {
     return { searchParams, error: "COMMON_MANDATORY_SEVEN_ERROR" };
   }

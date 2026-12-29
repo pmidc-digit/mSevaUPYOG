@@ -58,6 +58,11 @@ public class ReceiptServiceV2 {
 
 
 	public void updateDemandFromReceipt(BillRequestV2 billReq, Boolean isReceiptCancellation) {
+		updateDemandFromReceipt(billReq, isReceiptCancellation, false, false);
+	}
+
+	public void updateDemandFromReceipt(BillRequestV2 billReq, Boolean isReceiptCancellation,
+			boolean reconcileIfUnsettled, boolean alreadyBackUpdated) {
 
 		if (billReq == null || billReq != null && CollectionUtils.isEmpty(billReq.getBills())) {
 
@@ -74,7 +79,11 @@ public class ReceiptServiceV2 {
 		});
 
 
-		updateDemandFromBill(billReq,demandIds, isReceiptCancellation);
+		updateDemandFromBill(billReq, demandIds, isReceiptCancellation, reconcileIfUnsettled, alreadyBackUpdated);
+	}
+
+	public void updateDemandFromBill(BillRequestV2 billRequest, Set<String> demandIds, Boolean isReceiptCancellation) {
+		updateDemandFromBill(billRequest, demandIds, isReceiptCancellation, false, false);
 	}
 
 	/**
@@ -85,7 +94,8 @@ public class ReceiptServiceV2 {
 	 * @param isReceiptCancellation
 	 * @return
 	 */
-	public void updateDemandFromBill(BillRequestV2 billRequest,Set<String> demandIds, Boolean isReceiptCancellation) {
+	public void updateDemandFromBill(BillRequestV2 billRequest, Set<String> demandIds, Boolean isReceiptCancellation,
+			boolean reconcileIfUnsettled, boolean alreadyBackUpdated) {
 
 		List<BillV2> bills = billRequest.getBills();
 		String tenantId = bills.get(0).getTenantId();
@@ -101,34 +111,50 @@ public class ReceiptServiceV2 {
 		Map<String, Demand> demandIdMap = demandsToBeUpdated.stream().collect(Collectors.toMap(Demand::getId, Function.identity()));
 		DocumentContext mdmsData = getTaxHeadMaster(tenantId,billRequest.getRequestInfo());
 
+		boolean safeReconcileMode = reconcileIfUnsettled && !Boolean.TRUE.equals(isReceiptCancellation);
+		Set<String> modifiedDemandIds = new HashSet<>();
+
 		for (BillV2 bill : bills) {
 			String advanceTaxhead = getAdvanceTaxhead(bill.getBusinessService(), mdmsData);
 			mapOfBillIdAndStatus.put(bill.getId(), bill.getStatus().toString());
 			for (BillDetailV2 billDetail : bill.getBillDetails()) {
 				Demand demand = demandIdMap.get(billDetail.getDemandId());
 				if (demand != null) {
-					updateDemandFromBillDetail(billDetail, demand, isReceiptCancellation, advanceTaxhead);
+					boolean changed = updateDemandFromBillDetail(billDetail, demand, isReceiptCancellation,
+							advanceTaxhead, safeReconcileMode, alreadyBackUpdated);
+					if (changed) {
+						modifiedDemandIds.add(demand.getId());
+					}
 				} else {
 					log.warn("Demand not found in demandIdMap for demandId: {}", billDetail.getDemandId());
 				}
 			}
 		}
 
-		String paymentId = util.getValueFromAdditionalDetailsForKey(bills.get(0).getAdditionalDetails(),
-				Constants.PAYMENT_ID_KEY);
+		List<Demand> effectiveDemands = safeReconcileMode
+				? demandsToBeUpdated.stream().filter(d -> modifiedDemandIds.contains(d.getId())).collect(Collectors.toList())
+				: demandsToBeUpdated;
 
-		PaymentBackUpdateAudit paymentBackUpdateAudit = PaymentBackUpdateAudit.builder()
-				.isReceiptCancellation(isReceiptCancellation)
-				.isBackUpdateSucces(true)
-				.paymentId(paymentId)
-				.build();
-		
-		DemandRequest demandRequest = DemandRequest.builder()
-				.requestInfo(billRequest.getRequestInfo())
-				.demands(demandsToBeUpdated)
-				.build();
-		
-		demandService.updateAsync(demandRequest, paymentBackUpdateAudit);
+		if (!CollectionUtils.isEmpty(effectiveDemands)) {
+			String paymentId = util.getValueFromAdditionalDetailsForKey(bills.get(0).getAdditionalDetails(),
+					Constants.PAYMENT_ID_KEY);
+
+			PaymentBackUpdateAudit paymentBackUpdateAudit = PaymentBackUpdateAudit.builder()
+					.isReceiptCancellation(isReceiptCancellation)
+					.isBackUpdateSucces(true)
+					.paymentId(paymentId)
+					.skipConsumerWideBillPaidUpdate(safeReconcileMode)
+					.build();
+
+			DemandRequest demandRequest = DemandRequest.builder()
+					.requestInfo(billRequest.getRequestInfo())
+					.demands(effectiveDemands)
+					.build();
+
+			demandService.updateAsync(demandRequest, paymentBackUpdateAudit);
+		} else {
+			log.info("No unsettled demand details required update during reconciliation; syncing bill statuses only.");
+		}
 
 		for (BillV2 bill : bills) {
 			try {
@@ -145,21 +171,23 @@ public class ReceiptServiceV2 {
 	 * 
 	 * @param billDetail
 	 */
-	private void updateDemandFromBillDetail(BillDetailV2 billDetail, Demand demand, Boolean isRecieptCancellation, String advanceTaxHead) {
+	private boolean updateDemandFromBillDetail(BillDetailV2 billDetail, Demand demand, Boolean isRecieptCancellation,
+			String advanceTaxHead, boolean safeReconcileMode, boolean alreadyBackUpdated) {
 
 		if(billDetail.getAmount().compareTo(BigDecimal.ZERO) != 0 
 				&& billDetail.getAmountPaid().compareTo(BigDecimal.ZERO) == 0)
-			return; 
+			return false; 
 		
 		Map<String, List<DemandDetail>> taxHeadCodeDemandDetailgroup = demand.getDemandDetails().stream()
 				.collect(Collectors.groupingBy(DemandDetail::getTaxHeadMasterCode));
 
+		boolean anyUpdated = false;
 		for (BillAccountDetailV2 billAccDetail : billDetail.getBillAccountDetails()) {
 
 			/* Ignoring billaccount details with no taxhead codes
 			 * to avoid saving collection only information
 			 */ 
-			if(null == billAccDetail.getTaxHeadCode()) return;
+			if(null == billAccDetail.getTaxHeadCode()) return anyUpdated;
 			
 			List<DemandDetail> currentDetails = taxHeadCodeDemandDetailgroup.get(billAccDetail.getTaxHeadCode());
 					
@@ -175,15 +203,27 @@ public class ReceiptServiceV2 {
 			 */
 			if (length == 1) {
 
-				updateSingleDemandDetail(currentDetails.get(0), billAccDetail, isRecieptCancellation, advanceTaxHead);
+				if (updateSingleDemandDetail(currentDetails.get(0), billAccDetail, isRecieptCancellation,
+						advanceTaxHead, safeReconcileMode, alreadyBackUpdated)) {
+					anyUpdated = true;
+				}
 			}
 			/*
 			 * if multiple demandDetails point to one BillAccountDetial
 			 */
 			else if (length > 1) {
 
-				updateMultipleDemandDetails(currentDetails, billAccDetail, isRecieptCancellation);
+				if (updateMultipleDemandDetails(currentDetails, billAccDetail, isRecieptCancellation,
+						safeReconcileMode, alreadyBackUpdated)) {
+					anyUpdated = true;
+				}
 			} else {
+
+				if (safeReconcileMode && alreadyBackUpdated) {
+					log.info("Skipping duplicate advance detail creation during reconciliation for taxHeadCode={}",
+							billAccDetail.getTaxHeadCode());
+					continue;
+				}
 
 				/*
 				 * if no demand detail found for the corresponding billAccountDetail 
@@ -198,8 +238,10 @@ public class ReceiptServiceV2 {
 						.build();
 				
 				demand.getDemandDetails().add(newAdvanceDetail);
+				anyUpdated = true;
 			}
 		}
+		return anyUpdated;
 	}
 
 	
@@ -213,19 +255,49 @@ public class ReceiptServiceV2 {
 	 *                              
 	 * @param isRecieptCancellation if the call is made for payment or cancellation
 	 */
-	private void updateSingleDemandDetail(DemandDetail currentDetail, BillAccountDetailV2 billAccDetail,
-			Boolean isRecieptCancellation, String advanceTaxHead) {
+	private boolean updateSingleDemandDetail(DemandDetail currentDetail, BillAccountDetailV2 billAccDetail,
+			Boolean isRecieptCancellation, String advanceTaxHead, boolean safeReconcileMode,
+			boolean alreadyBackUpdated) {
 		
-		BigDecimal oldCollectedAmount = currentDetail.getCollectionAmount();
-		BigDecimal newAmount = billAccDetail.getAdjustedAmount();
+		BigDecimal oldCollectedAmount = currentDetail.getCollectionAmount() != null
+				? currentDetail.getCollectionAmount() : BigDecimal.ZERO;
+		BigDecimal newAmount = billAccDetail.getAdjustedAmount() != null
+				? billAccDetail.getAdjustedAmount() : BigDecimal.ZERO;
 
-		if(advanceTaxHead!=null && billAccDetail.getTaxHeadCode().equalsIgnoreCase(advanceTaxHead))
+		boolean isAdvance = advanceTaxHead != null && billAccDetail.getTaxHeadCode().equalsIgnoreCase(advanceTaxHead);
+		if (safeReconcileMode && !Boolean.TRUE.equals(isRecieptCancellation)) {
+			if (isAdvance && alreadyBackUpdated) {
+				return false;
+			}
+			BigDecimal taxAmount = currentDetail.getTaxAmount() != null ? currentDetail.getTaxAmount() : BigDecimal.ZERO;
+			if (!isAdvance && taxAmount.compareTo(BigDecimal.ZERO) > 0) {
+				BigDecimal remaining = taxAmount.subtract(oldCollectedAmount);
+				if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+					return false;
+				}
+				if (oldCollectedAmount.compareTo(newAmount) >= 0) {
+					return false;
+				}
+				BigDecimal toAdd = newAmount.min(remaining);
+				if (toAdd.compareTo(BigDecimal.ZERO) <= 0) {
+					return false;
+				}
+				currentDetail.setCollectionAmount(oldCollectedAmount.add(toAdd));
+				return true;
+			}
+			if (oldCollectedAmount.compareTo(taxAmount) == 0) {
+				return false;
+			}
+		}
+
+		if (isAdvance)
 			currentDetail.setTaxAmount(billAccDetail.getAmount().add(oldCollectedAmount));
 
 		if (isRecieptCancellation)
 			currentDetail.setCollectionAmount(oldCollectedAmount.subtract(newAmount));
 		else
 			currentDetail.setCollectionAmount(oldCollectedAmount.add(newAmount));
+		return true;
 	}
 	
 	
@@ -236,15 +308,30 @@ public class ReceiptServiceV2 {
 	 * @param billAccDetail the bill account detail with the paid-amount/Adjusted amount
 	 * @param isRecieptCancellation to identify if the method call is for payment or cancellation
 	 */
-	private void updateMultipleDemandDetails(List<DemandDetail> demandDetails, BillAccountDetailV2 billAccDetail,
-			Boolean isRecieptCancellation) {
+	private boolean updateMultipleDemandDetails(List<DemandDetail> demandDetails, BillAccountDetailV2 billAccDetail,
+			Boolean isRecieptCancellation, boolean safeReconcileMode, boolean alreadyBackUpdated) {
 
 		BigDecimal amtPaid = billAccDetail.getAdjustedAmount();
 
-		if (!isRecieptCancellation)
+		if (!isRecieptCancellation) {
+			if (safeReconcileMode && amtPaid != null) {
+				BigDecimal alreadyCollected = BigDecimal.ZERO;
+				for (DemandDetail detail : demandDetails) {
+					if (detail.getTaxAmount() != null && detail.getTaxAmount().compareTo(BigDecimal.ZERO) > 0
+							&& detail.getCollectionAmount() != null) {
+						alreadyCollected = alreadyCollected.add(detail.getCollectionAmount());
+					}
+				}
+				amtPaid = amtPaid.subtract(alreadyCollected);
+				if (amtPaid.compareTo(BigDecimal.ZERO) <= 0) {
+					return false;
+				}
+			}
 			updateDetailsForPayment(demandDetails, amtPaid);
-		else
+		} else {
 			updateDetailsForCancellation(demandDetails, amtPaid);
+		}
+		return true;
 
 	}
 

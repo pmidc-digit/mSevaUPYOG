@@ -150,8 +150,9 @@ public class BillingServiceConsumer {
 		
 		try {
 
-			setBillRequestFromPayment(consumerRecord, billReq, isReceiptCancellation);
-			receiptServiceV2.updateDemandFromReceipt(billReq, isReceiptCancellation);
+			boolean[] reconcileState = setBillRequestFromPayment(consumerRecord, billReq, isReceiptCancellation);
+			receiptServiceV2.updateDemandFromReceipt(billReq, isReceiptCancellation,
+					reconcileState[0], reconcileState[1]);
 			
 		} catch (JsonProcessingException | IllegalArgumentException e) {
 
@@ -176,7 +177,7 @@ public class BillingServiceConsumer {
 	 * @param consumerRecord
 	 * @throws JsonProcessingException 
 	 */
-	private void setBillRequestFromPayment(Map<String, Object> consumerRecord, BillRequestV2 billReq, boolean isReceiptCancelled) throws JsonProcessingException {
+	private boolean[] setBillRequestFromPayment(Map<String, Object> consumerRecord, BillRequestV2 billReq, boolean isReceiptCancelled) throws JsonProcessingException {
 		
 		DocumentContext context = null;
 		
@@ -189,13 +190,26 @@ public class BillingServiceConsumer {
 		RequestInfo requestInfo = objectMapper.convertValue(context.read("$.RequestInfo"), RequestInfo.class);
 		billReq.setBills(bills);
 		billReq.setRequestInfo(requestInfo);
+
+		boolean reconcileIfUnsettled = false;
+		try {
+			Object flagVal = context.read("$.Payment.additionalDetails.reconcileIfUnsettled");
+			if (flagVal instanceof Boolean) {
+				reconcileIfUnsettled = (Boolean) flagVal;
+			} else if (flagVal != null) {
+				reconcileIfUnsettled = Boolean.parseBoolean(flagVal.toString());
+			}
+		} catch (Exception ignored) {
+			reconcileIfUnsettled = false;
+		}
+		boolean safeReconcileMode = reconcileIfUnsettled && !isReceiptCancelled;
 		
 		/* payment value is set in zeroth index of bills
 		 * 
 		 * additionaldetail info from bill is not needed, so setting new value
 		 */
 		bills.get(0).setAdditionalDetails(util.setValuesAndGetAdditionalDetails(null, Constants.PAYMENT_ID_KEY, paymentId));
-		validatePaymentForDuplicateUpdates(isReceiptCancelled, paymentId);
+		boolean alreadyBackUpdated = validatePaymentForDuplicateUpdates(isReceiptCancelled, paymentId, safeReconcileMode);
 
 		for (int i = 0; i < bills.size(); i++) {
 			
@@ -213,6 +227,7 @@ public class BillingServiceConsumer {
 				bill.setStatus(org.egov.demand.model.BillV2.BillStatus.PAID);
 			}
 		}
+		return new boolean[] { safeReconcileMode, alreadyBackUpdated };
 	}
 
 	/**
@@ -221,7 +236,8 @@ public class BillingServiceConsumer {
 	 * @param isReceiptCancelled
 	 * @param paymentId
 	 */
-	private void validatePaymentForDuplicateUpdates(boolean isReceiptCancelled, String paymentId) {
+	private boolean validatePaymentForDuplicateUpdates(boolean isReceiptCancelled, String paymentId,
+			boolean allowReconcileIfAlreadyUpdated) {
 
 		PaymentBackUpdateAudit backUpdateAuditCriteria = PaymentBackUpdateAudit.builder()
 				.isReceiptCancellation(isReceiptCancelled)
@@ -232,10 +248,16 @@ public class BillingServiceConsumer {
 		String paymentIdFromDb = demandRepository
 				.searchPaymentBackUpdateAudit(backUpdateAuditCriteria);
 		
-		if (null != paymentIdFromDb && paymentIdFromDb.equalsIgnoreCase(paymentId))
+		if (null != paymentIdFromDb && paymentIdFromDb.equalsIgnoreCase(paymentId)) {
+			if (allowReconcileIfAlreadyUpdated) {
+				log.info("Allowing verified demand reconciliation for already back-updated paymentId={}", paymentId);
+				return true;
+			}
 			throw new CustomException("EGBS_PAYMENT_BACKUPDATE_ERROR",
 					"Duplicate Payment object received for back update with payment-id : " + paymentId
 							+ ", payment already updated to demands");
+		}
+		return false;
 	}
 	
 	/**

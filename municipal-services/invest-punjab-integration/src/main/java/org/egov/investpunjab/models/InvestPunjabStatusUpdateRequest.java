@@ -31,4 +31,7 @@ public class InvestPunjabStatusUpdateRequest {
 
     @JsonProperty("serviceCode")
     private Integer serviceCode; // e.g. 6, 7, 8
+
+    @JsonProperty("auditBy")
+    private String auditBy;
 }

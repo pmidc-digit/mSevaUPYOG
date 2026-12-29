@@ -32,6 +32,7 @@ public class InvestPunjabStatusService {
     private final InvestPunjabKafkaProducer kafkaProducer;
     private final RestTemplate restTemplate;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private final org.egov.investpunjab.repository.InvestPunjabStatusReadRepository statusReadRepository;
 
     private static final DateTimeFormatter REQUIRED_DATE_FORMAT =
             DateTimeFormatter.ofPattern(InvestPunjabConstants.DATE_TIME_FORMAT);
@@ -43,12 +44,14 @@ public class InvestPunjabStatusService {
                                      InvestPunjabConfiguration config,
                                      InvestPunjabKafkaProducer kafkaProducer,
                                      RestTemplate restTemplate,
-                                     com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+                                     com.fasterxml.jackson.databind.ObjectMapper objectMapper,
+                                     org.egov.investpunjab.repository.InvestPunjabStatusReadRepository statusReadRepository) {
         this.tokenService = tokenService;
         this.config = config;
         this.kafkaProducer = kafkaProducer;
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
+        this.statusReadRepository = statusReadRepository;
     }
 
     /**
@@ -109,6 +112,7 @@ public class InvestPunjabStatusService {
             }
 
             long durationMs = System.currentTimeMillis() - startTime;
+            persistSafely(request, response, null);
 
             if (response != null && Boolean.TRUE.equals(response.getStatus())) {
                 log.info("Successfully updated status on Invest Punjab for iPin: {}. Time: {}ms",
@@ -129,6 +133,7 @@ public class InvestPunjabStatusService {
                 String freshToken = tokenService.forceRefreshToken();
                 InvestPunjabStatusUpdateResponse retryResponse = executeStatusUpdateApi(url, freshToken, payload);
                 long durationMs = System.currentTimeMillis() - startTime;
+                persistSafely(request, retryResponse, null);
                 if (retryResponse != null && Boolean.TRUE.equals(retryResponse.getStatus())) {
                     publishSuccessEvent(eventId, request, retryResponse, durationMs);
                     return retryResponse;
@@ -140,6 +145,7 @@ public class InvestPunjabStatusService {
             } catch (Exception retryEx) {
                 long durationMs = System.currentTimeMillis() - startTime;
                 log.error("Retry failed for status update", retryEx);
+                persistSafely(request, null, retryEx.getMessage());
                 publishFailureEvent(eventId, request, null, retryEx.getMessage(), InvestPunjabConstants.IPBF101, durationMs);
                 return InvestPunjabStatusUpdateResponse.builder()
                         .status(false)
@@ -150,6 +156,7 @@ public class InvestPunjabStatusService {
         } catch (Exception ex) {
             long durationMs = System.currentTimeMillis() - startTime;
             log.error("Exception calling Invest Punjab status update API", ex);
+            persistSafely(request, null, ex.getMessage());
             publishFailureEvent(eventId, request, null, ex.getMessage(), InvestPunjabConstants.IPBF110, durationMs);
             return InvestPunjabStatusUpdateResponse.builder()
                     .status(false)
@@ -187,12 +194,14 @@ public class InvestPunjabStatusService {
 
             if (StringUtils.isNotBlank(rawBody)) {
                 InvestPunjabStatusUpdateResponse parsed = objectMapper.readValue(rawBody, InvestPunjabStatusUpdateResponse.class);
+                parsed.setRawResponse(rawBody);
                 log.debug("DEBUG Parsed Status Response: status={}, msg={}, code={}",
                         parsed.getStatus(), parsed.getMsg(), parsed.getErrorCode());
                 return parsed;
             }
         } catch (HttpClientErrorException ce) {
             long callDuration = System.currentTimeMillis() - callStart;
+            String errBody = ce.getResponseBodyAsString();
             log.error("\n==================== [INVEST PUNJAB STATUS UPDATE - HTTP ERROR] ====================\n" +
                     "URL         : {}\n" +
                     "HTTP Status : {}\n" +
@@ -202,10 +211,12 @@ public class InvestPunjabStatusService {
                     url,
                     ce.getRawStatusCode(),
                     callDuration,
-                    ce.getResponseBodyAsString());
-            log.debug("DEBUG Invest Punjab HTTP Error Body: {}", ce.getResponseBodyAsString());
+                    errBody);
+            log.debug("DEBUG Invest Punjab HTTP Error Body: {}", errBody);
             try {
-                return objectMapper.readValue(ce.getResponseBodyAsString(), InvestPunjabStatusUpdateResponse.class);
+                InvestPunjabStatusUpdateResponse errParsed = objectMapper.readValue(errBody, InvestPunjabStatusUpdateResponse.class);
+                errParsed.setRawResponse(errBody);
+                return errParsed;
             } catch (Exception ignored) {}
             throw ce;
         } catch (Exception ex) {
@@ -214,6 +225,21 @@ public class InvestPunjabStatusService {
         }
 
         return null;
+    }
+
+    private void persistSafely(InvestPunjabStatusUpdateRequest request,
+                               InvestPunjabStatusUpdateResponse response,
+                               String fallbackError) {
+        try {
+            String rawResponse = (response != null && StringUtils.isNotBlank(response.getRawResponse()))
+                    ? response.getRawResponse()
+                    : (StringUtils.isNotBlank(fallbackError) ? fallbackError : "NO_RESPONSE");
+            kafkaProducer.pushPersistEvent(request, rawResponse);
+        } catch (Exception persistEx) {
+            String iPin = (request != null && request.getPayload() != null) ? request.getPayload().getIPin() : "unknown";
+            log.warn("Failed to publish persist event for iPin: {} (non-blocking): {}",
+                    iPin, persistEx.getMessage());
+        }
     }
 
     private void normalizePayload(InvestPunjabStatusUpdatePayload payload) {
@@ -277,14 +303,34 @@ public class InvestPunjabStatusService {
         if (payload.getAppActionLogId() == null) {
             payload.setAppActionLogId(1);
         }
-        if (payload.getProcessDays() == null) {
-            payload.setProcessDays(0);
-        }
         if (payload.getActionSlno() == null) {
             payload.setActionSlno(1);
         }
-        if (payload.getTotalActionsOnApplication() == null) {
+        enrichActionAndProcessMetrics(payload);
+    }
+
+    private void enrichActionAndProcessMetrics(InvestPunjabStatusUpdatePayload payload) {
+        org.egov.investpunjab.repository.InvestPunjabStatusReadRepository.ExistingStatusMetrics metrics =
+                statusReadRepository.findMetricsByIPinAndAppId(payload.getIPin(), payload.getAppId());
+        if (metrics == null) {
             payload.setTotalActionsOnApplication(1);
+            payload.setProcessDays(0);
+            return;
+        }
+
+        int prevActions = metrics.getTotalActionsOnApplication() != null
+                ? metrics.getTotalActionsOnApplication()
+                : 1;
+        payload.setTotalActionsOnApplication(prevActions + 1);
+
+        if (metrics.getCreatedTime() != null && metrics.getCreatedTime() > 0) {
+            LocalDate createdDate = java.time.Instant.ofEpochMilli(metrics.getCreatedTime())
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate();
+            long days = Math.max(0L, java.time.temporal.ChronoUnit.DAYS.between(createdDate, LocalDate.now()));
+            payload.setProcessDays((int) days);
+        } else {
+            payload.setProcessDays(0);
         }
     }
 

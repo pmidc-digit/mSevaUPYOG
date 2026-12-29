@@ -967,7 +967,7 @@ const BpaApplicationDetail = () => {
       );
       const colHeaders = tableHeader?.map((h) => t(h.name));
       const preComputedBlocks = (data?.edcrDetails?.planDetail?.blocks || []).map((block, i) => ({
-        subOccupancy: getSubOccupancyValues(i, data?.applicationData, t),
+        subOccupancy: getSubOccupancyValues(i, data?.applicationData, t, block),
         floors: getFloorData(block, t), // returns [{Floor, Level, Occupancy, BuildupArea, Deduction, FloorArea}] + totals row
       }));
       acknowledgementData.details = acknowledgementData?.details.map((d) =>
@@ -2040,6 +2040,10 @@ const BpaApplicationDetail = () => {
     workflowDetails?.data?.nextActions?.filter((e) => {
       return e.roles?.includes(getOBPSRoles) || !e.roles;
     });
+
+  if (Digit?.Utils?.obps?.filterForwardWhenApprovePresent) {
+    actions = Digit.Utils.obps.filterForwardWhenApprovePresent(actions);
+  }
 
   console.log("actions====", actions);
   console.log("userRoles====", userRoles);

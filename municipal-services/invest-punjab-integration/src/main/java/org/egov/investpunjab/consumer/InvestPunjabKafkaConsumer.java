@@ -221,6 +221,7 @@ public class InvestPunjabKafkaConsumer {
                     .tenantId(tenantId)
                     .serviceType(InvestPunjabConstants.SERVICE_TRADE_LICENSE)
                     .serviceCode(InvestPunjabConstants.SERVICE_CODE_REGISTRATION)
+                    .auditBy(extractAuditUser(requestInfoNode))
                     .payload(payload)
                     .build();
 
@@ -279,19 +280,20 @@ public class InvestPunjabKafkaConsumer {
                 return;
             }
 
+            JsonNode requestInfoNode = root.has("RequestInfo") ? root.get("RequestInfo") : root.get("requestInfo");
             if (connectionNode.isArray()) {
                 for (JsonNode node : connectionNode) {
-                    processWaterConnectionNode(node);
+                    processWaterConnectionNode(node, requestInfoNode);
                 }
             } else {
-                processWaterConnectionNode(connectionNode);
+                processWaterConnectionNode(connectionNode, requestInfoNode);
             }
         } catch (Exception e) {
             log.error("Error parsing Water Connection event in Invest Punjab consumer: {}", e.getMessage(), e);
         }
     }
 
-    private void processWaterConnectionNode(JsonNode connection) {
+    private void processWaterConnectionNode(JsonNode connection, JsonNode requestInfoNode) {
         try {
             JsonNode additionalDetails = connection.has("additionalDetails") ? connection.get("additionalDetails")
                     : connection.get("additionalDetail");
@@ -352,6 +354,7 @@ public class InvestPunjabKafkaConsumer {
                     .tenantId(tenantId)
                     .serviceType(InvestPunjabConstants.SERVICE_WATER_CONNECTION)
                     .serviceCode(InvestPunjabConstants.SERVICE_CODE_REGISTRATION)
+                    .auditBy(extractAuditUser(requestInfoNode))
                     .payload(payload)
                     .build();
 
@@ -388,19 +391,20 @@ public class InvestPunjabKafkaConsumer {
 
             if (connectionNode == null) return;
 
+            JsonNode requestInfoNode = root.has("RequestInfo") ? root.get("RequestInfo") : root.get("requestInfo");
             if (connectionNode.isArray()) {
                 for (JsonNode node : connectionNode) {
-                    processSewerageConnectionNode(node);
+                    processSewerageConnectionNode(node, requestInfoNode);
                 }
             } else {
-                processSewerageConnectionNode(connectionNode);
+                processSewerageConnectionNode(connectionNode, requestInfoNode);
             }
         } catch (Exception e) {
             log.error("Error parsing Sewerage Connection event in Invest Punjab consumer: {}", e.getMessage(), e);
         }
     }
 
-    private void processSewerageConnectionNode(JsonNode connection) {
+    private void processSewerageConnectionNode(JsonNode connection, JsonNode requestInfoNode) {
         try {
             JsonNode additionalDetails = connection.has("additionalDetails") ? connection.get("additionalDetails")
                     : connection.get("additionalDetail");
@@ -458,6 +462,7 @@ public class InvestPunjabKafkaConsumer {
                     .tenantId(tenantId)
                     .serviceType(InvestPunjabConstants.SERVICE_SEWER_CONNECTION)
                     .serviceCode(InvestPunjabConstants.SERVICE_CODE_REGISTRATION)
+                    .auditBy(extractAuditUser(requestInfoNode))
                     .payload(payload)
                     .build();
 
@@ -532,5 +537,22 @@ public class InvestPunjabKafkaConsumer {
         return (StringUtils.isNotBlank(applicationNumber) && !"null".equalsIgnoreCase(applicationNumber.trim()))
                 ? applicationNumber.trim()
                 : "1";
+    }
+
+    private String extractAuditUser(JsonNode requestInfoNode) {
+        if (requestInfoNode != null && !requestInfoNode.isNull()) {
+            JsonNode userInfo = requestInfoNode.has("userInfo") ? requestInfoNode.get("userInfo") : null;
+            if (userInfo != null && !userInfo.isNull()) {
+                String uuid = extractFieldCaseInsensitive(userInfo, "uuid");
+                if (StringUtils.isNotBlank(uuid)) {
+                    return uuid.trim();
+                }
+                String id = extractFieldCaseInsensitive(userInfo, "id");
+                if (StringUtils.isNotBlank(id)) {
+                    return id.trim();
+                }
+            }
+        }
+        return "invest-punjab-integration";
     }
 }

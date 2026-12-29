@@ -24,4 +24,7 @@ public class InvestPunjabStatusUpdateResponse {
     @JsonProperty("ErrorCode")
     @JsonAlias({"errorCode", "errorId", "ErrorId", "code", "statusCode", "statuscode"})
     private String errorCode;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String rawResponse;
 }

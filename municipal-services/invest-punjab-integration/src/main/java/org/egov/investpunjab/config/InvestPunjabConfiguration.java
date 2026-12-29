@@ -20,6 +20,9 @@ public class InvestPunjabConfiguration {
     @Value("${kafka.topics.invest.punjab.status.error:${kafka.topics.pdc.status.error:invest-punjab-status-error}}")
     private String kafkaTopicsStatusError;
 
+    @Value("${kafka.topics.invest.punjab.status.persist:save-invest-punjab-status}")
+    private String kafkaTopicsStatusPersist;
+
     // Trade License (TL) Municipal Topics
     @Value("${kafka.topics.tl.save:save-tl-tradelicense}")
     private String kafkaTopicsTlSave;

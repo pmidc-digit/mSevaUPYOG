@@ -120,6 +120,7 @@ public class WorkflowIntegrator {
       }
     } catch (Exception ex) {
       log.error("Workflow transition failed for bookingNo={} action={}", booking.getBookingNo(), action, ex);
+      throw ex;
     }
     return null;
   }

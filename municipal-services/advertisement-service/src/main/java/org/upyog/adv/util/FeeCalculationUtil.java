@@ -48,9 +48,12 @@ public class FeeCalculationUtil {
             }
         }
 
-        // Check financial year
-        if (feeRate.getFromFY() != null && !feeRate.getFromFY().equals(currentFY)) {
-            return false;
+        // 2. Check financial year (currentStartYear >= fromStartYear)
+        if (feeRate.getFromFY() != null && currentFY != null) {
+            int fromStartYear = Integer.parseInt(feeRate.getFromFY().split("-")[0]);
+            int currentStartYear = Integer.parseInt(currentFY.split("-")[0]);
+
+            return currentStartYear >= fromStartYear;
         }
 
         return true;

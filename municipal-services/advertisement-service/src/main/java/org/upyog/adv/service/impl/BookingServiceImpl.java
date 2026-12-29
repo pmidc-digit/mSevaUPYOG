@@ -106,12 +106,11 @@ public class BookingServiceImpl implements BookingService {
 					&& StringUtils.isNotBlank(bookingRequest.getBookingApplication().getWorkflow().getAction())) {
 				String nextStatus = workflowIntegrator.transition(bookingRequest.getRequestInfo(), bookingRequest.getBookingApplication(),
 						bookingRequest.getBookingApplication().getWorkflow().getAction());
-				if (StringUtils.isNotBlank(nextStatus)) {
-					bookingRequest.getBookingApplication().setBookingStatus(nextStatus);
-				}
+				bookingRequest.getBookingApplication().setBookingStatus(nextStatus);
 			}
 		} catch (Exception ex) {
-			log.error("Workflow initiation failed for booking {}", bookingRequest.getBookingApplication().getBookingNo(), ex);
+//			log.error("Workflow initiation failed for booking {}", bookingRequest.getBookingApplication().getBookingNo(), ex);
+			throw new CustomException("WORKFLOW_UPDATE_FAILED","Unable to update workflow of the booking");
 		}
 
 
@@ -449,6 +448,11 @@ public class BookingServiceImpl implements BookingService {
 				.filter(responseSlot -> isSlotMatching(responseSlot, timerDetail))
 				.findFirst()
 				.ifPresent(matchedSlot -> {
+					// A real booking always has priority over a timer row.
+				    if (BookingStatusEnum.BOOKED.toString().equals(matchedSlot.getSlotStaus())) {
+				    	log.info("Slot is already BOOKED. Ignoring timer override for slot: {}",matchedSlot);
+				        return;
+				    }
 					boolean isCreatedByCurrentUser = timerDetail.getUuid().equals(requestInfo.getUserInfo().getUuid());
 					boolean existingBookingId = timerDetail.getBookingId() != null &&
 						timerDetail.getBookingId().equals(criteria.getBookingId());
@@ -659,20 +663,24 @@ public class BookingServiceImpl implements BookingService {
 		// If workflow action present, transition and set status from WF response
 		boolean usedWorkflow = false;
 		String workflowAction = null;
-		try {
-			if (workflowIntegrator != null
-					&& advertisementBookingRequest.getBookingApplication().getWorkflow() != null
-					&& StringUtils.isNotBlank(
-							advertisementBookingRequest.getBookingApplication().getWorkflow().getAction())) {
+		String nextStatus;
+		
+		Object bookingApplication = advertisementBookingRequest.getBookingApplication();
 
-				workflowAction = advertisementBookingRequest.getBookingApplication().getWorkflow().getAction();
-				
-				// Validate cancellation if CANCEL action is triggered
-				if ("CANCEL".equalsIgnoreCase(workflowAction) || "REQUEST_CANCELLATION".equalsIgnoreCase(workflowAction)) {
-					bookingValidator.validateCancellation(advertisementBookingRequest);
-				}
+		if (workflowIntegrator != null
+				&& advertisementBookingRequest.getBookingApplication().getWorkflow() != null
+				&& StringUtils.isNotBlank(
+						advertisementBookingRequest.getBookingApplication().getWorkflow().getAction())) {
 
-				String nextStatus = workflowIntegrator.transition(advertisementBookingRequest.getRequestInfo(),
+			workflowAction = advertisementBookingRequest.getBookingApplication().getWorkflow().getAction();
+			
+			// Validate cancellation if CANCEL action is triggered
+			if ("CANCEL".equalsIgnoreCase(workflowAction) || "REQUEST_CANCELLATION".equalsIgnoreCase(workflowAction)) {
+				bookingValidator.validateCancellation(advertisementBookingRequest);
+			}
+
+			try {
+				nextStatus = workflowIntegrator.transition(advertisementBookingRequest.getRequestInfo(),
 						advertisementBookingRequest.getBookingApplication(),
 						workflowAction);
 				if("SUBMIT".equalsIgnoreCase(workflowAction)){
@@ -682,17 +690,6 @@ public class BookingServiceImpl implements BookingService {
 
 				}
 				
-				// Release slots and clean timers on cancellation
-				if ("CANCEL".equalsIgnoreCase(workflowAction) && StringUtils.isNotBlank(nextStatus) 
-						&& nextStatus.equals(BookingStatusEnum.CANCELLED.toString())) {
-					log.info("Releasing slots and cleaning timers for cancelled booking: " + bookingNo);
-					String bookingId = advertisementBookingRequest.getBookingApplication().getBookingId();
-					if (StringUtils.isNotBlank(bookingId) && advertisementBookingRequest.getBookingApplication().getCartDetails() != null) {
-						bookingRepository.deleteTimerEntriesForSlots(bookingId, 
-							advertisementBookingRequest.getBookingApplication().getCartDetails());
-					}
-				}
-
 				if (StringUtils.isNotBlank(nextStatus)) {
 					advertisementBookingRequest.getBookingApplication().setBookingStatus(nextStatus);
 					if (advertisementBookingRequest.getBookingApplication().getCartDetails() != null) {
@@ -701,12 +698,30 @@ public class BookingServiceImpl implements BookingService {
 					}
 					usedWorkflow = true;
 				}
+			} catch (CustomException ex) {
+		        throw ex;
+		    } catch (Exception ex) {
+				String message = ex.getMessage();
+//		    	log.error("Workflow transition on update failed for booking {}",bookingNo);
+		    	throw new CustomException("UPDATE_FAILED","Unable to update booking status: "+ message);
+		    }
+//		    	ex.getMessage() == 
+//		        log.error("Workflow transition on update failed for booking {}",bookingNo);
+//		        throw new CustomException("WORKFLOW_UPDATE_FAILED","Unable to update booking status");
+			
+		// Clean up only after successful cancellation transition
+		// Release slots and clean timers on cancellation
+		if ("CANCEL".equalsIgnoreCase(workflowAction) && StringUtils.isNotBlank(nextStatus) 
+				&& nextStatus.equals(BookingStatusEnum.CANCELLED.toString())) {
+			log.info("Releasing slots and cleaning timers for cancelled booking: " + bookingNo);
+			String bookingId = advertisementBookingRequest.getBookingApplication().getBookingId();
+			if (StringUtils.isNotBlank(bookingId) && advertisementBookingRequest.getBookingApplication().getCartDetails() != null) {
+				bookingRepository.deleteTimerEntriesForSlots(bookingId, 
+					advertisementBookingRequest.getBookingApplication().getCartDetails());
+				}
 			}
-		} catch (Exception ex) {
-			log.error("Workflow transition on update failed for booking {}", bookingNo, ex);
+
 		}
-
-
 
 		// Enrich (audit/payment date), and conditionally avoid overriding WF status
 		enrichmentService.enrichUpdateBookingRequest(advertisementBookingRequest, usedWorkflow ? null : status);

@@ -134,6 +134,12 @@ public class ApplicationProperties {
     @Value("${egov.services.billing_service.failedbackupdates:/billing-service/bill/v2/_failedbackupdates}")
     private String billingServiceFailedBackUpdates;
 
+    @Value("${egov.services.billing_service.demandsearch:/billing-service/demand/_search}")
+    private String billingServiceDemandSearch;
+
+    @Value("${egov.services.billing_service.unsettledpaidbills:/billing-service/bill/v2/_unsettledpaidbills}")
+    private String billingServiceUnsettledPaidBills;
+
     @Value("${kafka.topics.update.receipt.workflowdetails}")
     private String kafkaUpdateWorkFlowDetailsTopic;
 

@@ -23,4 +23,6 @@ public class PaymentBackUpdateAudit {
 
 	private Long lastModifiedTime;
 
+	private Boolean skipConsumerWideBillPaidUpdate;
+
 }

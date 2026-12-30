@@ -303,9 +303,22 @@ public class PaymentResettleService {
 		List<PaymentResettleDetailAudit> detailAudits = new ArrayList<>();
 
 		if (totalFound > 0) {
+			long tFetch = System.currentTimeMillis();
 			List<Payment> payments = paymentRepository.fetchPaymentsByIds(candidateIds, criteria.getTenantId());
+			log.info("Auto-resettle fetched {} payments in {} ms",
+					payments != null ? payments.size() : 0, System.currentTimeMillis() - tFetch);
+
+			long tBills = System.currentTimeMillis();
 			Map<String, Bill> prefetchedBills = prefetchBillsForPayments(requestInfo, payments);
+			log.info("Auto-resettle prefetchBills returned {} bills in {} ms",
+					prefetchedBills.size(), System.currentTimeMillis() - tBills);
+
+			long tDemands = System.currentTimeMillis();
 			Map<String, DemandDTO> prefetchedDemands = prefetchDemandsForPayments(requestInfo, payments);
+			log.info("Auto-resettle prefetchDemands returned {} demands in {} ms",
+					prefetchedDemands.size(), System.currentTimeMillis() - tDemands);
+
+			long tLoop = System.currentTimeMillis();
 
 			for (Payment payment : payments) {
 				String paymentId = payment.getId();
@@ -437,6 +450,8 @@ public class PaymentResettleService {
 							.build());
 				}
 			}
+			log.info("Auto-resettle loop finished in {} ms (resettled={}, skipped={}, failed={})",
+					System.currentTimeMillis() - tLoop, resettled, skipped, failed);
 		}
 
 		// Save batch audit summary and detail audits

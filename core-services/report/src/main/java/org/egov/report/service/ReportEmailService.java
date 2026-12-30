@@ -946,7 +946,7 @@ public class ReportEmailService {
                 .borderStyle(BorderStyle.THIN).borderColor("CBD5E1").set();
 
         writeSummaryRow(summary, 7, "Export Format", "XLSX (Microsoft Excel)");
-        writeSummaryRow(summary, 8, "Requested By", resolveRecipientDisplayName(requestInfo));
+        writeSummaryRow(summary, 8, "Requested By", resolveSenderDisplay(requestInfo));
         writeSummaryRow(summary, 9, "Generated At", generatedAt);
     }
 
@@ -1043,6 +1043,7 @@ public class ReportEmailService {
         User userInfo = requestInfo != null ? requestInfo.getUserInfo() : null;
         boolean isCitizen = isCitizenUser(userInfo);
         String userName = resolveRecipientDisplayName(requestInfo);
+        String sentBy = resolveSenderDisplay(requestInfo);
 
         String portalUrl = resolvePortalUrl(isCitizen);
         DateSpan span = extractDateSpan(reportRequest.getSearchParams());
@@ -1050,9 +1051,9 @@ public class ReportEmailService {
         String toDateStr = (span != null && span.toDate != null) ? span.toDate.toString() : "";
         String reportDisplayName = StringUtils.defaultIfBlank(reportDefinition.getReportName(), reportRequest.getReportName());
 
-        String subject = applyTemplatePlaceholders(subjectTemplate, userName, reportDisplayName,
+        String subject = applyTemplatePlaceholders(subjectTemplate, userName, sentBy, reportDisplayName,
                 fromDateStr, toDateStr, rowCount, portalUrl);
-        String body = applyTemplatePlaceholders(bodyTemplate, userName, reportDisplayName,
+        String body = applyTemplatePlaceholders(bodyTemplate, userName, sentBy, reportDisplayName,
                 fromDateStr, toDateStr, rowCount, portalUrl);
 
         List<EmailAttachment> inlineAttachments = null;
@@ -1089,6 +1090,7 @@ public class ReportEmailService {
 
     private String applyTemplatePlaceholders(String template,
                                              String userName,
+                                             String sentBy,
                                              String reportName,
                                              String fromDate,
                                              String toDate,
@@ -1096,6 +1098,7 @@ public class ReportEmailService {
                                              String portalUrl) {
         return StringUtils.defaultString(template)
                 .replace("{userName}", StringUtils.defaultString(userName))
+                .replace("{sentBy}", StringUtils.defaultString(sentBy))
                 .replace("{reportName}", StringUtils.defaultString(reportName))
                 .replace("{fromDate}", StringUtils.defaultString(fromDate))
                 .replace("{toDate}", StringUtils.defaultString(toDate))
@@ -1109,6 +1112,22 @@ public class ReportEmailService {
         return (userInfo != null && StringUtils.isNotBlank(userInfo.getName()))
                 ? userInfo.getName().trim()
                 : "mSeva User";
+    }
+
+    private String resolveSenderDisplay(RequestInfo requestInfo) {
+        User userInfo = requestInfo != null ? requestInfo.getUserInfo() : null;
+        if (userInfo == null) {
+            return "mSeva User";
+        }
+        String name = StringUtils.trimToNull(userInfo.getName());
+        String username = StringUtils.trimToNull(userInfo.getUserName());
+        if (name != null && username != null) {
+            return name.equalsIgnoreCase(username) ? name : name + " (" + username + ")";
+        }
+        if (name != null) {
+            return name;
+        }
+        return username != null ? username : "mSeva User";
     }
 
     private EmailAttachment loadLogoInlineAttachment() {

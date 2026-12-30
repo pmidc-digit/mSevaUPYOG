@@ -599,4 +599,48 @@ public class ReportEmailServiceTest {
                 argThat(k -> k != null && k.length() == 64),
                 eq("fs-xlsx-1"), eq("https://minio.local/pb.amritsar/report.xlsx"), eq(cached.getExpiresAt()));
     }
+
+    @Test
+    public void testSentByPlaceholderFormattingInBodyAndSummary() {
+        ReportDefinition def = new ReportDefinition();
+        def.setReportName("StateCollectionsReport");
+        def.setQuery("SELECT receipt FROM pt_receipts");
+        SourceColumn c1 = new SourceColumn();
+        c1.setName("receipt");
+        c1.setLabel("Receipt");
+        c1.setType(TypeEnum.STRING);
+        def.setSourceColumns(Collections.singletonList(c1));
+
+        when(reportDataHelper.fetchAndDecryptRows(any(), any(), any(), anyBoolean(), anyBoolean()))
+                .thenReturn(Collections.emptyList());
+        when(reportDataHelper.extractTabularRows(any(), any())).thenReturn(Collections.emptyList());
+        when(restTemplate.postForObject(contains("/localization/messages/v1/_search"), any(), eq(String.class)))
+                .thenReturn("{\"messages\":[{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Report {reportName}\"},{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"Dear User, Requested by {sentBy}.\"}]}");
+
+        // Case 1: Both name and userName present
+        ReportRequest reqBoth = requestWithDates("2026-01-01", "2026-01-05");
+        reqBoth.getRequestInfo().getUserInfo().setName("EMP Eleven");
+        reqBoth.getRequestInfo().getUserInfo().setUserName("emp11");
+        reportEmailService.generateAndSendReportEmailAsync(reqBoth, def, "PT", "auth-1", "routed@punjab.gov.in", "log-sent-1");
+
+        // Case 2: Only userName present
+        ReportRequest reqUserOnly = requestWithDates("2026-01-01", "2026-01-05");
+        reqUserOnly.getRequestInfo().getUserInfo().setName(null);
+        reqUserOnly.getRequestInfo().getUserInfo().setUserName("emp11");
+        reportEmailService.generateAndSendReportEmailAsync(reqUserOnly, def, "PT", "auth-1", "routed@punjab.gov.in", "log-sent-2");
+
+        // Case 3: Neither present -> fallback
+        ReportRequest reqNeither = requestWithDates("2026-01-01", "2026-01-05");
+        reqNeither.getRequestInfo().getUserInfo().setName(" ");
+        reqNeither.getRequestInfo().getUserInfo().setUserName(null);
+        reportEmailService.generateAndSendReportEmailAsync(reqNeither, def, "PT", "auth-1", "routed@punjab.gov.in", "log-sent-3");
+
+        ArgumentCaptor<EmailRequest> captor = ArgumentCaptor.forClass(EmailRequest.class);
+        verify(kafkaTemplate, times(3)).send(eq("org.egov.core.notification.email"), captor.capture());
+
+        List<EmailRequest> sent = captor.getAllValues();
+        assertEquals("Dear User, Requested by EMP Eleven (emp11).", sent.get(0).getEmail().getBody());
+        assertEquals("Dear User, Requested by emp11.", sent.get(1).getEmail().getBody());
+        assertEquals("Dear User, Requested by mSeva User.", sent.get(2).getEmail().getBody());
+    }
 }

@@ -261,14 +261,18 @@ public class PaymentResettleService {
 		int limit = (criteria.getLimit() != null && criteria.getLimit() > 0)
 				? criteria.getLimit() : 50;
 
-		log.info("Starting auto-resettlement check: lookback={} to {}, limit={}, maxRetries={}",
-				fromTime, toTime, limit, criteria.getMaxRetries());
+		boolean includeUnsettledPaidBills = Boolean.TRUE.equals(criteria.getIncludeUnsettledPaidBills());
+		log.info("Starting auto-resettlement check: lookback={} to {}, limit={}, maxRetries={}, includeUnsettledPaidBills={}",
+				fromTime, toTime, limit, criteria.getMaxRetries(), includeUnsettledPaidBills);
 
-		List<String> unsettledPaidBillIds = billingServiceRepository.fetchUnsettledPaidBillIds(
-				requestInfo, limit, fromTime, toTime,
-				criteria.getTenantId(), criteria.getBusinessService());
-		List<String> unsettledPaidPaymentIds = paymentRepository.fetchPaymentIdsByBillIds(
-				unsettledPaidBillIds, criteria.getTenantId(), criteria.getBusinessService());
+		List<String> unsettledPaidPaymentIds = Collections.emptyList();
+		if (includeUnsettledPaidBills) {
+			List<String> unsettledPaidBillIds = billingServiceRepository.fetchUnsettledPaidBillIds(
+					requestInfo, limit, fromTime, toTime,
+					criteria.getTenantId(), criteria.getBusinessService());
+			unsettledPaidPaymentIds = paymentRepository.fetchPaymentIdsByBillIds(
+					unsettledPaidBillIds, criteria.getTenantId(), criteria.getBusinessService());
+		}
 		List<String> failedBackUpdateIds = billingServiceRepository.fetchFailedBackUpdatePaymentIds(
 				requestInfo, limit * 2, criteria.getMaxRetries(), criteria.getFromTime(), criteria.getToTime());
 		List<String> recentCandidateIds = paymentRepository.fetchCandidatePaymentIdsForAutoResettle(

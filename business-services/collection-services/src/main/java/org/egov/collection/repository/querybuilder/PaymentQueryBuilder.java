@@ -317,10 +317,23 @@ public class PaymentQueryBuilder {
 	}
 
 	public String getPaymentSearchQuery(List<String> ids, Map<String, Object> preparedStatementValues) {
+		return getPaymentSearchQuery(ids, null, preparedStatementValues);
+	}
+
+	public String getPaymentSearchQuery(List<String> ids, String tenantId, Map<String, Object> preparedStatementValues) {
 		StringBuilder selectQuery = new StringBuilder(SELECT_PAYMENT_SQL);
 		addClauseIfRequired(preparedStatementValues, selectQuery);
 		selectQuery.append(" py.id IN (:id)  ");
 		preparedStatementValues.put("id", ids);
+		if (StringUtils.isNotBlank(tenantId)) {
+			if (tenantId.split("\\.").length > 1) {
+				selectQuery.append(" AND py.tenantId = :tenantId ");
+				preparedStatementValues.put("tenantId", tenantId);
+			} else {
+				selectQuery.append(" AND py.tenantId LIKE :tenantId ");
+				preparedStatementValues.put("tenantId", tenantId + "%");
+			}
+		}
 		return addOrderByClause(selectQuery);
 	}
 

@@ -458,16 +458,27 @@ public class DemandRepository {
 	 */
 	public void insertBackUpdateForPayment(PaymentBackUpdateAudit paymentBackUpdateAudit) {
 
+		long now = System.currentTimeMillis();
+		long createdTime = paymentBackUpdateAudit.getCreatedTime() != null
+				? paymentBackUpdateAudit.getCreatedTime() : now;
+		long lastModifiedTime = paymentBackUpdateAudit.getLastModifiedTime() != null
+				? paymentBackUpdateAudit.getLastModifiedTime() : createdTime;
+
+		if (Boolean.TRUE.equals(paymentBackUpdateAudit.getIsBackUpdateSucces())
+				&& searchPaymentBackUpdateAudit(paymentBackUpdateAudit) != null) {
+			jdbcTemplate.update(DemandQueryBuilder.PAYMENT_BACKUPDATE_AUDIT_UPDATE_QUERY,
+					lastModifiedTime,
+					paymentBackUpdateAudit.getErrorMessage(),
+					paymentBackUpdateAudit.getPaymentId(),
+					paymentBackUpdateAudit.getIsBackUpdateSucces(),
+					paymentBackUpdateAudit.getIsReceiptCancellation());
+			return;
+		}
+
 		jdbcTemplate.update(DemandQueryBuilder.PAYMENT_BACKUPDATE_AUDIT_INSERT_QUERY, new PreparedStatementSetter() {
 			
 			@Override
 			public void setValues(PreparedStatement ps) throws SQLException {
-
-				long now = System.currentTimeMillis();
-				long createdTime = paymentBackUpdateAudit.getCreatedTime() != null
-						? paymentBackUpdateAudit.getCreatedTime() : now;
-				long lastModifiedTime = paymentBackUpdateAudit.getLastModifiedTime() != null
-						? paymentBackUpdateAudit.getLastModifiedTime() : createdTime;
 
 				ps.setString(1, paymentBackUpdateAudit.getPaymentId());
 				ps.setBoolean(2, paymentBackUpdateAudit.getIsBackUpdateSucces());
@@ -582,7 +593,7 @@ public class DemandRepository {
 			params.add(toTime);
 		}
 
-		query.append("GROUP BY b.id ORDER BY MAX(b.lastmodifieddate) DESC NULLS LAST LIMIT ?");
+		query.append("GROUP BY b.id ORDER BY MAX(b.createddate) DESC NULLS LAST LIMIT ?");
 		params.add(effectiveLimit);
 
 		log.info("Fetching unsettled PAID billIds: limit={}, tenantId={}, businessService={}",

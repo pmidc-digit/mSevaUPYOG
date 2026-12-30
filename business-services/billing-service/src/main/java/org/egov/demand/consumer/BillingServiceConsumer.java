@@ -220,6 +220,9 @@ public class BillingServiceConsumer {
 			if (isReceiptCancelled) {
 				bill.setStatus(org.egov.demand.model.BillV2.BillStatus.CANCELLED);
 
+			} else if (safeReconcileMode) {
+				bill.setStatus(org.egov.demand.model.BillV2.BillStatus.PAID);
+
 			} else if (bill.getTotalAmount().compareTo(amtPaid) > 0) {
 				bill.setStatus(org.egov.demand.model.BillV2.BillStatus.PARTIALLY_PAID);
 

@@ -261,14 +261,18 @@ public class PaymentResettleService {
 		int limit = (criteria.getLimit() != null && criteria.getLimit() > 0)
 				? criteria.getLimit() : 50;
 
-		log.info("Starting auto-resettlement check: lookback={} to {}, limit={}, maxRetries={}",
-				fromTime, toTime, limit, criteria.getMaxRetries());
+		boolean includeUnsettledPaidBills = Boolean.TRUE.equals(criteria.getIncludeUnsettledPaidBills());
+		log.info("Starting auto-resettlement check: lookback={} to {}, limit={}, maxRetries={}, includeUnsettledPaidBills={}",
+				fromTime, toTime, limit, criteria.getMaxRetries(), includeUnsettledPaidBills);
 
-		List<String> unsettledPaidBillIds = billingServiceRepository.fetchUnsettledPaidBillIds(
-				requestInfo, limit, criteria.getFromTime(), criteria.getToTime(),
-				criteria.getTenantId(), criteria.getBusinessService());
-		List<String> unsettledPaidPaymentIds = paymentRepository.fetchPaymentIdsByBillIds(
-				unsettledPaidBillIds, criteria.getTenantId(), criteria.getBusinessService());
+		List<String> unsettledPaidPaymentIds = Collections.emptyList();
+		if (includeUnsettledPaidBills) {
+			List<String> unsettledPaidBillIds = billingServiceRepository.fetchUnsettledPaidBillIds(
+					requestInfo, limit, fromTime, toTime,
+					criteria.getTenantId(), criteria.getBusinessService());
+			unsettledPaidPaymentIds = paymentRepository.fetchPaymentIdsByBillIds(
+					unsettledPaidBillIds, criteria.getTenantId(), criteria.getBusinessService());
+		}
 		List<String> failedBackUpdateIds = billingServiceRepository.fetchFailedBackUpdatePaymentIds(
 				requestInfo, limit * 2, criteria.getMaxRetries(), criteria.getFromTime(), criteria.getToTime());
 		List<String> recentCandidateIds = paymentRepository.fetchCandidatePaymentIdsForAutoResettle(
@@ -279,6 +283,9 @@ public class PaymentResettleService {
 		List<String> candidateIds = mergeCandidateIds(
 				unsettledPaidPaymentIds, failedBackUpdateIds, recentCandidateIds,
 				recentlySkippedNoDemandIds, limit);
+		log.info("Auto-resettle candidate sources: unsettledPaidIds={}, failedBackUpdateIds={}, recentCandidateIds={}, skippedNoDemandIds={}, mergedCandidateIds={}",
+				unsettledPaidPaymentIds, failedBackUpdateIds, recentCandidateIds,
+				recentlySkippedNoDemandIds, candidateIds);
 
 		int totalFound = (candidateIds != null) ? candidateIds.size() : 0;
 		int resettled = 0;
@@ -296,7 +303,22 @@ public class PaymentResettleService {
 		List<PaymentResettleDetailAudit> detailAudits = new ArrayList<>();
 
 		if (totalFound > 0) {
+			long tFetch = System.currentTimeMillis();
 			List<Payment> payments = paymentRepository.fetchPaymentsByIds(candidateIds, criteria.getTenantId());
+			log.info("Auto-resettle fetched {} payments in {} ms",
+					payments != null ? payments.size() : 0, System.currentTimeMillis() - tFetch);
+
+			long tBills = System.currentTimeMillis();
+			Map<String, Bill> prefetchedBills = prefetchBillsForPayments(requestInfo, payments);
+			log.info("Auto-resettle prefetchBills returned {} bills in {} ms",
+					prefetchedBills.size(), System.currentTimeMillis() - tBills);
+
+			long tDemands = System.currentTimeMillis();
+			Map<String, DemandDTO> prefetchedDemands = prefetchDemandsForPayments(requestInfo, payments);
+			log.info("Auto-resettle prefetchDemands returned {} demands in {} ms",
+					prefetchedDemands.size(), System.currentTimeMillis() - tDemands);
+
+			long tLoop = System.currentTimeMillis();
 
 			for (Payment payment : payments) {
 				String paymentId = payment.getId();
@@ -332,7 +354,8 @@ public class PaymentResettleService {
 					}
 
 					RequestInfo enrichedRequestInfo = enrichRequestInfoWithSystemRoles(requestInfo, payment.getTenantId());
-					SettlementEvaluation evaluation = evaluateSettlement(enrichedRequestInfo, payment);
+					SettlementEvaluation evaluation = evaluateSettlement(
+							enrichedRequestInfo, payment, prefetchedBills, prefetchedDemands);
 
 					if (evaluation.state == SettlementState.NO_ACTIVE_DEMANDS
 							|| evaluation.state == SettlementState.ALREADY_SETTLED) {
@@ -384,6 +407,7 @@ public class PaymentResettleService {
 							+ (receiptNumber != null ? " (receiptNumber: " + receiptNumber + ", originalBillId: " : " (originalBillId: ")
 							+ originalBillId
 							+ (cancelledActiveBillId != null ? ", cancelledActiveBillId: " + cancelledActiveBillId : "")
+							+ ", state: " + evaluation.state + " - " + evaluation.reason
 							+ ")";
 					messages.add(msg);
 					log.info(msg);
@@ -426,6 +450,8 @@ public class PaymentResettleService {
 							.build());
 				}
 			}
+			log.info("Auto-resettle loop finished in {} ms (resettled={}, skipped={}, failed={})",
+					System.currentTimeMillis() - tLoop, resettled, skipped, failed);
 		}
 
 		// Save batch audit summary and detail audits
@@ -652,7 +678,110 @@ public class PaymentResettleService {
 		return new ArrayList<>(merged);
 	}
 
+	private Map<String, Bill> prefetchBillsForPayments(RequestInfo requestInfo, List<Payment> payments) {
+		Map<String, Bill> billMap = new HashMap<>();
+		if (CollectionUtils.isEmpty(payments)) {
+			return billMap;
+		}
+		// Group billIds by tenantId and separate duplicate consumerCodes across chunks because
+		// billing-service _search collapses multiple bills for the same consumerCode into min(createddate).
+		Map<String, List<Map.Entry<String, String>>> byTenant = new HashMap<>();
+		Set<String> seenBillIds = new HashSet<>();
+		for (Payment p : payments) {
+			if (p.getTenantId() == null || CollectionUtils.isEmpty(p.getPaymentDetails())) {
+				continue;
+			}
+			for (PaymentDetail pd : p.getPaymentDetails()) {
+				if (StringUtils.isEmpty(pd.getBillId()) || !seenBillIds.add(pd.getBillId())) {
+					continue;
+				}
+				String cc = (pd.getBill() != null && !StringUtils.isEmpty(pd.getBill().getConsumerCode()))
+						? pd.getBill().getConsumerCode() : pd.getBillId();
+				byTenant.computeIfAbsent(p.getTenantId(), k -> new ArrayList<>())
+						.add(new java.util.AbstractMap.SimpleEntry<>(pd.getBillId(), cc));
+			}
+		}
+		for (Map.Entry<String, List<Map.Entry<String, String>>> entry : byTenant.entrySet()) {
+			String tenantId = entry.getKey();
+			RequestInfo reqInfo = enrichRequestInfoWithSystemRoles(requestInfo, tenantId);
+			List<Map.Entry<String, String>> pending = new ArrayList<>(entry.getValue());
+			while (!pending.isEmpty()) {
+				List<String> chunkIds = new ArrayList<>();
+				Set<String> chunkConsumerCodes = new HashSet<>();
+				List<Map.Entry<String, String>> nextRound = new ArrayList<>();
+				for (Map.Entry<String, String> item : pending) {
+					if (chunkIds.size() < 50 && chunkConsumerCodes.add(item.getValue())) {
+						chunkIds.add(item.getKey());
+					} else {
+						nextRound.add(item);
+					}
+				}
+				if (!chunkIds.isEmpty()) {
+					try {
+						List<Bill> fetched = billingServiceRepository.fetchBill(reqInfo, tenantId, chunkIds);
+						if (!CollectionUtils.isEmpty(fetched)) {
+							for (Bill b : fetched) {
+								if (b.getId() != null) {
+									billMap.put(b.getId(), b);
+								}
+							}
+						}
+					} catch (Exception e) {
+						log.warn("Batch fetchBill failed for tenant {} chunk size {}: {}",
+								tenantId, chunkIds.size(), e.getMessage());
+					}
+				}
+				pending = nextRound;
+			}
+		}
+		return billMap;
+	}
+
+	private Map<String, DemandDTO> prefetchDemandsForPayments(RequestInfo requestInfo, List<Payment> payments) {
+		Map<String, DemandDTO> demandMap = new HashMap<>();
+		if (CollectionUtils.isEmpty(payments)) {
+			return demandMap;
+		}
+		Map<String, Set<String>> byTenant = new HashMap<>();
+		for (Payment p : payments) {
+			if (p.getTenantId() == null || CollectionUtils.isEmpty(p.getPaymentDetails())) {
+				continue;
+			}
+			for (PaymentDetail pd : p.getPaymentDetails()) {
+				if (pd.getBill() != null && !CollectionUtils.isEmpty(pd.getBill().getBillDetails())) {
+					for (BillDetail bd : pd.getBill().getBillDetails()) {
+						if (!StringUtils.isEmpty(bd.getDemandId())) {
+							byTenant.computeIfAbsent(p.getTenantId(), k -> new LinkedHashSet<>()).add(bd.getDemandId());
+						}
+					}
+				}
+			}
+		}
+		for (Map.Entry<String, Set<String>> entry : byTenant.entrySet()) {
+			String tenantId = entry.getKey();
+			RequestInfo reqInfo = enrichRequestInfoWithSystemRoles(requestInfo, tenantId);
+			try {
+				List<DemandDTO> fetched = billingServiceRepository.fetchDemandsByIds(reqInfo, tenantId, entry.getValue());
+				if (!CollectionUtils.isEmpty(fetched)) {
+					for (DemandDTO d : fetched) {
+						if (d.getId() != null) {
+							demandMap.put(d.getId(), d);
+						}
+					}
+				}
+			} catch (Exception e) {
+				log.warn("Batch fetchDemandsByIds failed for tenant {}: {}", tenantId, e.getMessage());
+			}
+		}
+		return demandMap;
+	}
+
 	private SettlementEvaluation evaluateSettlement(RequestInfo requestInfo, Payment payment) {
+		return evaluateSettlement(requestInfo, payment, null, null);
+	}
+
+	private SettlementEvaluation evaluateSettlement(RequestInfo requestInfo, Payment payment,
+			Map<String, Bill> prefetchedBills, Map<String, DemandDTO> prefetchedDemands) {
 		if (CollectionUtils.isEmpty(payment.getPaymentDetails())) {
 			return new SettlementEvaluation(SettlementState.NO_ACTIVE_DEMANDS, false,
 					"NO_ACTIVE_DEMANDS: Payment has no paymentDetails");
@@ -679,16 +808,49 @@ public class PaymentResettleService {
 		}
 
 		List<Bill> billingBills = Collections.emptyList();
+		boolean canHaveConsumerCodeCollision = false;
+		for (Bill pb : paymentBills) {
+			if (StringUtils.isEmpty(pb.getConsumerCode())) {
+				canHaveConsumerCodeCollision = true;
+				break;
+			}
+		}
+		if (paymentBills.isEmpty()) {
+			canHaveConsumerCodeCollision = true;
+		}
 		if (!CollectionUtils.isEmpty(billIds)) {
-			billingBills = billingServiceRepository.fetchBill(requestInfo, payment.getTenantId(),
-					new ArrayList<>(billIds));
-			if (CollectionUtils.isEmpty(demandIds) && !CollectionUtils.isEmpty(billingBills)) {
-				for (Bill bill : billingBills) {
-					if (!CollectionUtils.isEmpty(bill.getBillDetails())) {
-						for (BillDetail bd : bill.getBillDetails()) {
-							if (!StringUtils.isEmpty(bd.getDemandId())) {
-								demandIds.add(bd.getDemandId());
-							}
+			if (prefetchedBills != null) {
+				List<Bill> matched = new ArrayList<>();
+				List<String> missingBillIds = new ArrayList<>();
+				for (String bid : billIds) {
+					Bill b = prefetchedBills.get(bid);
+					if (b != null) {
+						matched.add(b);
+					} else if (canHaveConsumerCodeCollision) {
+						missingBillIds.add(bid);
+					}
+				}
+				if (!missingBillIds.isEmpty()) {
+					List<Bill> fallbackBills = billingServiceRepository.fetchBill(
+							requestInfo, payment.getTenantId(), missingBillIds);
+					if (!CollectionUtils.isEmpty(fallbackBills)) {
+						matched.addAll(fallbackBills);
+					}
+				}
+				billingBills = matched;
+			} else {
+				billingBills = billingServiceRepository.fetchBill(requestInfo, payment.getTenantId(),
+						new ArrayList<>(billIds));
+			}
+		}
+
+		boolean demandIdsCameFromBillingBills = CollectionUtils.isEmpty(demandIds);
+		if (demandIdsCameFromBillingBills && !CollectionUtils.isEmpty(billingBills)) {
+			for (Bill bill : billingBills) {
+				if (!CollectionUtils.isEmpty(bill.getBillDetails())) {
+					for (BillDetail bd : bill.getBillDetails()) {
+						if (!StringUtils.isEmpty(bd.getDemandId())) {
+							demandIds.add(bd.getDemandId());
 						}
 					}
 				}
@@ -710,8 +872,29 @@ public class PaymentResettleService {
 					"NO_ACTIVE_DEMANDS: No demandIds linked to payment");
 		}
 
-		List<DemandDTO> activeDemands = billingServiceRepository.fetchDemandsByIds(
-				requestInfo, payment.getTenantId(), demandIds);
+		List<DemandDTO> activeDemands;
+		if (prefetchedDemands != null) {
+			activeDemands = new ArrayList<>();
+			Set<String> missingDemandIds = new LinkedHashSet<>();
+			for (String did : demandIds) {
+				DemandDTO d = prefetchedDemands.get(did);
+				if (d != null) {
+					activeDemands.add(d);
+				} else if (demandIdsCameFromBillingBills) {
+					missingDemandIds.add(did);
+				}
+			}
+			if (!missingDemandIds.isEmpty()) {
+				List<DemandDTO> fallbackDemands = billingServiceRepository.fetchDemandsByIds(
+						requestInfo, payment.getTenantId(), missingDemandIds);
+				if (!CollectionUtils.isEmpty(fallbackDemands)) {
+					activeDemands.addAll(fallbackDemands);
+				}
+			}
+		} else {
+			activeDemands = billingServiceRepository.fetchDemandsByIds(
+					requestInfo, payment.getTenantId(), demandIds);
+		}
 		if (CollectionUtils.isEmpty(activeDemands)) {
 			return new SettlementEvaluation(SettlementState.NO_ACTIVE_DEMANDS, anyBillNotPaid,
 					"NO_ACTIVE_DEMANDS: Linked demands are cancelled, inactive, or missing demand details");

@@ -555,16 +555,23 @@ public class PlanService {
             return;
         }
 
-        // Ye errors control sheet ke case mein bhi rehne chahiye
+        // Ye errors control sheet ke case mein bhi rehne chahiye (key se match)
         final String[] protectedKeys = { "units not in meters", "not authorized to scrutinize", "invalid ulb",
                 "invalid source", "invalid plot area", "plot_area", "road_type not provided" };
+
+        // Building height errors bhi rehne chahiye (key + message dono se match)
+        final String[] keepTopics = {
+                "ht_of_bldg",
+                "building height",
+                "building_height"   // key like BUILDING_HEIGHT_ERROR
+        };
 
         // Sirf in topics ke errors hatenge
         final String[] removableTopics = {
                 "setback", "set back",
                 "stair",                    // general stair, fire stair
                 "ramp",
-                "height",                   // floor height, building height
+                "height",                   // floor height, plinth height etc.
                 "parking",
                 "ventilation",
                 "color mismatch", "color code",
@@ -587,6 +594,14 @@ public class PlanService {
                 if (key.contains(p)) {
                     isProtected = true;
                     break;
+                }
+            }
+            if (!isProtected) {
+                for (String k : keepTopics) {
+                    if (text.contains(k)) {
+                        isProtected = true;
+                        break;
+                    }
                 }
             }
             if (isProtected) {

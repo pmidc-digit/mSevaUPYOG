@@ -41,20 +41,13 @@ public class EditWorkFlowNotificationConsumer {
 	public void listen(final HashMap<String, Object> record, @Header(KafkaHeaders.RECEIVED_TOPIC) String topic) {
 		try {
 			GarbageConnectionRequest garbageConnectionRequest = mapper.convertValue(record, GarbageConnectionRequest.class);
-			/*
-			 * WaterConnection waterConnection =
-			 * garbageConnectionRequest.getWaterConnection(); SearchCriteria criteria =
-			 * SearchCriteria.builder().applicationNumber(Collections.singleton(
-			 * waterConnection.getApplicationNo()))
-			 * .tenantId(garbageConnectionRequest.getWaterConnection().getTenantId()).
-			 * isInternalCall(Boolean.TRUE).build();
-			 *
-			 * List<WaterConnection> waterConnections = waterServiceImpl.search(criteria,
-			 * garbageConnectionRequest.getRequestInfo());
-			 *
-			* WaterConnection searchResult = waterConnections.get(0); */
-			Map <String , String> adddetails=(Map<String, String>) garbageConnectionRequest.getGarbageConnection().getAdditionalDetails();
-			if (!garbageConnectionRequest.isOldDataEncryptionRequest() && !adddetails.containsKey("meterMakeentry"))
+			if (garbageConnectionRequest == null || garbageConnectionRequest.getGarbageConnection() == null) {
+				return;
+			}
+			Object addDetailsObj = garbageConnectionRequest.getGarbageConnection().getAdditionalDetails();
+			Map<?, ?> adddetails = addDetailsObj != null ? mapper.convertValue(addDetailsObj, Map.class) : null;
+			if (!garbageConnectionRequest.isOldDataEncryptionRequest()
+					&& (adddetails == null || !adddetails.containsKey("meterMakeentry")))
 				diffService.checkDifferenceAndSendEditNotification(garbageConnectionRequest);
 		}
 		catch (Exception ex) {

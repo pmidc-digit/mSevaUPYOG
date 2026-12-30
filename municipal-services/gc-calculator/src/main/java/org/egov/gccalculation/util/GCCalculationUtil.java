@@ -91,11 +91,11 @@ public class GCCalculationUtil {
 					.append(GCCalculationConstant.SEPARATER)
 					.append(GCCalculationConstant.CONSUMER_CODE_SEARCH_FIELD_NAME)
 					.append(getBillCriteria.getConnectionId())
-					.append(GCCalculationConstant.WS_CONSUMER_CODE_SEPARATOR)
+					.append(GCCalculationConstant.GC_CONSUMER_CODE_SEPARATOR)
 					.append(getBillCriteria.getConnectionNumber())
 					.append(GCCalculationConstant.SEPARATER)
 					.append(GCCalculationConstant.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)
-					.append("WS")
+					.append(configurations.getBusinessService())
 				
 						;
 
@@ -108,7 +108,7 @@ public class GCCalculationUtil {
 					.append(StringUtils.join(getBillCriteria.getConsumerCodes(), ","))
 					.append(GCCalculationConstant.SEPARATER)
 					.append(GCCalculationConstant.BUSINESSSERVICE_FIELD_FOR_SEARCH_URL)
-					.append("WS");
+					.append(configurations.getBusinessService());
 
 			 if(getBillCriteria.getIsPaymentCompleted() != null)
 				 url.append(GCCalculationConstant.SEPARATER)
@@ -211,13 +211,13 @@ public class GCCalculationUtil {
 	public Property getProperty(GarbageConnectionRequest waterConnectionRequest) {
 		Optional<Property> propertyList = propertySearch(waterConnectionRequest).stream().findFirst();
 		if (!propertyList.isPresent()) {
-			throw new CustomException("INVALID_WATER_CONNECTION_PROPERTY",
-					"Water connection cannot be enriched without property");
+			throw new CustomException("INVALID_GARBAGE_CONNECTION_PROPERTY",
+					"Garbage connection cannot be enriched without property");
 		}
 		Property property = propertyList.get();
 		if (StringUtils.isEmpty(property.getUsageCategory())) {
-			throw new CustomException("INVALID_WATER_CONNECTION_PROPERTY_USAGE_TYPE",
-					"Water connection cannot be enriched without property usage type");
+			throw new CustomException("INVALID_GARBAGE_CONNECTION_PROPERTY_USAGE_TYPE",
+					"Garbage connection cannot be enriched without property usage type");
 		}
 		return property;
 	}
@@ -237,9 +237,14 @@ public class GCCalculationUtil {
 				"Unit ID is required for garbage connection calculation");
 		}
 		
+		if (property == null || property.getUnits() == null) {
+			throw new CustomException("UNIT_NOT_FOUND",
+					"No units found in property " + (property != null ? property.getPropertyId() : "null"));
+		}
+
 		// Find the specific unit
 		Optional<Unit> unit = property.getUnits().stream()
-			.filter(u -> u.getId().equals(unitId))
+			.filter(u -> u != null && unitId.equals(u.getId()))
 			.findFirst();
 		
 		if (!unit.isPresent()) {
@@ -316,5 +321,19 @@ public class GCCalculationUtil {
 
 	public StringBuilder getPropertyURL() {
 		return new StringBuilder().append(propertyHost).append(searchPropertyEndPoint);
+	}
+
+	/**
+	 * Safely reads an optional string column from a {@link java.sql.ResultSet} without throwing if absent.
+	 */
+	public static String getOptionalColumn(java.sql.ResultSet rs, String columnLabel) throws java.sql.SQLException {
+		java.sql.ResultSetMetaData metaData = rs.getMetaData();
+		int columnCount = metaData.getColumnCount();
+		for (int i = 1; i <= columnCount; i++) {
+			if (columnLabel.equalsIgnoreCase(metaData.getColumnLabel(i))) {
+				return rs.getString(columnLabel);
+			}
+		}
+		return null;
 	}
 }

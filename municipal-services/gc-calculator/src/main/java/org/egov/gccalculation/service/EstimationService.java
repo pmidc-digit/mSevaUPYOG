@@ -61,19 +61,19 @@ public class EstimationService {
 	@SuppressWarnings("rawtypes")
 	public Map<String, List> getEstimationMap(CalculationCriteria criteria, CalculationReq request,
 			Map<String, Object> masterData) {
-		String tenantId = request.getRequestInfo().getUserInfo().getTenantId();
+		String tenantId = resolveTenantId(request != null ? request.getRequestInfo() : null, criteria);
 		if (criteria.getWaterConnection() == null && !StringUtils.isEmpty(criteria.getConnectionNo())) {
-			List<GarbageConnection> waterConnectionList = calculatorUtil.getWaterConnection(request.getRequestInfo(),
-					criteria.getConnectionNo(), tenantId);
+			List<GarbageConnection> waterConnectionList = calculatorUtil.getWaterConnection(
+					request != null ? request.getRequestInfo() : null, criteria.getConnectionNo(), tenantId);
 			GarbageConnection waterConnection = calculatorUtil.getWaterConnectionObject(waterConnectionList);
 			criteria.setWaterConnection(waterConnection);
 		}
 		if (criteria.getWaterConnection() == null || StringUtils.isEmpty(criteria.getConnectionNo())) {
 			StringBuilder builder = new StringBuilder();
-			builder.append("Water Connection are not present for ")
+			builder.append("Garbage Connection are not present for ")
 					.append(StringUtils.isEmpty(criteria.getConnectionNo()) ? "" : criteria.getConnectionNo())
 					.append(" connection no");
-			throw new CustomException("WATER_CONNECTION_NOT_FOUND", builder.toString());
+			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND", builder.toString());
 		}
 		Map<String, JSONArray> billingSlabMaster = new HashMap<>();
 		Map<String, JSONArray> timeBasedExemptionMasterMap = new HashMap<>();
@@ -122,59 +122,55 @@ public class EstimationService {
 			Map<String, JSONArray> timeBasedExemptionsMasterMap, RequestInfoWrapper requestInfoWrapper) {
 		List<TaxHeadEstimate> estimates = new ArrayList<>();
 
-		HashMap<String, String> add_details = ((HashMap<String, String>) connection.getAdditionalDetails());
+		Map<String, Object> addDetails = toAdditionalDetailsMap(connection.getAdditionalDetails());
+		Object dischargeObj = addDetails.get("dischargeConnection");
+		String dischargeConn = dischargeObj != null ? dischargeObj.toString() : null;
 		// water_charge to be added only if dischargeConnection is not Onlydisposal
 		// (category 62 of Amritsar) means if the connection is only disposal that only
 		// discharge/disposal charges should be applicable
-		if (add_details.containsKey("dischargeConnection") && add_details.get("dischargeConnection")!=null) {
-			if (add_details.get("dischargeConnection").equalsIgnoreCase("OnlyDischarge") == false)
+		if (dischargeConn != null) {
+			if (!"OnlyDischarge".equalsIgnoreCase(dischargeConn)) {
 				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_CHARGE)
-						.estimateAmount(waterCharge.setScale(2, 2)).build());
-		} else
-			estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_CHARGE)
-					.estimateAmount(waterCharge.setScale(2, 2)).build());
-
-		// Water_cess
-//		 if
-//		 (timeBasedExemptionsMasterMap.get(GCCalculationConstant.WC_WATER_CESS_MASTER)
-//		 != null) {
-//		 List<Object> waterCessMasterList = timeBasedExemptionsMasterMap
-//		 .get(GCCalculationConstant.WC_WATER_CESS_MASTER);
-//		 BigDecimal waterCess;
-//		 waterCess = waterCessUtil.getWaterCess(waterCharge,
-//		 GCCalculationConstant.Assessment_Year, waterCessMasterList);
-//		 estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_WATER_CESS)
-//		 .estimateAmount(waterCess.setScale(2, 2)).build());
-
-		// DISPOSAL DISCHARGE CHARGES
-		if (add_details.containsKey("dischargeConnection") && add_details.get("dischargeConnection")!=null) {
-
-			if (add_details.get("dischargeConnection").equalsIgnoreCase("true")
-					|| add_details.get("dischargeConnection").equalsIgnoreCase("OnlyDischarge")) {
-				BigDecimal disposal_charge;
-				try {
-					if (add_details.containsKey("dischargeFee")) // if dischargeFee attribute is present in
-																	// additionalDetails then use give dischargeFee else
-																	// fix dischagefee to 200
-						disposal_charge = new BigDecimal(add_details.get("dischargeFee"));
-					else
-						disposal_charge = new BigDecimal(200.0);
-				} catch (Exception ex) {
-					disposal_charge = new BigDecimal(200.0);
-				}
-				estimates.add(TaxHeadEstimate.builder().taxHeadCode("WS_DISCHARGE_CHARGES")
-						.estimateAmount(disposal_charge.setScale(2, 2)).build());
+						.estimateAmount(waterCharge.setScale(2, RoundingMode.CEILING)).build());
 			}
+		} else {
+			estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_CHARGE)
+					.estimateAmount(waterCharge.setScale(2, RoundingMode.CEILING)).build());
 		}
 
-//		if (timeBasedExemptionsMasterMap.get(GCCalculationConstant.WC_REBATE_MASTER) != null) {
-//			BigDecimal rebate;
-//			rebate = payService.getApplicableRebate(waterCharge,null,  timeBasedExemptionsMasterMap.get(GCCalculationConstant.WC_REBATE_MASTER));
-//			estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_TIME_REBATE)
-//					.estimateAmount(rebate.negate().setScale(2, 2)).build());
-//		}
+		// DISPOSAL DISCHARGE CHARGES
+		if (dischargeConn != null && ("true".equalsIgnoreCase(dischargeConn)
+				|| "OnlyDischarge".equalsIgnoreCase(dischargeConn))) {
+			BigDecimal disposalCharge;
+			try {
+				Object dischargeFeeObj = addDetails.get("dischargeFee");
+				disposalCharge = dischargeFeeObj != null ? new BigDecimal(dischargeFeeObj.toString())
+						: new BigDecimal(200.0);
+			} catch (Exception ex) {
+				disposalCharge = new BigDecimal(200.0);
+			}
+			estimates.add(TaxHeadEstimate.builder().taxHeadCode("GC_DISCHARGE_CHARGES")
+					.estimateAmount(disposalCharge.setScale(2, RoundingMode.CEILING)).build());
+		}
 
 		return estimates;
+	}
+
+	private String resolveTenantId(RequestInfo requestInfo, CalculationCriteria criteria) {
+		if (requestInfo != null && requestInfo.getUserInfo() != null
+				&& !StringUtils.isEmpty(requestInfo.getUserInfo().getTenantId())) {
+			return requestInfo.getUserInfo().getTenantId();
+		}
+		return criteria != null ? criteria.getTenantId() : null;
+	}
+
+	@SuppressWarnings("unchecked")
+	private HashMap<String, Object> toAdditionalDetailsMap(Object additionalDetailsObj) {
+		if (additionalDetailsObj == null) {
+			return new HashMap<>();
+		}
+		HashMap<String, Object> map = mapper.convertValue(additionalDetailsObj, HashMap.class);
+		return map != null ? map : new HashMap<>();
 	}
 
 	/**
@@ -188,15 +184,16 @@ public class EstimationService {
 
 	    BigDecimal waterCharge = BigDecimal.ZERO;
 	  
-	    HashMap<String, Object> additionalDetail = mapper.convertValue(waterConnection.getAdditionalDetails(), HashMap.class);
+	    HashMap<String, Object> additionalDetail = toAdditionalDetailsMap(waterConnection.getAdditionalDetails());
 
 	    try {
-	        log.info("Water Connection Object in estimation service : " + mapper.writeValueAsString(waterConnection));
+	        log.info("Garbage Connection Object in estimation service : {}", mapper.writeValueAsString(waterConnection));
 	    } catch (JsonProcessingException e1) {
-	        e1.printStackTrace();
+	        log.warn("Failed to serialize garbage connection for logging", e1);
 	    }
 
-	    String billingType = (String) additionalDetail.getOrDefault(GCCalculationConstant.BILLINGTYPE, null);
+	    Object billingTypeObj = additionalDetail.get(GCCalculationConstant.BILLINGTYPE);
+	    String billingType = billingTypeObj != null ? billingTypeObj.toString() : null;
 
 	    // Custom billing for non-metered connection
 	    if (waterConnection.getConnectionType() != null 
@@ -204,11 +201,9 @@ public class EstimationService {
 	            && GCCalculationConstant.CUSTOM.equalsIgnoreCase(billingType)) {
 
 	        Object customAmountObj = additionalDetail.getOrDefault(GCCalculationConstant.CUSTOM_BILL_AMOUNT, 0);
-	        Integer billingAmountInt = customAmountObj instanceof String
-	                ? Integer.parseInt((String) customAmountObj)
-	                : (Integer) customAmountObj;
+	        BigDecimal customAmount = customAmountObj != null ? new BigDecimal(customAmountObj.toString()) : BigDecimal.ZERO;
 
-	        return BigDecimal.valueOf(Long.valueOf(billingAmountInt)).setScale(2, 2);
+	        return customAmount.setScale(2, RoundingMode.CEILING);
 	    }
 
 	    // Check billing slab master
@@ -234,201 +229,195 @@ public class EstimationService {
 	            billingSlabMaster.get(GCCalculationConstant.CALCULATION_ATTRIBUTE_CONST));
 	    
 	    // Default to "Non Metered" if connectionType is null
-	    String connectionType = waterConnection.getConnectionType() != null 
-	            ? waterConnection.getConnectionType() 
-	            : "Non Metered";
-	    String calculationAttribute = getCalculationAttribute(calculationAttributeMaster, connectionType);
+	    String connectionType = waterConnection.getConnectionType() != null
+	            ? waterConnection.getConnectionType()
+	            : GCCalculationConstant.nonMeterdConnection;
+	    String preferredCalculationAttribute = getCalculationAttributeOptional(calculationAttributeMaster, connectionType);
 
-	    List<BillingSlab> billingSlabs = getSlabsFiltered(property, waterConnection, mappingBillingSlab, calculationAttribute);
+	    List<BillingSlab> billingSlabs = getSlabsFiltered(property, waterConnection, mappingBillingSlab, preferredCalculationAttribute);
 
 	    if (billingSlabs == null || billingSlabs.isEmpty())
 	        throw new CustomException("BILLING_SLAB_NOT_FOUND", "Billing Slab are Empty");
 
-	    Double totalUOM = getUnitOfMeasurement(property, waterConnection, calculationAttribute, criteria);
-
-	    // Track all slab IDs but calculate water charge only once
 	    BillingSlab applicableBillSlab = null;
 	    Slab applicableSlab = null;
+	    String applicableCalculationAttribute = preferredCalculationAttribute;
+	    Double applicableUom = 0.0;
+	    long currentTimeMillis = System.currentTimeMillis();
 
 	    for (BillingSlab billSlab : billingSlabs) {
-	        billingSlabIds.add(billSlab.getId()); // collect all IDs
+	        String slabCalcAttribute = !StringUtils.isEmpty(billSlab.getCalculationAttribute())
+	                ? billSlab.getCalculationAttribute()
+	                : preferredCalculationAttribute;
 
-	        // For Flat rate (empty slabs), just pick first matching billing slab
-	        if (billSlab.getSlabs() == null || billSlab.getSlabs().isEmpty()) {
-	            if (applicableBillSlab == null) {
-	                applicableBillSlab = billSlab;
-	            }
-	            continue;
+	        if (!isRangeCalculation(slabCalcAttribute)
+	                || billSlab.getSlabs() == null || billSlab.getSlabs().isEmpty()) {
+	            applicableBillSlab = billSlab;
+	            applicableCalculationAttribute = slabCalcAttribute;
+	            break;
 	        }
 
-	        // For range-based calculation, filter slabs by UOM
+	        Double totalUOM = getUnitOfMeasurement(property, waterConnection, slabCalcAttribute, criteria);
 	        List<Slab> filteredSlabs = billSlab.getSlabs().stream()
-	                .filter(slab -> slab.getFrom() <= totalUOM && slab.getTo() >= totalUOM
-	                        && slab.getEffectiveFrom() <= System.currentTimeMillis()
-	                        && slab.getEffectiveTo() >= System.currentTimeMillis())
+	                .filter(slab -> isSlabEffective(slab, currentTimeMillis)
+	                        && slab.getFrom() <= totalUOM && slab.getTo() >= totalUOM)
+	                .sorted(Comparator.comparingDouble(Slab::getFrom))
 	                .collect(Collectors.toList());
 
-	        if (!filteredSlabs.isEmpty() && applicableBillSlab == null) {
+	        if (!filteredSlabs.isEmpty()) {
 	            applicableBillSlab = billSlab;
 	            applicableSlab = filteredSlabs.get(0);
+	            applicableCalculationAttribute = slabCalcAttribute;
+	            applicableUom = totalUOM;
+	            break;
 	        }
 	    }
 
-	    if (applicableBillSlab != null) {
-	        if (isRangeCalculation(calculationAttribute) && applicableSlab != null) {
-	            if (waterConnection.getConnectionType() != null 
-	                    && GCCalculationConstant.meteredConnectionType.equalsIgnoreCase(waterConnection.getConnectionType())) {
-	                Double meterReading = totalUOM;
-	                String meterStatus = criteria.getMeterStatus().toString();
+	    if (applicableBillSlab == null) {
+	        throw new CustomException("BILLING_SLAB_NOT_FOUND",
+	                "No matching billing slab range found for connection: " + waterConnection.getConnectionNo());
+	    }
 
-	                if (GCCalculationConstant.NO_METER.equalsIgnoreCase(meterStatus)
-	                        || GCCalculationConstant.BREAKDOWN.equalsIgnoreCase(meterStatus)) {
+	    billingSlabIds.add(applicableBillSlab.getId());
 
-	                    meterReading = (Double) additionalDetail.getOrDefault(
-	                            GCCalculationConstant.AVARAGEMETERREADING, totalUOM);
-	                }
+	    if (isRangeCalculation(applicableCalculationAttribute) && applicableSlab != null) {
+	        if (GCCalculationConstant.meteredConnectionType.equalsIgnoreCase(connectionType)) {
+	            waterCharge = calculateMeteredCharge(applicableBillSlab, applicableSlab, applicableUom, additionalDetail, criteria);
+	        } else {
+	            // Plot size-based / range non-metered billing: full cycle amount (consistent with Flat-Rate billing)
+	            waterCharge = BigDecimal.valueOf(applicableSlab.getCharge());
+	            if (applicableBillSlab.getMinimumCharge() > 0
+	                    && waterCharge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
+	                waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
+	            }
+	        }
+	    } else {
+	        // Flat rate calculation: full cycle amount configured in minimumCharge
+	        waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
+	    }
 
-	                waterCharge = BigDecimal.valueOf(meterReading * applicableSlab.getCharge());
+	    log.info("Final charge for connection {}: {} (Method: {}, Frequency: {})",
+	            waterConnection.getConnectionNo(), waterCharge, applicableCalculationAttribute,
+	            waterConnection.getFrequency_of_garbage_collection());
 
-	                if (GCCalculationConstant.LOCKED.equalsIgnoreCase(meterStatus)
-	                        || waterCharge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
-	                    waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-	                }
+	    return waterCharge;
+	}
 
-	            } else if (waterConnection.getConnectionType() != null 
-	                    && GCCalculationConstant.nonMeterdConnection.equalsIgnoreCase(waterConnection.getConnectionType())) {
-	                request.setTaxPeriodFrom(criteria.getFrom());
-	                request.setTaxPeriodTo(criteria.getTo());
+	private boolean isSlabEffective(Slab slab, long nowMillis) {
+	    if (slab == null) {
+	        return false;
+	    }
+	    boolean afterStart = slab.getEffectiveFrom() <= 0 || slab.getEffectiveFrom() <= nowMillis;
+	    boolean beforeEnd = slab.getEffectiveTo() <= 0 || slab.getEffectiveTo() >= nowMillis;
+	    return afterStart && beforeEnd;
+	}
 
-	                if (request.getTaxPeriodFrom() > 0 && request.getTaxPeriodTo() > 0
-	                        && waterConnection.getConnectionExecutionDate() > request.getTaxPeriodFrom()) {
+	private BigDecimal calculateMeteredCharge(BillingSlab applicableBillSlab, Slab applicableSlab, Double totalUOM,
+	                                          HashMap<String, Object> additionalDetail, CalculationCriteria criteria) {
+	    Double meterReading = totalUOM;
+	    String meterStatus = criteria.getMeterStatus() != null ? criteria.getMeterStatus().toString() : "";
 
-	                    long milliBetweenConnDate = Math.abs(request.getTaxPeriodTo() - waterConnection.getConnectionExecutionDate());
-	                    long milliBetweenQuarter = Math.abs(request.getTaxPeriodTo() - request.getTaxPeriodFrom());
+	    if (GCCalculationConstant.NO_METER.equalsIgnoreCase(meterStatus)
+	            || GCCalculationConstant.BREAKDOWN.equalsIgnoreCase(meterStatus)) {
+	        Object avgReadingObj = additionalDetail.get(GCCalculationConstant.AVARAGEMETERREADING);
+	        if (avgReadingObj instanceof Number) {
+	            meterReading = ((Number) avgReadingObj).doubleValue();
+	        }
+	    }
 
-	                    long daysConn = TimeUnit.MILLISECONDS.toDays(milliBetweenConnDate) + 1;
-	                    long daysQuarter = TimeUnit.MILLISECONDS.toDays(milliBetweenQuarter) + 1;
-
-	                    waterCharge = BigDecimal.valueOf(daysConn * (applicableSlab.getCharge() / daysQuarter))
-	                            .setScale(2, 2);
-	                } else {
-	                    waterCharge = BigDecimal.valueOf(applicableSlab.getCharge());
-	                }
-
-                    if (waterCharge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
-                        waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-                    }
-                }
-            } else {
-                // Flat rate calculation
-//                request.setTaxPeriodFrom(criteria.getFrom());
-//                request.setTaxPeriodTo(criteria.getTo());
-
-                // Pro-rate charge if connection execution date is after tax period start
-//                if (request.getTaxPeriodFrom() > 0 && request.getTaxPeriodTo() > 0
-//                        && waterConnection.getConnectionExecutionDate() > request.getTaxPeriodFrom()) {
-//
-//                    long milliBetweenConnDate = Math.abs(request.getTaxPeriodTo() - waterConnection.getConnectionExecutionDate());
-//                    long milliBetweenQuarter = Math.abs(request.getTaxPeriodTo() - request.getTaxPeriodFrom());
-//
-//                    long daysConn = TimeUnit.MILLISECONDS.toDays(milliBetweenConnDate) + 1;
-//                    long daysQuarter = TimeUnit.MILLISECONDS.toDays(milliBetweenQuarter) + 1;
-//
-//                    waterCharge = BigDecimal.valueOf(daysConn * (applicableBillSlab.getMinimumCharge() / daysQuarter))
-//                            .setScale(2, RoundingMode.HALF_UP);
-//
-//                    log.info("Pro-rated billing: Connection started on {} ({} days out of {} days), charge: {} (from {})",
-//                            new Date(waterConnection.getConnectionExecutionDate()), daysConn, daysQuarter,
-//                            waterCharge, applicableBillSlab.getMinimumCharge());
-//                } else {
-//                    waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-//                }
-				waterCharge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
-
-                // NO frequency-based division needed anymore!
-                // Monthly connections now receive monthly tax periods (not quarterly divided by 3)
-                // The slab charge should already be configured for the appropriate period
-                log.info("Final charge for connection {}: {} (Frequency: {})",
-                        waterConnection.getConnectionNo(), waterCharge, waterConnection.getFrequency_of_garbage_collection());
-            }
-        }
-
-        return waterCharge;
-    }
+	    BigDecimal charge = BigDecimal.valueOf(meterReading * applicableSlab.getCharge());
+	    if (GCCalculationConstant.LOCKED.equalsIgnoreCase(meterStatus)
+	            || charge.doubleValue() < applicableBillSlab.getMinimumCharge()) {
+	        charge = BigDecimal.valueOf(applicableBillSlab.getMinimumCharge());
+	    }
+	    return charge;
+	}
 
     private List<BillingSlab> getSlabsFiltered(Property property, GarbageConnection waterConnection,
-                                               List<BillingSlab> billingSlabs, String calculationAttribute) {
+                                               List<BillingSlab> billingSlabs, String preferredCalculationAttribute) {
 
-        // Get specific unit from property using unitId
         Unit unit = wSCalculationUtil.getUnitFromProperty(waterConnection, property);
 
-        // Use UNIT's usageCategory (not property's)
         final String fullUsageCategory = unit.getUsageCategory();
         final String connectionType = waterConnection.getConnectionType() != null
                 ? waterConnection.getConnectionType()
-                : "Non Metered";
+                : GCCalculationConstant.nonMeterdConnection;
 
-        // Get connection frequency (default to Quarterly if not set)
         final String frequency = waterConnection.getFrequency_of_garbage_collection() != null
                 ? waterConnection.getFrequency_of_garbage_collection()
                 : "Quarterly";
 
-        log.info("Matching billing slab for Unit ID: {}, UsageCategory: {}, Frequency: {}",
-                unit.getId(), fullUsageCategory, frequency);
+        log.info("Matching billing slab for Unit ID: {}, UsageCategory: {}, Frequency: {}, PreferredAttr: {}",
+                unit.getId(), fullUsageCategory, frequency, preferredCalculationAttribute);
 
-        // Hierarchical matching from specific to general
-        // Example: NONRESIDENTIAL.COMMERCIAL.RETAIL.MALLS -> NONRESIDENTIAL.COMMERCIAL.RETAIL -> NONRESIDENTIAL.COMMERCIAL -> NONRESIDENTIAL
         String[] parts = fullUsageCategory.split("\\.");
 
-        // Pre-filter slabs by connectionType, calculationAttribute, and billingCycle for better performance
         List<BillingSlab> eligibleSlabs = billingSlabs.stream()
-                .filter(slab -> slab.getConnectionType().equalsIgnoreCase(connectionType)
-                        && slab.getCalculationAttribute().equalsIgnoreCase(calculationAttribute)
+                .filter(slab -> slab != null
+                        && slab.getConnectionType() != null && slab.getConnectionType().equalsIgnoreCase(connectionType)
+                        && isSupportedCalculationAttribute(connectionType, slab.getCalculationAttribute(), preferredCalculationAttribute)
                         && (slab.getBillingCycle() == null || slab.getBillingCycle().equalsIgnoreCase(frequency)))
                 .collect(Collectors.toList());
 
         if (eligibleSlabs.isEmpty()) {
             throw new CustomException("NO_ELIGIBLE_SLABS",
                     "No billing slabs found for connectionType: " + connectionType
-                            + ", calculationAttribute: " + calculationAttribute
                             + ", frequency: " + frequency);
         }
 
-        // Try matching from most specific to most general level
+        // Try matching from most specific to most general usage category level
         for (int i = parts.length; i > 0; i--) {
             String buildingTypeToMatch = String.join(".", Arrays.copyOfRange(parts, 0, i));
 
             List<BillingSlab> matchedSlabs = eligibleSlabs.stream()
-                    .filter(slab -> slab.getBuildingType().equalsIgnoreCase(buildingTypeToMatch))
+                    .filter(slab -> slab.getBuildingType() != null && slab.getBuildingType().equalsIgnoreCase(buildingTypeToMatch))
                     .collect(Collectors.toList());
 
             if (!matchedSlabs.isEmpty()) {
+                // If both Flat and PLOT_BASED slabs exist for the exact same buildingType, use CalculationAttribute as tie-breaker
+                if (matchedSlabs.size() > 1 && !StringUtils.isEmpty(preferredCalculationAttribute)) {
+                    List<BillingSlab> preferred = matchedSlabs.stream()
+                            .filter(s -> preferredCalculationAttribute.equalsIgnoreCase(s.getCalculationAttribute()))
+                            .collect(Collectors.toList());
+                    if (!preferred.isEmpty()) {
+                        matchedSlabs = preferred;
+                    }
+                }
                 log.info("Successfully matched {} slab(s) at level {} for unit usageCategory: {} -> {}",
                         matchedSlabs.size(), i, fullUsageCategory, buildingTypeToMatch);
                 return matchedSlabs;
             }
         }
 
-        // If no match found at any level, throw exception
         throw new CustomException("BILLING_SLAB_NOT_FOUND",
                 "No billing slab found for unit usage category: " + fullUsageCategory
                         + ", connectionType: " + connectionType
-                        + ", calculationAttribute: " + calculationAttribute
                         + ", frequency: " + frequency);
     }
-	private String getCalculationAttribute(Map<String, Object> calculationAttributeMap, String connectionType) {
-		if (calculationAttributeMap == null)
-			throw new CustomException("CALCULATION_ATTRIBUTE_MASTER_NOT_FOUND",
-					"Calculation attribute master not found!!");
+
+	private boolean isSupportedCalculationAttribute(String connectionType, String slabCalcAttribute, String preferredAttribute) {
+	    if (StringUtils.isEmpty(slabCalcAttribute)) {
+	        return false;
+	    }
+	    if (GCCalculationConstant.nonMeterdConnection.equalsIgnoreCase(connectionType)) {
+	        return GCCalculationConstant.flatRateCalculationAttribute.equalsIgnoreCase(slabCalcAttribute)
+	                || GCCalculationConstant.plotBasedConst.equalsIgnoreCase(slabCalcAttribute)
+	                || (!StringUtils.isEmpty(preferredAttribute) && preferredAttribute.equalsIgnoreCase(slabCalcAttribute));
+	    }
+	    return !StringUtils.isEmpty(preferredAttribute) && preferredAttribute.equalsIgnoreCase(slabCalcAttribute);
+	}
+
+	private String getCalculationAttributeOptional(Map<String, Object> calculationAttributeMap, String connectionType) {
+		if (calculationAttributeMap == null || calculationAttributeMap.get(GCCalculationConstant.CALCULATION_ATTRIBUTE_CONST) == null) {
+			return null;
+		}
 		JSONArray filteredMasters = JsonPath.read(calculationAttributeMap,
 				"$.CalculationAttribute[?(@.name=='" + connectionType + "')]");
 		if (!CollectionUtils.isEmpty(filteredMasters)) {
 			JSONObject master = mapper.convertValue(filteredMasters.get(0), JSONObject.class);
 			return master.getAsString(GCCalculationConstant.ATTRIBUTE);
-		} else {
-			throw new CustomException("CALCULATION_ATTRIBUTE_MASTER_NOT_FOUND",
-					"Calculation attribute master not found the connection type :" + connectionType);
 		}
+		return null;
 	}
 
 	/**
@@ -437,7 +426,7 @@ public class EstimationService {
 	 * @return true if calculation Attribute is not Flat else false
 	 */
 	private boolean isRangeCalculation(String type) {
-		return !type.equalsIgnoreCase(GCCalculationConstant.flatRateCalculationAttribute);
+		return type != null && !type.equalsIgnoreCase(GCCalculationConstant.flatRateCalculationAttribute);
 	}
 
 	public String getAssessmentYear() {
@@ -459,51 +448,28 @@ public class EstimationService {
 
 	private Double getUnitOfMeasurement(Property property, GarbageConnection waterConnection, String calculationAttribute,
 										CalculationCriteria criteria) {
-		Double totalUnit = 0.0;
-		if (waterConnection.getConnectionType() != null 
-				&& waterConnection.getConnectionType().equals(GCCalculationConstant.meteredConnectionType)) {
-			totalUnit = (criteria.getCurrentReading() - criteria.getLastReading());
-			return totalUnit;
+		String effectiveConnectionType = waterConnection.getConnectionType() != null
+				? waterConnection.getConnectionType()
+				: GCCalculationConstant.nonMeterdConnection;
+		if (GCCalculationConstant.meteredConnectionType.equalsIgnoreCase(effectiveConnectionType)) {
+			double current = criteria != null && criteria.getCurrentReading() != null ? criteria.getCurrentReading() : 0.0;
+			double last = criteria != null && criteria.getLastReading() != null ? criteria.getLastReading() : 0.0;
+			return current - last;
 		}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.noOfTapsConst)) {
-//			if (waterConnection.getNoOfTaps() != null && waterConnection.getNoOfTaps() > 0)
-//				return new Double(waterConnection.getNoOfTaps());
-//	}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.pipeSizeConst)) {
-//			if (waterConnection.getPipeSize() == null && waterConnection.getPipeSize() > 0)
-//				return waterConnection.getPipeSize();
-//		}
-	else if (waterConnection.getConnectionType() != null 
-				&& waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.plotBasedConst)) {
-			if (property.getLandArea() != null && property.getLandArea() > 0)
-				return property.getLandArea();
+		if (GCCalculationConstant.nonMeterdConnection.equalsIgnoreCase(effectiveConnectionType)
+				&& GCCalculationConstant.plotBasedConst.equalsIgnoreCase(calculationAttribute)) {
+			if (property == null || property.getLandArea() == null) {
+				throw new CustomException("PROPERTY_LAND_AREA_MISSING",
+						"Property landArea is required for plot-size based garbage collection billing for connection: "
+								+ waterConnection.getConnectionNo());
+			}
+			if (property.getLandArea() < 0) {
+				throw new CustomException("INVALID_PROPERTY_LAND_AREA",
+						"Property landArea must be non-negative for connection: "
+								+ waterConnection.getConnectionNo());
+			}
+			return property.getLandArea();
 		}
-		return 0.0;
-	}
-
-	private Double getUnitOfMeasurement(GarbageConnection waterConnection, String calculationAttribute,
-										CalculationCriteria criteria) {
-		Double totalUnit = 0.0;
-		if (waterConnection.getConnectionType() != null 
-				&& waterConnection.getConnectionType().equals(GCCalculationConstant.meteredConnectionType)) {
-			totalUnit = (criteria.getCurrentReading() - criteria.getLastReading());
-			return totalUnit;
-		}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.noOfTapsConst)) {
-//			if (waterConnection.getNoOfTaps() == null)
-//				return totalUnit;
-//			return new Double(waterConnection.getNoOfTaps());
-//		}
-//		else if (waterConnection.getConnectionType().equals(GCCalculationConstant.nonMeterdConnection)
-//				&& calculationAttribute.equalsIgnoreCase(GCCalculationConstant.pipeSizeConst)) {
-//			if (waterConnection.getPipeSize() == null)
-//				return totalUnit;
-//			return waterConnection.getPipeSize();
-//		}
 		return 0.0;
 	}
 
@@ -564,18 +530,18 @@ public class EstimationService {
 	@SuppressWarnings("rawtypes")
 	public Map<String, List> getFeeEstimation(CalculationCriteria criteria, RequestInfo requestInfo,
 			Map<String, Object> masterData) {
-		if (StringUtils.isEmpty(criteria.getWaterConnection()) && !StringUtils.isEmpty(criteria.getApplicationNo())) {
+		if (criteria.getWaterConnection() == null && !StringUtils.isEmpty(criteria.getApplicationNo())) {
 			SearchCriteria searchCriteria = new SearchCriteria();
 			searchCriteria.setApplicationNumber(criteria.getApplicationNo());
 			searchCriteria.setTenantId(criteria.getTenantId());
 			GarbageConnection waterConnection = calculatorUtil.getWaterConnectionOnApplicationNO(requestInfo,
-					searchCriteria, requestInfo.getUserInfo().getTenantId());
+					searchCriteria, resolveTenantId(requestInfo, criteria));
 			criteria.setWaterConnection(waterConnection);
 
 		}
-		if (StringUtils.isEmpty(criteria.getWaterConnection())) {
-			throw new CustomException("WATER_CONNECTION_NOT_FOUND",
-					"Water Connection are not present for " + criteria.getApplicationNo() + " Application no");
+		if (criteria.getWaterConnection() == null) {
+			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND",
+					"Garbage Connection are not present for " + criteria.getApplicationNo() + " Application no");
 		}
 		ArrayList<String> billingSlabIds = new ArrayList<>();
 		billingSlabIds.add("");
@@ -597,7 +563,7 @@ public class EstimationService {
 	private List<TaxHeadEstimate> getTaxHeadForFeeEstimation(CalculationCriteria criteria,
 			Map<String, Object> masterData, RequestInfo requestInfo) {
 		JSONArray feeSlab = (JSONArray) masterData.getOrDefault(GCCalculationConstant.WC_FEESLAB_MASTER, null);
-		if (feeSlab == null)
+		if (feeSlab == null || feeSlab.isEmpty())
 			throw new CustomException("FEE_SLAB_NOT_FOUND", "fee slab master data not found!!");
 
 		Property property = wSCalculationUtil.getProperty(GarbageConnectionRequest.builder()
@@ -610,14 +576,9 @@ public class EstimationService {
 			formFee = new BigDecimal(feeObj.getAsNumber(GCCalculationConstant.FORM_FEE_CONST).toString());
 		}
 
-//		BigDecimal scrutinyFee = BigDecimal.ZERO;
-//		if (feeObj.get(GCCalculationConstant.SCRUTINY_FEE_CONST) != null) {
-//			scrutinyFee = new BigDecimal(feeObj.getAsNumber(GCCalculationConstant.SCRUTINY_FEE_CONST).toString());
-//		}
-
 		// Get property type from property service (same as SW pattern)
 		// Extract main building type from property's usageCategory
-		final String propertyUsageCategory = property.getUsageCategory() != null ? property.getUsageCategory() : "";
+		final String propertyUsageCategory = property != null && property.getUsageCategory() != null ? property.getUsageCategory() : "";
 		final String buildingType = propertyUsageCategory.contains(".") 
 				? propertyUsageCategory.split("\\.")[propertyUsageCategory.split("\\.").length - 1]
 				: propertyUsageCategory;
@@ -633,29 +594,33 @@ public class EstimationService {
 		}
 		
 		// Get propertySubType from additionalDetails (like SW uses waterSubUsageType)
-		HashMap<String, Object> additionalDetail = mapper.convertValue(
-				criteria.getWaterConnection().getAdditionalDetails(), HashMap.class);
-		String propertySubType = (String) additionalDetail.getOrDefault("propertySubType", null);
+		HashMap<String, Object> additionalDetail = toAdditionalDetailsMap(
+				criteria.getWaterConnection().getAdditionalDetails());
+		Object subTypeObj = additionalDetail.get("propertySubType");
+		String propertySubType = subTypeObj != null ? subTypeObj.toString() : null;
 		
-		log.info("Property usageCategory: " + propertyUsageCategory + ", buildingType: " + buildingType 
-				+ ", connection_propertyType: " + connection_propertyType + ", propertySubType: " + propertySubType);
+		log.info("Property usageCategory: {}, buildingType: {}, connection_propertyType: {}, propertySubType: {}",
+				propertyUsageCategory, buildingType, connection_propertyType, propertySubType);
 
 		BigDecimal securityCharge = BigDecimal.ZERO;
 
 		if (feeObj.get(GCCalculationConstant.WS_SECURITY_CHARGE_CONST) != null) {
-			// Security charge is 0 in your MDMS, kept for future use if needed
 			Object securityChargeObj = feeObj.get(GCCalculationConstant.WS_SECURITY_CHARGE_CONST);
 			
 			if (securityChargeObj instanceof List) {
-				ArrayList sec_fees = (ArrayList) feeObj.get(GCCalculationConstant.WS_SECURITY_CHARGE_CONST);
+				List<?> sec_fees = (List<?>) securityChargeObj;
 
-				for (int i = 0; i < sec_fees.size(); i++) {
-					HashMap<String, String> secFeesMap = (HashMap<String, String>) sec_fees.get(i);
-					String usageType = secFeesMap.get("usageType");
-					
-					if (usageType.equals(connection_propertyType)) {
-						securityCharge = new BigDecimal(secFeesMap.get(GCCalculationConstant.WS_SECURITY_CHARGE_CONST));
-						log.info("Matched security charge: " + securityCharge + " for usageType: " + usageType);
+				for (Object item : sec_fees) {
+					if (!(item instanceof Map)) {
+						continue;
+					}
+					Map<String, Object> secFeesMap = (Map<String, Object>) item;
+					Object usageTypeObj = secFeesMap.get("usageType");
+					Object secChargeValObj = secFeesMap.get(GCCalculationConstant.WS_SECURITY_CHARGE_CONST);
+					if (usageTypeObj != null && secChargeValObj != null
+							&& connection_propertyType.equals(usageTypeObj.toString())) {
+						securityCharge = new BigDecimal(secChargeValObj.toString());
+						log.info("Matched security charge: {} for usageType: {}", securityCharge, usageTypeObj);
 						break;
 					}
 				}
@@ -663,52 +628,40 @@ public class EstimationService {
 				securityCharge = new BigDecimal(
 						feeObj.getAsNumber(GCCalculationConstant.WS_SECURITY_CHARGE_CONST).toString());
 			}
-		} /*
-			 * String tenantid= criteria.getTenantId();
-			 * 
-			 * if(tenantid.equalsIgnoreCase("pb.patiala")) { if
-			 * (feeObj.get(GCCalculationConstant.WS_SECURITY_CHARGE_CONST) != null) {
-			 * if(connection_propertyType.contains("DOM") ||
-			 * connection_propertyType.contains("USAGE_RESIDENTIAL") ) securityCharge = new
-			 * BigDecimal(1000.00); else securityCharge = new BigDecimal(
-			 * feeObj.getAsNumber(GCCalculationConstant.WS_SECURITY_CHARGE_CONST).toString()
-			 * ); } }else { if (feeObj.get(GCCalculationConstant.WS_SECURITY_CHARGE_CONST)
-			 * != null) { securityCharge = new BigDecimal(
-			 * feeObj.getAsNumber(GCCalculationConstant.WS_SECURITY_CHARGE_CONST).toString()
-			 * ); } }
-			 */
-		// Connection Fee to be evaluated here from mdms depending on plotsize
+		}
 
 		// Connection Fee - Matches by usageType, optionally by plot size if specified in MDMS
 		BigDecimal connectionFee = BigDecimal.ZERO;
-		if (feeObj.get(GCCalculationConstant.WS_CONNECTION_FEE_CONST) != null) {
-			ArrayList conn_fees = (ArrayList) feeObj.get(GCCalculationConstant.WS_CONNECTION_FEE_CONST);
-			BigDecimal connection_plotSize = property.getLandArea() != null ? new BigDecimal(property.getLandArea()) : null;
+		if (feeObj.get(GCCalculationConstant.WS_CONNECTION_FEE_CONST) instanceof List) {
+			List<?> conn_fees = (List<?>) feeObj.get(GCCalculationConstant.WS_CONNECTION_FEE_CONST);
+			BigDecimal connection_plotSize = property != null && property.getLandArea() != null
+					? new BigDecimal(property.getLandArea())
+					: null;
 
-			for (int i = 0; i < conn_fees.size(); i++) {
-				HashMap<String, String> connFeeMap = (HashMap<String, String>) conn_fees.get(i);
-				String usageType = connFeeMap.get("usageType");
-				
-				// Check if usageType matches
-				if (usageType.equals(connection_propertyType)) {
-					// Check if plot size range is specified in MDMS
-					if (connFeeMap.containsKey("fromPlotSize") && connFeeMap.containsKey("toPlotSize") 
+			for (Object item : conn_fees) {
+				if (!(item instanceof Map)) {
+					continue;
+				}
+				Map<String, Object> connFeeMap = (Map<String, Object>) item;
+				Object usageTypeObj = connFeeMap.get("usageType");
+				Object connFeeValObj = connFeeMap.get("connectionFee");
+				if (usageTypeObj != null && connFeeValObj != null
+						&& connection_propertyType.equals(usageTypeObj.toString())) {
+					if (connFeeMap.get("fromPlotSize") != null && connFeeMap.get("toPlotSize") != null
 							&& connection_plotSize != null) {
-						BigDecimal fromPlotSize = new BigDecimal(connFeeMap.get("fromPlotSize"));
-						BigDecimal toPlotSize = new BigDecimal(connFeeMap.get("toPlotSize"));
-						
-						// Match by plot size range if specified
-						if (connection_plotSize.compareTo(fromPlotSize) >= 0 
+						BigDecimal fromPlotSize = new BigDecimal(connFeeMap.get("fromPlotSize").toString());
+						BigDecimal toPlotSize = new BigDecimal(connFeeMap.get("toPlotSize").toString());
+
+						if (connection_plotSize.compareTo(fromPlotSize) >= 0
 								&& connection_plotSize.compareTo(toPlotSize) <= 0) {
-							connectionFee = new BigDecimal(connFeeMap.get("connectionFee"));
-							log.info("Matched connection fee: " + connectionFee + " for usageType: " + usageType 
-									+ " plotSize: " + connection_plotSize);
+							connectionFee = new BigDecimal(connFeeValObj.toString());
+							log.info("Matched connection fee: {} for usageType: {} plotSize: {}",
+									connectionFee, usageTypeObj, connection_plotSize);
 							break;
 						}
 					} else {
-						// No plot size range specified, match on usageType only (current behavior)
-						connectionFee = new BigDecimal(connFeeMap.get("connectionFee"));
-						log.info("Matched connection fee: " + connectionFee + " for usageType: " + usageType);
+						connectionFee = new BigDecimal(connFeeValObj.toString());
+						log.info("Matched connection fee: {} for usageType: {}", connectionFee, usageTypeObj);
 						break;
 					}
 				}
@@ -771,41 +724,31 @@ public class EstimationService {
 		 --->Abhishek Rana
 		 
 		 */
-		HashMap<String, Object> additionalDetails = mapper
-				.convertValue(criteria.getWaterConnection().getAdditionalDetails(), HashMap.class);
+		HashMap<String, Object> additionalDetails = toAdditionalDetailsMap(
+				criteria.getWaterConnection().getAdditionalDetails());
 		Object categoryObj = additionalDetails.get(GCCalculationConstant.connectionCategory);
 		String category = categoryObj != null ? categoryObj.toString().toUpperCase() : null;
 
 		if ("REGULARIZED".equals(category) || "LEGACY".equals(category)) {
-//		    if (otherCharges.compareTo(BigDecimal.ZERO) != 0) {
 			otherCharges = (otherCharges == null) ? BigDecimal.ZERO : otherCharges;
 		        estimates.add(TaxHeadEstimate.builder()
 		                .taxHeadCode(GCCalculationConstant.WS_OTHER_CHARGE)
-		                .estimateAmount(otherCharges.setScale(2, 2))
+		                .estimateAmount(otherCharges.setScale(2, RoundingMode.CEILING))
 		                .build());
 		    
 		} else {
 			if (!(formFee.compareTo(BigDecimal.ZERO) == 0))
 				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_FORM_FEE)
-						.estimateAmount(formFee.setScale(2, 2)).build());
+						.estimateAmount(formFee.setScale(2, RoundingMode.CEILING)).build());
 			if (!(securityCharge.compareTo(BigDecimal.ZERO) == 0))
 				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_SECURITY_DEPOSIT)
-						.estimateAmount(securityCharge.setScale(2, 2)).build());
+						.estimateAmount(securityCharge.setScale(2, RoundingMode.CEILING)).build());
 			if (!(connectionFee.compareTo(BigDecimal.ZERO) == 0))
 				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_CONNECTION_FEE)
-						.estimateAmount(connectionFee.setScale(2, 2)).build());
-//			if (!(meterTestingFee.compareTo(BigDecimal.ZERO) == 0))
-//				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_METER_TESTING_FEE)
-//						.estimateAmount(meterTestingFee.setScale(2, 2)).build());
-////		if (!(scrutinyFee.compareTo(BigDecimal.ZERO) == 0))
-////			estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_SCRUTINY_FEE)
-////					.estimateAmount(scrutinyFee.setScale(2, 2)).build());
-//			if (!(meterTestingFee.compareTo(BigDecimal.ZERO) == 0))
-//				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_METER_CHARGE)
-//						.estimateAmount(meterTestingFee.setScale(2, 2)).build());
+						.estimateAmount(connectionFee.setScale(2, RoundingMode.CEILING)).build());
 			if (!(otherCharges.compareTo(BigDecimal.ZERO) == 0))
 				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_OTHER_CHARGE)
-						.estimateAmount(otherCharges.setScale(2, 2)).build());
+						.estimateAmount(otherCharges.setScale(2, RoundingMode.CEILING)).build());
 //			if (!(roadCuttingCharge.compareTo(BigDecimal.ZERO) == 0))
 //				estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_ROAD_CUTTING_CHARGE)
 //						.estimateAmount(roadCuttingCharge.setScale(2, 2)).build());
@@ -909,10 +852,9 @@ public class EstimationService {
 	@SuppressWarnings({ "unchecked" })
 	private void addAdhocPenaltyAndRebate(List<TaxHeadEstimate> estimates, GarbageConnection connection) {
 		if (connection.getAdditionalDetails() != null) {
-			HashMap<String, Object> additionalDetails = mapper.convertValue(connection.getAdditionalDetails(),
-					HashMap.class);
-			if (additionalDetails.get(GCCalculationConstant.connectionCategory).toString()
-					.equalsIgnoreCase("REGULARIZED")) {
+			HashMap<String, Object> additionalDetails = toAdditionalDetailsMap(connection.getAdditionalDetails());
+			Object connCatObj = additionalDetails.get(GCCalculationConstant.connectionCategory);
+			if (connCatObj != null && "REGULARIZED".equalsIgnoreCase(connCatObj.toString())) {
 
 				if (additionalDetails.getOrDefault(GCCalculationConstant.OTHER_FEE_CONST, null) != null) {
 					estimates
@@ -921,9 +863,7 @@ public class EstimationService {
 											additionalDetails.get(GCCalculationConstant.OTHER_FEE_CONST).toString()))
 									.build());
 				}
-			}
-
-			else {
+			} else {
 				if (additionalDetails.getOrDefault(GCCalculationConstant.ADHOC_PENALTY, null) != null) {
 					estimates
 							.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.WS_ADHOC_PENALTY)
@@ -945,7 +885,6 @@ public class EstimationService {
 									additionalDetails.get(GCCalculationConstant.COMPOSITION_FEE_CONST).toString()))
 							.build());
 				}
-				System.out.println(additionalDetails.get(GCCalculationConstant.connectionCategory).toString());
 				if (additionalDetails.getOrDefault(GCCalculationConstant.USER_CHARGES_CONST, null) != null) {
 					estimates.add(TaxHeadEstimate.builder().taxHeadCode(GCCalculationConstant.USER_CHARGES)
 							.estimateAmount(new BigDecimal(
@@ -966,17 +905,17 @@ public class EstimationService {
 
 	public Map<String, List> getReconnectionFeeEstimation(CalculationCriteria criteria, RequestInfo requestInfo,
 			Map<String, Object> masterData) {
-		if (StringUtils.isEmpty(criteria.getWaterConnection()) && !StringUtils.isEmpty(criteria.getApplicationNo())) {
+		if (criteria.getWaterConnection() == null && !StringUtils.isEmpty(criteria.getApplicationNo())) {
 			SearchCriteria searchCriteria = new SearchCriteria();
 			searchCriteria.setApplicationNumber(criteria.getApplicationNo());
 			searchCriteria.setTenantId(criteria.getTenantId());
 			GarbageConnection waterConnection = calculatorUtil.getWaterConnectionOnApplicationNO(requestInfo,
-					searchCriteria, requestInfo.getUserInfo().getTenantId());
+					searchCriteria, resolveTenantId(requestInfo, criteria));
 			criteria.setWaterConnection(waterConnection);
 		}
-		if (StringUtils.isEmpty(criteria.getWaterConnection())) {
-			throw new CustomException("WATER_CONNECTION_NOT_FOUND",
-					"Water Connection are not present for " + criteria.getApplicationNo() + " Application no");
+		if (criteria.getWaterConnection() == null) {
+			throw new CustomException("GARBAGE_CONNECTION_NOT_FOUND",
+					"Garbage Connection are not present for " + criteria.getApplicationNo() + " Application no");
 		}
 		List<TaxHeadEstimate> taxHeadEstimates = getTaxHeadForReconnectionFeeEstimationV2(criteria, masterData,
 				requestInfo);
@@ -988,7 +927,7 @@ public class EstimationService {
 	private List<TaxHeadEstimate> getTaxHeadForReconnectionFeeEstimationV2(CalculationCriteria criteria,
 			Map<String, Object> masterData, RequestInfo requestInfo) {
 		JSONArray feeSlab = (JSONArray) masterData.getOrDefault(GCCalculationConstant.WC_FEESLAB_MASTER, null);
-		if (feeSlab == null)
+		if (feeSlab == null || feeSlab.isEmpty())
 			throw new CustomException("FEE_SLAB_NOT_FOUND", "fee slab master data not found!!");
 
 		JSONObject feeObj = mapper.convertValue(feeSlab.get(0), JSONObject.class);

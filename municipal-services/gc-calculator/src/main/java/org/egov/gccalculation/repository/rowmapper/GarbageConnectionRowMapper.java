@@ -87,14 +87,16 @@ public class GarbageConnectionRowMapper implements ResultSetExtractor<List<Garba
 				currentWaterConnection
 						.processInstance(ProcessInstance.builder().action((rs.getString("action"))).build());
 				currentWaterConnection.setPropertyId(rs.getString("property_id"));
+				currentWaterConnection.setUnitId(org.egov.gccalculation.util.GCCalculationUtil.getOptionalColumn(rs, "unit_id"));
+				currentWaterConnection.setPlotSize(org.egov.gccalculation.util.GCCalculationUtil.getOptionalColumn(rs, "plot_size"));
 				// Add documents id's
 				currentWaterConnection.setConnectionExecutionDate(rs.getLong("connectionExecutionDate"));
 				currentWaterConnection.setApplicationType(rs.getString("applicationType"));
 				currentWaterConnection.setDateEffectiveFrom(rs.getLong("dateEffectiveFrom"));
 
-				AuditDetails auditdetails = AuditDetails.builder().createdBy(rs.getString("ws_createdBy"))
-						.createdTime(rs.getLong("ws_createdTime")).lastModifiedBy(rs.getString("ws_lastModifiedBy"))
-						.lastModifiedTime(rs.getLong("ws_lastModifiedTime")).build();
+				AuditDetails auditdetails = AuditDetails.builder().createdBy(rs.getString("gc_createdBy"))
+						.createdTime(rs.getLong("gc_createdTime")).lastModifiedBy(rs.getString("gc_lastModifiedBy"))
+						.lastModifiedTime(rs.getLong("gc_lastModifiedTime")).build();
 				currentWaterConnection.setAuditDetails(auditdetails);
 
 				connectionListMap.put(Id, currentWaterConnection);
@@ -126,39 +128,6 @@ public class GarbageConnectionRowMapper implements ResultSetExtractor<List<Garba
 			applicationDocument.setDocumentUid(rs.getString("doc_Id"));
 			applicationDocument.setStatus(Status.fromValue(isActive));
 			waterConnection.addDocumentsItem(applicationDocument);
-		}
-	}
-
-	private void addRoadCuttingInfotToWaterConnection(ResultSet rs, GarbageConnection waterConnection) throws SQLException {
-		String roadcutting_id = rs.getString("roadcutting_id");
-		String isActive = rs.getString("roadcutting_active");
-		boolean roadCuttingInfoActive = false;
-		if (!StringUtils.isEmpty(isActive)) {
-			roadCuttingInfoActive = Status.ACTIVE.name().equalsIgnoreCase(isActive);
-		}
-		if (!StringUtils.isEmpty(roadcutting_id) && roadCuttingInfoActive) {
-			RoadCuttingInfo roadCuttingInfo = new RoadCuttingInfo();
-			roadCuttingInfo.setId(roadcutting_id);
-			roadCuttingInfo.setRoadType(rs.getString("roadcutting_roadtype"));
-			roadCuttingInfo.setRoadCuttingArea(rs.getFloat("roadcutting_roadcuttingarea"));
-			roadCuttingInfo.setStatus(Status.fromValue(isActive));
-			waterConnection.addRoadCuttingInfoList(roadCuttingInfo);
-		}
-	}
-
-	private void addPlumberInfoToWaterConnection(ResultSet rs, GarbageConnection waterConnection) throws SQLException {
-		String plumber_id = rs.getString("plumber_id");
-		if (!StringUtils.isEmpty(plumber_id)) {
-			PlumberInfo plumber = new PlumberInfo();
-			plumber.setId(plumber_id);
-			plumber.setName(rs.getString("plumber_name"));
-			plumber.setGender(rs.getString("plumber_gender"));
-			plumber.setLicenseNo(rs.getString("licenseno"));
-			plumber.setMobileNumber(rs.getString("plumber_mobileNumber"));
-			plumber.setRelationship(rs.getString("relationship"));
-			plumber.setCorrespondenceAddress(rs.getString("correspondenceaddress"));
-			plumber.setFatherOrHusbandName(rs.getString("fatherorhusbandname"));
-			waterConnection.addPlumberInfoItem(plumber);
 		}
 	}
 

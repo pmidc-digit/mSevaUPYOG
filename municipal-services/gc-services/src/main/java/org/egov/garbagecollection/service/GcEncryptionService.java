@@ -21,8 +21,8 @@ import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 
-import static org.egov.garbagecollection.constants.GCConstants.WNS_ENCRYPTION_MODEL;
-import static org.egov.garbagecollection.constants.GCConstants.WNS_PLUMBER_ENCRYPTION_MODEL;
+import static org.egov.garbagecollection.constants.GCConstants.GC_ENCRYPTION_MODEL;
+import static org.egov.garbagecollection.constants.GCConstants.GC_PLUMBER_ENCRYPTION_MODEL;
 
 @Slf4j
 @Service
@@ -138,8 +138,8 @@ public class GcEncryptionService {
 
                 for (GarbageConnection waterConnection : garbageConnectionResponse.getGarbageConnections()) {
                     /* encrypt here */
-                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, WNS_ENCRYPTION_MODEL, GarbageConnection.class);
-                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, WNS_PLUMBER_ENCRYPTION_MODEL, GarbageConnection.class);
+                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, GC_ENCRYPTION_MODEL, GarbageConnection.class);
+                    waterConnection = encryptionDecryptionUtil.encryptObject(waterConnection, GC_PLUMBER_ENCRYPTION_MODEL, GarbageConnection.class);
 
                     GarbageConnectionRequest waterConnectionRequest = GarbageConnectionRequest.builder()
                             .requestInfo(requestInfo)

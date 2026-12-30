@@ -24,7 +24,7 @@ public class DemandNotificationObj {
 
 	private String billingCycle;
 
-	private Set<String> waterConnectionIds;
+	private Set<String> gcConnectionIds;
 
 	private boolean isSuccess;
 

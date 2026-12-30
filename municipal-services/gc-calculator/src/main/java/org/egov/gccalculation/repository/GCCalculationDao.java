@@ -15,28 +15,26 @@ import org.egov.gccalculation.web.models.GarbageDetails;
 
 public interface GCCalculationDao {
 
-	void saveMeterReading(MeterConnectionRequest meterConnectionRequest);
+
 	
-	void updateMeterReading(MeterConnectionRequest meterConnectionRequest);
-	void cancelPreviousMeterReading(CancelDemandReq cancelDemandPayload);
+
+
 	
-	List<MeterReading> searchMeterReadings(MeterReadingSearchCriteria criteria);
+
 	
 	ArrayList<String> searchTenantIds();
 
 	ArrayList<String> searchConnectionNos(String connectionType, String tenantId);
 	
-	List<MeterReading> searchCurrentMeterReadings(MeterReadingSearchCriteria criteria);
+
 	
-	int isMeterReadingConnectionExist(List<String> ids);
+
 	
 	List<GarbageConnection> getConnectionsNoList(String tenantId, String connectionType, Integer batchOffset, Integer batchsize, Long fromDate, Long toDate);
 	
 	List<GarbageConnection> getConnectionsNoListForDemand(String tenantId, String connectionType, Long fromDate, Long toDate);
 
 	List<String> getTenantId();
-	
-	int isBillingPeriodExists(String connectionNo, String billingPeriod);
 	
 	List<String> getConnectionsNoByLocality(String tenantId, String connectionType, String locality);
 	
@@ -52,7 +50,7 @@ public interface GCCalculationDao {
 															 Long taxPeriodTo, String cone);
 
 	List<String> fetchUsageCategory(String consumerCodes);
-	List<String> fetchSewConnection(String consumerCodes); 
+
 	void updateBillStatus(List<String> consumerCodes, String string, String string2);
 	
 //	public List<Canceldemandsearch> getConnectionCancel( String businessService, String tenantId, String consumerCode,  Long taxPeriodFrom,
@@ -74,10 +72,10 @@ public interface GCCalculationDao {
 
 	List<String> getConnectionsNoByGroups(String tenantId, String connectionType, String groups);
 
-	List<MeterReading> searchCurrentMeterReadingsforUpdate(MeterReadingSearchCriteria criteria);
-	String searchLastMeterId(String connectionNo, Long lastReadingDate, Long currentReadingDate, String tenantId);
 
-	String getSwConnection(String tenantId, String consumerCode);
+
+
+
 
 		
 }

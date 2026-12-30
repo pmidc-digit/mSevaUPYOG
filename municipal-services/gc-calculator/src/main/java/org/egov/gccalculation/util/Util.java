@@ -24,7 +24,7 @@ public class Util {
             else
                 return mapper.readTree( pGobject.getValue());
         } catch (Exception e) {
-        	throw new CustomException(GCCalculationConstant.EG_WS_CAL_JSON_EXCEPTION_KEY, GCCalculationConstant.EG_WS_CAL_JSON_EXCEPTION_MSG);
+        	throw new CustomException(GCCalculationConstant.EG_GC_CAL_JSON_EXCEPTION_KEY, GCCalculationConstant.EG_GC_CAL_JSON_EXCEPTION_MSG);
         }
     }
 

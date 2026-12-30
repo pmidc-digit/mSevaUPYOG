@@ -82,8 +82,11 @@ public class GcValidator {
                 errorMap.putAll(e.getErrors());
             }
         }
-        String usertype = waterConnectionRequest.getRequestInfo().getUserInfo().getType();
-        if (!usertype.equalsIgnoreCase("CITIZEN")) {
+        String usertype = waterConnectionRequest.getRequestInfo() != null
+                && waterConnectionRequest.getRequestInfo().getUserInfo() != null
+                        ? waterConnectionRequest.getRequestInfo().getUserInfo().getType()
+                        : null;
+        if (!"CITIZEN".equalsIgnoreCase(usertype)) {
             ValidatorResult isWaterFieldValidated = waterFieldValidator.validate(waterConnectionRequest, reqType);
             if (!isWaterFieldValidated.isStatus())
                 errorMap.putAll(isWaterFieldValidated.getErrorMessage());
@@ -91,15 +94,16 @@ public class GcValidator {
             if (!isMeterInfoValidated.isStatus())
                 errorMap.putAll(isMeterInfoValidated.getErrorMessage());
         }
-        if (waterConnectionRequest.getGarbageConnection().getProcessInstance().getAction().equalsIgnoreCase("PAY"))
+        if (waterConnectionRequest.getGarbageConnection().getProcessInstance() != null
+                && "PAY".equalsIgnoreCase(waterConnectionRequest.getGarbageConnection().getProcessInstance().getAction()))
             errorMap.put("INVALID_ACTION", "Pay action cannot be perform directly");
 
         if (channel != null) {
             if (!GCConstants.CHANNEL_VALUES.contains(channel))
                 errorMap.put("INVALID_CHANNEL", "The value given for channel field is invalid");
-            if (reqType == GCConstants.CREATE_APPLICATION && waterConnectionRequest.getRequestInfo().getUserInfo().getType().equalsIgnoreCase("EMPLOYEE") && channel.equalsIgnoreCase("CITIZEN"))
+            if (reqType == GCConstants.CREATE_APPLICATION && "EMPLOYEE".equalsIgnoreCase(usertype) && channel.equalsIgnoreCase("CITIZEN"))
                 errorMap.put("INVALID_CHANNEL", "The value given for channel field is invalid for employee role");
-            if (reqType == GCConstants.CREATE_APPLICATION && waterConnectionRequest.getRequestInfo().getUserInfo().getType().equalsIgnoreCase("CITIZEN") && !channel.equalsIgnoreCase("CITIZEN"))
+            if (reqType == GCConstants.CREATE_APPLICATION && "CITIZEN".equalsIgnoreCase(usertype) && !channel.equalsIgnoreCase("CITIZEN"))
                 errorMap.put("INVALID_CHANNEL", "The value given for channel field is invalid for citizen role");
         }
 
@@ -191,14 +195,15 @@ public class GcValidator {
             if (!ObjectUtils.isEmpty(connHolders.get(0).getOwnerType()) &&
                     !ObjectUtils.isEmpty(searchedConnHolders.get(0).getOwnerType())) {
 
-                int k = 0;
-                for (OwnerInfo holderInfo : connHolders) {
-                    if (holderInfo.getOwnerType().contains("*"))
+                for (int k = 0; k < connHolders.size() && k < searchedConnHolders.size(); k++) {
+                    OwnerInfo holderInfo = connHolders.get(k);
+                    if (holderInfo == null || searchedConnHolders.get(k) == null) {
+                        continue;
+                    }
+                    if (holderInfo.getOwnerType() != null && holderInfo.getOwnerType().contains("*"))
                         holderInfo.setOwnerType(searchedConnHolders.get(k).getOwnerType());
-                    if (holderInfo.getRelationship().contains("*"))
+                    if (holderInfo.getRelationship() != null && holderInfo.getRelationship().contains("*"))
                         holderInfo.setRelationship(searchedConnHolders.get(k).getRelationship());
-
-                    k++;
                 }
             }
         }

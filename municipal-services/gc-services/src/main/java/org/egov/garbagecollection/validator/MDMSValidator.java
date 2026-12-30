@@ -69,20 +69,20 @@ public class MDMSValidator {
 			String jsonPath = GCConstants.JSONPATH_ROOT;
 			String taxjsonPath = GCConstants.TAX_JSONPATH_ROOT;
 			String tenantId = request.getGarbageConnection().getTenantId();
-//			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_WC_CONNECTION_TYPE,
-//					GCConstants.MDMS_GC_CONNECTION_CATEGORY, GCConstants.MDMS_WC_WATER_SOURCE));
-			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_WC_CONNECTION_TYPE,
+//			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_GC_CONNECTION_TYPE,
+//					GCConstants.MDMS_GC_CONNECTION_CATEGORY, GCConstants.MDMS_GC_WASTE_SOURCE));
+			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_GC_CONNECTION_TYPE,
 					GCConstants.MDMS_GC_CONNECTION_CATEGORY));
 			Map<String, List<String>> codes = getAttributeValues(tenantId, GCConstants.MDMS_GC_MOD_NAME, names,
 					"$.*.code", jsonPath, request.getRequestInfo());
-			List<String> taxModelnames = new ArrayList<>(Arrays.asList(GCConstants.WC_ROADTYPE_MASTER));
+			List<String> taxModelnames = new ArrayList<>(Arrays.asList(GCConstants.GC_ROADTYPE_MASTER));
 			Map<String, List<String>> codeFromCalculatorMaster = getAttributeValues(tenantId, GCConstants.GC_TAX_MODULE,
 					taxModelnames, "$.*.code", taxjsonPath, request.getRequestInfo());
 			// merge codes
-//			String[] finalmasterNames = {GCConstants.MDMS_WC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
-//					GCConstants.MDMS_WC_WATER_SOURCE, GCConstants.WC_ROADTYPE_MASTER};
-			String[] finalmasterNames = {GCConstants.MDMS_WC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
-					 GCConstants.WC_ROADTYPE_MASTER};
+//			String[] finalmasterNames = {GCConstants.MDMS_GC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
+//					GCConstants.MDMS_GC_WASTE_SOURCE, GCConstants.GC_ROADTYPE_MASTER};
+			String[] finalmasterNames = {GCConstants.MDMS_GC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
+					 GCConstants.GC_ROADTYPE_MASTER};
 			Map<String, List<String>> finalcodes = Stream.of(codes, codeFromCalculatorMaster).map(Map::entrySet)
 					.flatMap(Collection::stream).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 			validateMDMSData(finalmasterNames, finalcodes);
@@ -94,13 +94,13 @@ public class MDMSValidator {
 		Map<String, String> errorMap = new HashMap<>();
 		StringBuilder messageBuilder = new StringBuilder();
 		if (!StringUtils.isEmpty(garbageConnection.getConnectionType())
-				&& !codes.get(GCConstants.MDMS_WC_CONNECTION_TYPE).contains(garbageConnection.getConnectionType())) {
+				&& !codes.get(GCConstants.MDMS_GC_CONNECTION_TYPE).contains(garbageConnection.getConnectionType())) {
 			messageBuilder = new StringBuilder();
 			messageBuilder.append("Connection type value is invalid, please enter proper value! ");
-			errorMap.put("INVALID_WATER_CONNECTION_TYPE", messageBuilder.toString());
+			errorMap.put("INVALID_GARBAGE_CONNECTION_TYPE", messageBuilder.toString());
 		}
 //		if (!StringUtils.isEmpty(garbageConnection.getWaterSource())
-//				&& !codes.get(GCConstants.MDMS_WC_WATER_SOURCE).contains(garbageConnection.getWaterSource())) {
+//				&& !codes.get(GCConstants.MDMS_GC_WASTE_SOURCE).contains(garbageConnection.getWaterSource())) {
 //			messageBuilder = new StringBuilder();
 //			messageBuilder.append("Water Source / Water Sub Source value is invalid, please enter proper value! ");
 //			errorMap.put("INVALID_WATER_CONNECTION_SOURCE", messageBuilder.toString());
@@ -115,23 +115,23 @@ public class MDMSValidator {
 			String jsonPath = GCConstants.JSONPATH_ROOT;
 			String taxjsonPath = GCConstants.TAX_JSONPATH_ROOT;
 			String tenantId = request.getGarbageConnection().getTenantId();
-//			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_WC_CONNECTION_TYPE,
-//					GCConstants.MDMS_GC_CONNECTION_CATEGORY, GCConstants.MDMS_WC_WATER_SOURCE));
+//			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_GC_CONNECTION_TYPE,
+//					GCConstants.MDMS_GC_CONNECTION_CATEGORY, GCConstants.MDMS_GC_WASTE_SOURCE));
 
-			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_WC_CONNECTION_TYPE,
+			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_GC_CONNECTION_TYPE,
 					GCConstants.MDMS_GC_CONNECTION_CATEGORY));
 			Map<String, List<String>> codes = getAttributeValues(tenantId, GCConstants.MDMS_GC_MOD_NAME, names,
 					"$.*.code", jsonPath, request.getRequestInfo());
-			List<String> taxModelnames = new ArrayList<>(Arrays.asList(GCConstants.WC_ROADTYPE_MASTER));
+			List<String> taxModelnames = new ArrayList<>(Arrays.asList(GCConstants.GC_ROADTYPE_MASTER));
 			Map<String, List<String>> codeFromCalculatorMaster = getAttributeValues(tenantId, GCConstants.GC_TAX_MODULE,
 					taxModelnames, "$.*.code", taxjsonPath, request.getRequestInfo());
 
 			// merge codes
-//			String[] finalmasterNames = {GCConstants.MDMS_WC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
-//					GCConstants.MDMS_WC_WATER_SOURCE, GCConstants.WC_ROADTYPE_MASTER};
+//			String[] finalmasterNames = {GCConstants.MDMS_GC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
+//					GCConstants.MDMS_GC_WASTE_SOURCE, GCConstants.GC_ROADTYPE_MASTER};
 
-			String[] finalmasterNames = {GCConstants.MDMS_WC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
-					 GCConstants.WC_ROADTYPE_MASTER};
+			String[] finalmasterNames = {GCConstants.MDMS_GC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
+					 GCConstants.GC_ROADTYPE_MASTER};
 			Map<String, List<String>> finalcodes = Stream.of(codes, codeFromCalculatorMaster).map(Map::entrySet)
 					.flatMap(Collection::stream).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 			validateMDMSData(finalmasterNames, finalcodes);
@@ -181,29 +181,32 @@ public class MDMSValidator {
 		Map<String, String> errorMap = new HashMap<>();
 		StringBuilder messageBuilder = new StringBuilder();
 		if (!StringUtils.isEmpty(garbageConnection.getConnectionType())
-				&& !codes.get(GCConstants.MDMS_WC_CONNECTION_TYPE).contains(garbageConnection.getConnectionType())) {
+				&& !codes.get(GCConstants.MDMS_GC_CONNECTION_TYPE).contains(garbageConnection.getConnectionType())) {
 			messageBuilder = new StringBuilder();
 			messageBuilder.append("Connection type value is invalid, please enter proper value! ");
-			errorMap.put("INVALID_WATER_CONNECTION_TYPE", messageBuilder.toString());
+			errorMap.put("INVALID_GARBAGE_CONNECTION_TYPE", messageBuilder.toString());
 		}
 		
 //		if (!StringUtils.isEmpty(garbageConnection.getWaterSource())
-//				&& !codes.get(GCConstants.MDMS_WC_WATER_SOURCE).contains(garbageConnection.getWaterSource())) {
+//				&& !codes.get(GCConstants.MDMS_GC_WASTE_SOURCE).contains(garbageConnection.getWaterSource())) {
 //			messageBuilder = new StringBuilder();
 //			messageBuilder.append("Water Source / Water Sub Source value is invalid, please enter proper value! ");
 //			errorMap.put("INVALID_WATER_CONNECTION_SOURCE", messageBuilder.toString());
 //		}
 		/*if (!StringUtils.isEmpty(waterConnection.getRoadType())
-				&& !codes.get(GCConstants.WC_ROADTYPE_MASTER).contains(waterConnection.getRoadType())) {
+				&& !codes.get(GCConstants.GC_ROADTYPE_MASTER).contains(waterConnection.getRoadType())) {
 			messageBuilder = new StringBuilder();
 			messageBuilder.append("Road type value is invalid, please enter proper value! ");
 			errorMap.put("INVALID_WATER_ROAD_TYPE", messageBuilder.toString());
 		}*/
-		Map<String, String> additionaldetails= new HashMap<String, String>();
-		additionaldetails=(Map<String, String>) garbageConnection.getAdditionalDetails();
-		String connectionCategory=additionaldetails.get("connectionCategory");
+		Object additionalDetailsObj = garbageConnection.getAdditionalDetails();
+		if (additionalDetailsObj instanceof Map) {
+			Map<?, ?> additionaldetails = (Map<?, ?>) additionalDetailsObj;
+			Object categoryObj = additionaldetails.get("connectionCategory");
+			String connectionCategory = categoryObj != null ? categoryObj.toString() : null;
+		}
 		String applicationType = garbageConnection.getApplicationType();
-		if(!applicationType.equalsIgnoreCase("MODIFY_WATER_CONNECTION")) {
+		if (!GCConstants.MODIFY_GARBAGE_CONNECTION.equalsIgnoreCase(applicationType)) {
 //			if (garbageConnection.getRoadCuttingInfo() == null
 //			        && connectionCategory != null
 //			        && !(connectionCategory.equalsIgnoreCase("REGULARIZED")
@@ -216,7 +219,7 @@ public class MDMSValidator {
 //		if(garbageConnection.getRoadCuttingInfo() != null){
 //			for(RoadCuttingInfo roadCuttingInfo : garbageConnection.getRoadCuttingInfo()){
 //				if (!StringUtils.isEmpty(roadCuttingInfo.getRoadType())
-//						&& !codes.get(GCConstants.WC_ROADTYPE_MASTER).contains(roadCuttingInfo.getRoadType())) {
+//						&& !codes.get(GCConstants.GC_ROADTYPE_MASTER).contains(roadCuttingInfo.getRoadType())) {
 //					messageBuilder = new StringBuilder();
 //					messageBuilder.append("Road type value is invalid, please enter proper value! ");
 //					errorMap.put("INVALID_WATER_ROAD_TYPE", messageBuilder.toString());
@@ -271,23 +274,23 @@ public class MDMSValidator {
 			String jsonPath = GCConstants.JSONPATH_ROOT;
 			String taxjsonPath = GCConstants.TAX_JSONPATH_ROOT;
 			String tenantId = request.getGarbageConnection().getTenantId();
-//			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_WC_CONNECTION_TYPE,
-//					GCConstants.MDMS_GC_CONNECTION_CATEGORY, GCConstants.MDMS_WC_WATER_SOURCE));
+//			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_GC_CONNECTION_TYPE,
+//					GCConstants.MDMS_GC_CONNECTION_CATEGORY, GCConstants.MDMS_GC_WASTE_SOURCE));
 
-			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_WC_CONNECTION_TYPE,
+			List<String> names = new ArrayList<>(Arrays.asList(GCConstants.MDMS_GC_CONNECTION_TYPE,
 					GCConstants.MDMS_GC_CONNECTION_CATEGORY));
 
 			Map<String, List<String>> codes = getAttributeValues(tenantId, GCConstants.MDMS_GC_MOD_NAME, names,
 					"$.*.code", jsonPath, request.getRequestInfo());
-			List<String> taxModelnames = new ArrayList<>(Arrays.asList(GCConstants.WC_ROADTYPE_MASTER));
+			List<String> taxModelnames = new ArrayList<>(Arrays.asList(GCConstants.GC_ROADTYPE_MASTER));
 			Map<String, List<String>> codeFromCalculatorMaster = getAttributeValues(tenantId, GCConstants.GC_TAX_MODULE,
 					taxModelnames, "$.*.code", taxjsonPath, request.getRequestInfo());
 			// merge codes
-//			String[] finalmasterNames = {GCConstants.MDMS_WC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
-//					GCConstants.MDMS_WC_WATER_SOURCE, GCConstants.WC_ROADTYPE_MASTER};
+//			String[] finalmasterNames = {GCConstants.MDMS_GC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
+//					GCConstants.MDMS_GC_WASTE_SOURCE, GCConstants.GC_ROADTYPE_MASTER};
 
-			String[] finalmasterNames = {GCConstants.MDMS_WC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
-					GCConstants.WC_ROADTYPE_MASTER};
+			String[] finalmasterNames = {GCConstants.MDMS_GC_CONNECTION_TYPE, GCConstants.MDMS_GC_CONNECTION_CATEGORY,
+					GCConstants.GC_ROADTYPE_MASTER};
 			Map<String, List<String>> finalcodes = Stream.of(codes, codeFromCalculatorMaster).map(Map::entrySet)
 					.flatMap(Collection::stream).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 			validateMDMSData(finalmasterNames, finalcodes);

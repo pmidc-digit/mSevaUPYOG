@@ -44,7 +44,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.minidev.json.JSONArray;
 
 import static org.egov.gccalculation.constants.GCCalculationConstant.ONE_TIME_FEE_SERVICE_FIELD;
-import static org.egov.gccalculation.constants.GCCalculationConstant.MODIFY_WATER_CONNECTION;
+import static org.egov.gccalculation.constants.GCCalculationConstant.MODIFY_GC_CONNECTION;
 
 @Service
 @Slf4j
@@ -78,7 +78,7 @@ public class DemandService {
 	private DemandRepository demandRepository;
 
 	@Autowired
-	private GCCalculationDao waterCalculatorDao;
+	private GCCalculationDao gcCalculatorDao;
 
 	@Autowired
 	private CalculatorUtil calculatorUtils;
@@ -120,13 +120,19 @@ public class DemandService {
 	public List<Demand> generateDemand(CalculationReq request, List<Calculation> calculations,
 			Map<String, Object> masterMap, boolean isForConnectionNo) {
 		@SuppressWarnings("unchecked")
-		Map<String, Object> financialYearMaster = (Map<String, Object>) masterMap
-				.get(GCCalculationConstant.BILLING_PERIOD);
-		Long fromDate = (Long) financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
-		Long toDate = (Long) financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES);
-		if (request.getIsDisconnectionRequest() != null && request.getIsDisconnectionRequest()) {
-			fromDate = (Long) request.getCalculationCriteria().get(0).getFrom();
-			toDate = (Long) request.getCalculationCriteria().get(0).getTo();
+		Map<String, Object> financialYearMaster = masterMap != null
+				? (Map<String, Object>) masterMap.get(GCCalculationConstant.BILLING_PERIOD)
+				: null;
+		Long fromDate = financialYearMaster != null && financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES) instanceof Number
+				? ((Number) financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES)).longValue()
+				: null;
+		Long toDate = financialYearMaster != null && financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES) instanceof Number
+				? ((Number) financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES)).longValue()
+				: null;
+		if (Boolean.TRUE.equals(request.getIsDisconnectionRequest())
+				&& !CollectionUtils.isEmpty(request.getCalculationCriteria())) {
+			fromDate = request.getCalculationCriteria().get(0).getFrom();
+			toDate = request.getCalculationCriteria().get(0).getTo();
 		}
 		// List that will contain Calculation for new demands
 		List<Calculation> createCalculations = new LinkedList<>();
@@ -151,14 +157,15 @@ public class DemandService {
 			List<Demand> demands = new ArrayList<>();
 			// If demand already exists add it updateCalculations else
 			for (Calculation calculation : calculations) {
-				if (request.getIsDisconnectionRequest() != null && request.getIsDisconnectionRequest()) {
+				if (Boolean.TRUE.equals(request.getIsDisconnectionRequest())) {
 					demands = searchDemandForDisconnectionRequest(calculation.getTenantId(), consumerCodes, null,
 							toDateSearch, request.getRequestInfo(), null, request.getIsDisconnectionRequest());
 					if (!CollectionUtils.isEmpty(demands)
-							&& !(demands.get(0).getDemandDetails().get(0).getCollectionAmount().doubleValue() == 0.0)) {
+							&& !CollectionUtils.isEmpty(demands.get(0).getDemandDetails())
+							&& demands.get(0).getDemandDetails().get(0).getCollectionAmount() != null
+							&& demands.get(0).getDemandDetails().get(0).getCollectionAmount().compareTo(BigDecimal.ZERO) != 0) {
 						createCalculations.add(calculation);
 					} else if (CollectionUtils.isEmpty(demands)) {
-						calculation.getApplicationNO();
 						createCalculations.add(calculation);
 					} else {
 						updateCalculations.add(calculation);
@@ -224,7 +231,7 @@ public class DemandService {
 						consumerCodes = calculation.getApplicationNO();
 					}
 
-					isDemandAvailable = waterCalculatorDao.isConnectionDemandAvailableForBillingCycle(tenantId,
+					isDemandAvailable = gcCalculatorDao.isConnectionDemandAvailableForBillingCycle(tenantId,
 							fromDateSearch, toDateSearch, consumerCodes);
 
 					log.info("isDemandAvailable: {} for consumercode: {}, taxperiod from: {} and To: {}",
@@ -254,7 +261,7 @@ public class DemandService {
 
 			}
 		} catch (Exception e) {
-			e.printStackTrace();
+			log.error("Exception while creating/updating bulk non-metered demands", e);
 		}
 
 		return demandRes;
@@ -274,30 +281,27 @@ public class DemandService {
 		List<Demand> demandRes = new LinkedList<>();
 		List<Demand> demandReq = new LinkedList<>();
 		List<Demand> demandsForMetered = new LinkedList<>();
-		String sewConsumerCode = "";
-		String businessServices = "";
+		// Removed: sewConsumerCode (sewerage-only)
+		// Removed: businessServices (sewerage-only)
 
 		for (Calculation calculation : calculations) {
 			GarbageConnection connection = calculation.getWaterConnection();
 			if (connection == null) {
-				throw new CustomException("INVALID_WATER_CONNECTION",
+				throw new CustomException("INVALID_GARBAGE_CONNECTION",
 						"Demand cannot be generated for "
 								+ (isForConnectionNO ? calculation.getConnectionNo() : calculation.getApplicationNO())
-								+ " Water Connection with this number does not exist ");
+								+ " Garbage Connection with this number does not exist ");
 			}
-			GarbageConnectionRequest waterConnectionRequest = GarbageConnectionRequest.builder().waterConnection(connection)
+			GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder().waterConnection(connection)
 					.requestInfo(requestInfo).build();
 
-			//log.info("waterConnectionRequest: {}", waterConnectionRequest);
-			Property property = wsCalculationUtil.getProperty(waterConnectionRequest);
+			//log.info("garbageConnectionRequest: {}", garbageConnectionRequest);
+			Property property = wsCalculationUtil.getProperty(garbageConnectionRequest);
 		//	log.info("Property: {}", property);
 
 			String tenantId = calculation.getTenantId();
 			String consumerCode = isForConnectionNO ? calculation.getConnectionNo() : calculation.getApplicationNO();
-			User owner = property.getOwners().get(0).toCommonUser();
-			if (!CollectionUtils.isEmpty(waterConnectionRequest.getWaterConnection().getConnectionHolders())) {
-				owner = waterConnectionRequest.getWaterConnection().getConnectionHolders().get(0).toCommonUser();
-			}
+			User owner = resolveDemandOwner(garbageConnectionRequest.getWaterConnection(), property);
 			List<DemandDetail> demandDetails = new LinkedList<>();
 			List<DemandDetail> demandDetails1 = new LinkedList<>();
 			calculation.getTaxHeadEstimates().forEach(taxHeadEstimate -> {
@@ -310,11 +314,10 @@ public class DemandService {
 					.get(GCCalculationConstant.BILLING_PERIOD);
 
 			if (taxPeriodFrom == 0 && taxPeriodTo == 0) {
-				taxPeriodFrom = (Long) financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
-				taxPeriodTo = (Long) financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES);
+				taxPeriodFrom = getLongValue(financialYearMaster, GCCalculationConstant.STARTING_DATE_APPLICABLES, 0L);
+				taxPeriodTo = getLongValue(financialYearMaster, GCCalculationConstant.ENDING_DATE_APPLICABLES, 0L);
 			}
-			Long expiryDaysInmillies = (Long) financialYearMaster.get(GCCalculationConstant.Demand_Expiry_Date_String);
-			// Long expiryDate = System.currentTimeMillis() + expiryDaysInmillies;
+			Long expiryDaysInmillies = getLongValue(financialYearMaster, GCCalculationConstant.Demand_Expiry_Date_String, 0L);
 
 			BigDecimal minimumPayableAmount = calculation.getTotalAmount();
 			String businessService = isForConnectionNO ? configs.getBusinessService()
@@ -325,70 +328,24 @@ public class DemandService {
 			JsonNode additionalDetail = null;
 			try {
 				additionalDetail = obj.readTree(json);
-			} catch (JsonMappingException e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
 			} catch (JsonProcessingException e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
+				log.warn("Failed to parse additionalDetail JSON for connection {}", consumerCode, e);
 			}
 
 			addRoundOffTaxHead(calculation.getTenantId(), demandDetails);
 			Demand demand = Demand.builder().consumerCode(consumerCode).demandDetails(demandDetails).payer(owner)
 					.minimumAmountPayable(minimumPayableAmount).tenantId(tenantId).taxPeriodFrom(taxPeriodFrom)
-					.taxPeriodTo(taxPeriodTo).consumerType("waterConnection").businessService(businessService)
+					.taxPeriodTo(taxPeriodTo).consumerType("garbageConnection").businessService(businessService)
 					.status(StatusEnum.valueOf("ACTIVE")).billExpiryTime(expiryDaysInmillies)
 					.additionalDetails(additionalDetail).build();
 
 			// For the metered connections demand has to create one by one
 			if (GCCalculationConstant.meteredConnectionType.equalsIgnoreCase(connection.getConnectionType())) {
 				demandsForMetered.add(demand);
-				if (demand.getTenantId().equalsIgnoreCase("pb.amritsar")
-						&& demand.getBusinessService().equalsIgnoreCase("WS_CHARGE")) {
-					List<String> usageCategory = waterCalculatorDao.fetchUsageCategory(demand.getConsumerCode());
-					if (usageCategory.size() > 0) {
-						if (usageCategory.get(0).equals("NONRESIDENTIAL.COMMERCIAL")) {
-							List<String> sewConsumerList = waterCalculatorDao
-									.fetchSewConnection(demand.getConsumerCode());
-							if (sewConsumerList.size() > 0) {
-								sewConsumerCode = sewConsumerList.get(0);
-							}
-						}
-					}
-					businessServices = "SW";
-					for (DemandDetail ddSew : demandDetails) {
-						DemandDetail dd1 = new DemandDetail();
-						if (ddSew.getTaxHeadMasterCode().equalsIgnoreCase("WS_CHARGE")) {
-							dd1.setTaxHeadMasterCode("SW_CHARGE");
-						} else if (ddSew.getTaxHeadMasterCode().equalsIgnoreCase("WS_Round_Off")) {
-							dd1.setTaxHeadMasterCode("SW_Round_Off");
-						} else if (ddSew.getTaxHeadMasterCode().equalsIgnoreCase("WS_ADVANCE_CARRYFORWARD")) {
-							dd1.setTaxHeadMasterCode("SW_ADVANCE_CARRYFORWARD");
-						} else {
-							dd1.setTaxHeadMasterCode("SW_CHARGE");
-						}
-						dd1.setDemandId(ddSew.getDemandId());
-						dd1.setAuditDetails(ddSew.getAuditDetails());
-						dd1.setCollectionAmount(ddSew.getCollectionAmount());
-						dd1.setId(ddSew.getId());
-						dd1.setTaxAmount(ddSew.getTaxAmount());
-						dd1.setTenantId(ddSew.getTenantId());
-						demandDetails1.add(dd1);
-					}
-
-					Demand demand1 = Demand.builder().consumerCode(sewConsumerCode).demandDetails(demandDetails1)
-							.payer(owner).minimumAmountPayable(minimumPayableAmount).tenantId(tenantId)
-							.taxPeriodFrom(taxPeriodFrom).taxPeriodTo(taxPeriodTo).consumerType("sewerageConnection")
-							.businessService(businessServices).status(StatusEnum.valueOf("ACTIVE"))
-							.billExpiryTime(expiryDaysInmillies).additionalDetails(additionalDetail).build();
-					demandsForMetered.add(demand1);
-				}
 			} else {
 				demandReq.add(demand);
 			}
-			List<String> consumerCodes = new ArrayList<String>();
-			consumerCodes.add(sewConsumerCode);
-			waterCalculatorDao.updateBillStatus(consumerCodes, "SW", "EXPIRED");
+				
 
 		}
 		// Save the bulk demands for metered connections
@@ -420,34 +377,33 @@ public class DemandService {
 	private List<Demand> createDemand(CalculationReq calculationReq, List<Calculation> calculations,
 			Map<String, Object> masterMap, boolean isForConnectionNO) {
 		List<Demand> demands = new LinkedList<>();
-		List<Demand> demandsSw = new LinkedList<>();
+		// Removed: demandsSw (sewerage-only)
 		List<Demand> demandReq = new LinkedList<>();
-		Set<String> waterConnectionIds = new HashSet<>();
+		Set<String> gcConnectionIds = new HashSet<>();
 		List<Demand> demandsForMetered = new LinkedList<>();
 		RequestInfo requestInfo = calculationReq.getRequestInfo();
-		String sewConsumerCode = "";
-		String businessServices = "";
+		// Removed: sewConsumerCode (sewerage-only)
+		// Removed: businessServices (sewerage-only)
 
 		for (Calculation calculation : calculations) {
 			GarbageConnection connection = calculation.getWaterConnection();
 			if (connection == null) {
-				throw new CustomException("EG_WS_INVALID_WATER_CONNECTION",
+				throw new CustomException("EG_GC_INVALID_CONNECTION",
 						"Demand cannot be generated for "
 								+ (isForConnectionNO ? calculation.getConnectionNo() : calculation.getApplicationNO())
-								+ " Water Connection with this number does not exist ");
+								+ " Garbage Connection with this number does not exist ");
 			}
-			GarbageConnectionRequest waterConnectionRequest = GarbageConnectionRequest.builder().waterConnection(connection)
+			GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder().waterConnection(connection)
 					.requestInfo(requestInfo).build();
-			Property property = wsCalculationUtil.getProperty(waterConnectionRequest);
+			Property property = wsCalculationUtil.getProperty(garbageConnectionRequest);
 			String tenantId = calculation.getTenantId();
 			String consumerCode = isForConnectionNO ? calculation.getConnectionNo() : calculation.getApplicationNO();
-			waterConnectionIds.add(consumerCode);
+			gcConnectionIds.add(consumerCode);
 
-			User owner = property.getOwners().get(0).toCommonUser();
-			if (!CollectionUtils.isEmpty(waterConnectionRequest.getWaterConnection().getConnectionHolders())) {
-				owner = waterConnectionRequest.getWaterConnection().getConnectionHolders().get(0).toCommonUser();
+			User owner = resolveDemandOwner(garbageConnectionRequest.getWaterConnection(), property);
+			if (owner != null && StringUtils.isNotBlank(owner.getUuid())) {
+				owner = getPlainOwnerDetails(requestInfo, owner.getUuid(), tenantId);
 			}
-			owner = getPlainOwnerDetails(requestInfo, owner.getUuid(), tenantId);
 			List<DemandDetail> demandDetails = new LinkedList<>();
 			List<DemandDetail> demandDetails1 = new LinkedList<>();
 			calculation.getTaxHeadEstimates().forEach(taxHeadEstimate -> {
@@ -459,26 +415,28 @@ public class DemandService {
 			Map<String, Object> financialYearMaster = (Map<String, Object>) masterMap
 					.get(GCCalculationConstant.BILLING_PERIOD);
 
-			Long fromDate = (Long) financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
-			Long toDate = (Long) financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES);
+			Long fromDate = getLongValue(financialYearMaster, GCCalculationConstant.STARTING_DATE_APPLICABLES, 0L);
+			Long toDate = getLongValue(financialYearMaster, GCCalculationConstant.ENDING_DATE_APPLICABLES, 0L);
 
-			if (calculationReq.getIsDisconnectionRequest() != null && calculationReq.getIsDisconnectionRequest()
-					&& calculationReq.getCalculationCriteria().get(0).getWaterConnection().getConnectionType()
-							.equalsIgnoreCase("Metered")) {
-				fromDate = (Long) calculationReq.getCalculationCriteria().get(0).getFrom();
-				toDate = (Long) calculationReq.getCalculationCriteria().get(0).getTo();
+			if (Boolean.TRUE.equals(calculationReq.getIsDisconnectionRequest())
+					&& !CollectionUtils.isEmpty(calculationReq.getCalculationCriteria())
+					&& calculationReq.getCalculationCriteria().get(0).getWaterConnection() != null
+					&& "Metered".equalsIgnoreCase(
+							calculationReq.getCalculationCriteria().get(0).getWaterConnection().getConnectionType())) {
+				fromDate = calculationReq.getCalculationCriteria().get(0).getFrom();
+				toDate = calculationReq.getCalculationCriteria().get(0).getTo();
 			}
 
-			Long expiryDate = (Long) financialYearMaster.get(GCCalculationConstant.Demand_Expiry_Date_String);
+			Long expiryDate = getLongValue(financialYearMaster, GCCalculationConstant.Demand_Expiry_Date_String, 0L);
 			BigDecimal minimumPayableAmount = isForConnectionNO ? configs.getMinimumPayableAmount()
 					: calculation.getTotalAmount();
 			String businessService = isForConnectionNO ? configs.getBusinessService() : ONE_TIME_FEE_SERVICE_FIELD;
 
-			log.info("in create Demand  Business Service is" + businessService);
+			log.info("in create Demand Business Service is {}", businessService);
 
-			if (calculationReq.getIsReconnectionRequest())
-				businessService = "WSReconnection";
-			log.info("in create Demand  Business Service is" + businessService);
+			if (Boolean.TRUE.equals(calculationReq.getIsReconnectionRequest()))
+				businessService = "GCReconnection";
+			log.info("in create Demand Business Service is {}", businessService);
 
 			addRoundOffTaxHead(calculation.getTenantId(), demandDetails);
 
@@ -526,7 +484,7 @@ public class DemandService {
 //			    mdmsUsageCategory = new ArrayList<>();
 //			}
 //			if (mdmsUsageCategory !=null && !mdmsUsageCategory.isEmpty()) {
-//				 dbUsageCategory = waterCalculatorDao.fetchUsageCategory(consumerCode);
+//				 dbUsageCategory = gcCalculatorDao.fetchUsageCategory(consumerCode);
 //
 //		         matchingUsages = mdmsUsageCategory.stream().filter(dbUsageCategory::contains).collect(Collectors.toList());
 //		        try {
@@ -539,7 +497,7 @@ public class DemandService {
 //			}
 
 
-//	        List<String> sewConnectionList = waterCalculatorDao.fetchSewConnection(consumerCode); 
+//	        List<String> sewConnectionList = gcCalculatorDao.fetchSewConnection(consumerCode); 
 //	        sewConsumerCode = sewConnectionList.isEmpty() ? "" : sewConnectionList.get(0).toString();
 
 //	        GCCalculationDaoImpl dao = new GCCalculationDaoImpl();
@@ -554,13 +512,13 @@ public class DemandService {
 //	 					for (DemandDetail ddSew : demandDetails) {
 //	 						DemandDetail dd1 = new DemandDetail();
 //	 						if (ddSew.getTaxHeadMasterCode().equalsIgnoreCase(GCCalculationConstant.WS_CHARGE)) {
-//	 							dd1.setTaxHeadMasterCode(GCCalculationConstant.SW_CHARGE);
+//	 							dd1.setTaxHeadMasterCode("GC_CHARGE" /* was SW_CHARGE */);
 //	 						} else if (ddSew.getTaxHeadMasterCode().equalsIgnoreCase(GCCalculationConstant.WS_Round_Off)) {
-//	 							dd1.setTaxHeadMasterCode(GCCalculationConstant.SW_ROUND_OFF);
-//	 						} else if (ddSew.getTaxHeadMasterCode().equalsIgnoreCase(GCCalculationConstant.WS_ADVANCE_CARRYFORWARD)) {
-//	 							dd1.setTaxHeadMasterCode(GCCalculationConstant.SW_ADVANCE_CARRYFORWARD);
+//	 							dd1.setTaxHeadMasterCode("GC_Round_Off" /* was SW_ROUND_OFF */);
+//	 						} else if (ddSew.getTaxHeadMasterCode().equalsIgnoreCase(GCCalculationConstant.GC_ADVANCE_CARRYFORWARD)) {
+//	 							dd1.setTaxHeadMasterCode("GC_ADVANCE_CARRYFORWARD" /* was SW_ADVANCE_CARRYFORWARD */);
 //	 						} else {
-//	 							dd1.setTaxHeadMasterCode(GCCalculationConstant.SW_CHARGE);
+//	 							dd1.setTaxHeadMasterCode("GC_CHARGE" /* was SW_CHARGE */);
 //	 						}
 //	 						dd1.setDemandId(ddSew.getDemandId());
 //	 						dd1.setAuditDetails(ddSew.getAuditDetails());
@@ -572,7 +530,7 @@ public class DemandService {
 //	 					}
 ////	 					demandsSw.add(Demand.builder().consumerCode(relatedSwConn).demandDetails(demandDetails1).payer(owner)
 ////	 							.minimumAmountPayable(minimumPayableAmount).tenantId(tenantId).taxPeriodFrom(fromDate)
-////	 							.taxPeriodTo(toDate).consumerType("sewerageConnection").businessService(businessService)
+////	 							.taxPeriodTo(toDate).consumerType("garbageConnection").businessService(businessService)
 ////	 							.status(StatusEnum.valueOf("ACTIVE")).billExpiryTime(expiryDate)
 ////	 							.additionalDetails(additionalDetailsMap).build());
 ////	 					demandsSw.get(0).setBusinessService("SW");
@@ -589,17 +547,21 @@ public class DemandService {
 
 		String billingcycle = calculatorUtils.getBillingCycle(masterMap);
 		DemandNotificationObj notificationObj = DemandNotificationObj.builder().requestInfo(requestInfo)
-				.tenantId(calculations.get(0).getTenantId()).waterConnectionIds(waterConnectionIds)
+				.tenantId(calculations.get(0).getTenantId()).gcConnectionIds(gcConnectionIds)
 				.billingCycle(billingcycle).build();
-		List<Demand> demandRes = null ;
-		for(Demand demand : demandReq){
-			log.info("Demand Input for WSREconnection is " + demand);
-			demandRes = demandRepository.saveDemand(requestInfo, Collections.singletonList(demand), notificationObj);
-			log.info("Demand Response for WSREconnection is " + demand);
+		List<Demand> demandRes = new ArrayList<>();
+		for (Demand demand : demandReq) {
+			log.info("Demand Input for demand creation is {}", demand);
+			List<Demand> saved = demandRepository.saveDemand(requestInfo, Collections.singletonList(demand),
+					notificationObj);
+			if (saved != null) {
+				demandRes.addAll(saved);
+			}
+			log.info("Demand Response for demand creation is {}", saved);
 		}
-		if (calculationReq.getIsReconnectionRequest())
+		if (Boolean.TRUE.equals(calculationReq.getIsReconnectionRequest()))
 			fetchBillForReconnect(demandRes, requestInfo, masterMap);
-		else if (isForConnectionNO && !calculationReq.getIsReconnectionRequest())
+		else if (isForConnectionNO)
 			fetchBill(demandRes, requestInfo, masterMap);
 
 		return demandRes;
@@ -610,7 +572,7 @@ public class DemandService {
 		StringBuilder uri = new StringBuilder();
 		uri.append(configs.getUserHost()).append(configs.getUserSearchEndpoint());
 		Map<String, Object> userSearchRequest = new HashMap<>();
-		tenantId = tenantId.split("\\.")[0];
+		tenantId = (tenantId != null && tenantId.contains(".")) ? tenantId.split("\\.")[0] : tenantId;
 
 		Role role = Role.builder().name("Internal Microservice Role").code("INTERNAL_MICROSERVICE_ROLE")
 				.tenantId(tenantId).build();
@@ -618,26 +580,48 @@ public class DemandService {
 		User userInfo = User.builder().uuid(configs.getEgovInternalMicroserviceUserUuid()).type("SYSTEM")
 				.roles(Collections.singletonList(role)).id(0L).build();
 
-		requestInfo.setUserInfo(userInfo);
-
-		userSearchRequest.put("RequestInfo", requestInfo);
-		userSearchRequest.put("tenantId", tenantId);
-		userSearchRequest.put("uuid", Collections.singletonList(uuid));
 		User user = null;
 		try {
+			requestInfo.setUserInfo(userInfo);
+
+			userSearchRequest.put("RequestInfo", requestInfo);
+			userSearchRequest.put("tenantId", tenantId);
+			userSearchRequest.put("uuid", Collections.singletonList(uuid));
+
 			LinkedHashMap<String, Object> responseMap = (LinkedHashMap<String, Object>) serviceRequestRepository
 					.fetchResult(uri, userSearchRequest);
-
-			List<LinkedHashMap<String, Object>> users = (List<LinkedHashMap<String, Object>>) responseMap.get("user");
-			String dobFormat = "yyyy-MM-dd";
-			notificationUtil.parseResponse(responseMap, dobFormat);
-			user = mapper.convertValue(users.get(0), User.class);
-
+			if (responseMap != null && responseMap.get("user") instanceof List) {
+				List<LinkedHashMap<String, Object>> users = (List<LinkedHashMap<String, Object>>) responseMap.get("user");
+				if (!CollectionUtils.isEmpty(users)) {
+					String dobFormat = "yyyy-MM-dd";
+					notificationUtil.parseResponse(responseMap, dobFormat);
+					user = mapper.convertValue(users.get(0), User.class);
+				}
+			}
 		} catch (Exception e) {
 			throw new CustomException("EG_USER_SEARCH_ERROR", "Service returned null while fetching user");
+		} finally {
+			requestInfo.setUserInfo(userInfoCopy);
 		}
-		requestInfo.setUserInfo(userInfoCopy);
 		return user;
+	}
+
+	private User resolveDemandOwner(GarbageConnection connection, Property property) {
+		if (connection != null && !CollectionUtils.isEmpty(connection.getConnectionHolders())) {
+			return connection.getConnectionHolders().get(0).toCommonUser();
+		}
+		if (property != null && !CollectionUtils.isEmpty(property.getOwners())) {
+			return property.getOwners().get(0).toCommonUser();
+		}
+		return null;
+	}
+
+	private Long getLongValue(Map<String, Object> map, String key, Long defaultValue) {
+		if (map == null || map.get(key) == null) {
+			return defaultValue;
+		}
+		Object val = map.get(key);
+		return val instanceof Number ? ((Number) val).longValue() : defaultValue;
 	}
 
 	public OwnerInfo searchSystemUser() {
@@ -703,14 +687,17 @@ public class DemandService {
 
 
 	private Long dateTolong(String date, String format) {
+		if (StringUtils.isBlank(date)) {
+			return null;
+		}
 		SimpleDateFormat f = new SimpleDateFormat(format);
 		Date d = null;
 		try {
 			d = f.parse(date);
 		} catch (ParseException e) {
-			e.printStackTrace();
+			log.error("Failed to parse date {} with format {}", date, format, e);
 		}
-		return d.getTime();
+		return d != null ? d.getTime() : null;
 	}
 
 	private Demand createDemandForNonMeteredInBulk(RequestInfo requestInfo, Calculation calculation,
@@ -719,24 +706,21 @@ public class DemandService {
 		GarbageConnection connection = calculation.getWaterConnection();
 //		connection.setConnectionHolders(null);
 		if (connection == null) {
-			throw new CustomException("INVALID_WATER_CONNECTION",
+			throw new CustomException("INVALID_GARBAGE_CONNECTION",
 					"Demand cannot be generated for "
 							+ (isForConnectionNO ? calculation.getConnectionNo() : calculation.getApplicationNO())
-							+ " Water Connection with this number does not exist ");
+							+ " Garbage Connection with this number does not exist ");
 		}
-		GarbageConnectionRequest waterConnectionRequest = GarbageConnectionRequest.builder().waterConnection(connection)
+		GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder().waterConnection(connection)
 				.requestInfo(requestInfo).build();
 
-//		log.info("waterConnectionRequest: {}", waterConnectionRequest);
-		Property property = wsCalculationUtil.getProperty(waterConnectionRequest);
+//		log.info("garbageConnectionRequest: {}", garbageConnectionRequest);
+		Property property = wsCalculationUtil.getProperty(garbageConnectionRequest);
 		log.info("Property: {}", property);
 
 		String tenantId = calculation.getTenantId();
 		String consumerCode = isForConnectionNO ? calculation.getConnectionNo() : calculation.getApplicationNO();
-		User owner = property.getOwners().get(0).toCommonUser();
-		if (!CollectionUtils.isEmpty(waterConnectionRequest.getWaterConnection().getConnectionHolders())) {
-			owner = waterConnectionRequest.getWaterConnection().getConnectionHolders().get(0).toCommonUser();
-		}
+		User owner = resolveDemandOwner(garbageConnectionRequest.getWaterConnection(), property);
 		List<DemandDetail> demandDetails = new LinkedList<>();
 		calculation.getTaxHeadEstimates().forEach(taxHeadEstimate -> {
 			demandDetails.add(DemandDetail.builder().taxAmount(taxHeadEstimate.getEstimateAmount())
@@ -911,7 +895,7 @@ public class DemandService {
 		try {
 			return mapper.convertValue(result, DemandResponse.class).getDemands();
 		} catch (IllegalArgumentException e) {
-			throw new CustomException("EG_WS_PARSING_ERROR", "Failed to parse response from Demand Search");
+			throw new CustomException("EG_GC_PARSING_ERROR", "Failed to parse response from Demand Search");
 		}
 
 	}
@@ -956,7 +940,7 @@ public class DemandService {
 		try {
 			return mapper.convertValue(result, DemandResponse.class).getDemands();
 		} catch (IllegalArgumentException e) {
-			throw new CustomException("EG_WS_PARSING_ERROR", "Failed to parse response from Demand Search");
+			throw new CustomException("EG_GC_PARSING_ERROR", "Failed to parse response from Demand Search");
 		}
 	}
 
@@ -969,10 +953,11 @@ public class DemandService {
 	public StringBuilder getDemandSearchURL(String tenantId, Set<String> consumerCodes, Long taxPeriodFrom,
 			Long taxPeriodTo, Boolean isDemandPaid, Boolean isDisconnectionRequest, Boolean isReconnectionRequest) {
 		StringBuilder url = new StringBuilder(configs.getBillingServiceHost());
-		String businessService = taxPeriodFrom == null && !isDisconnectionRequest ? ONE_TIME_FEE_SERVICE_FIELD
+		String businessService = taxPeriodFrom == null && !Boolean.TRUE.equals(isDisconnectionRequest)
+				? ONE_TIME_FEE_SERVICE_FIELD
 				: configs.getBusinessService();
-		if (isReconnectionRequest)
-			businessService = "WSReconnection";
+		if (Boolean.TRUE.equals(isReconnectionRequest))
+			businessService = "GCReconnection";
 		url.append(configs.getDemandSearchEndPoint());
 		url.append("?");
 		url.append("tenantId=");
@@ -1018,24 +1003,36 @@ public class DemandService {
 		Map<String, JSONArray> timeBasedExemptionMasterMap = new HashMap<>();
 		mstrDataService.setWaterConnectionMasterValues(requestInfo, getBillCriteria.getTenantId(), billingSlabMaster,
 				timeBasedExemptionMasterMap);
-		if (CollectionUtils.isEmpty(getBillCriteria.getConsumerCodes()))
+		if (CollectionUtils.isEmpty(getBillCriteria.getConsumerCodes())) {
+			if (StringUtils.isBlank(getBillCriteria.getConnectionNumber())) {
+				throw new CustomException(GCCalculationConstant.EMPTY_DEMAND_ERROR_CODE,
+						GCCalculationConstant.EMPTY_DEMAND_ERROR_MESSAGE);
+			}
 			getBillCriteria.setConsumerCodes(Collections.singletonList(getBillCriteria.getConnectionNumber()));
+		}
 
 		DemandResponse res = mapper.convertValue(
 				repository.fetchResult(utils.getDemandSearchUrl(getBillCriteria), requestInfoWrapper),
 				DemandResponse.class);
 
-		if (CollectionUtils.isEmpty(res.getDemands())) {
+		if (res == null || CollectionUtils.isEmpty(res.getDemands())) {
 			Map<String, String> map = new HashMap<>();
 			map.put(GCCalculationConstant.EMPTY_DEMAND_ERROR_CODE, GCCalculationConstant.EMPTY_DEMAND_ERROR_MESSAGE);
 			throw new CustomException(map);
 		}
 		List<Demand> demands = res.getDemands();
 		demands = demands.stream()
-				.filter(i -> !GCCalculationConstant.DEMAND_CANCELLED_STATUS.equalsIgnoreCase(i.getStatus().toString()))
+				.filter(i -> i.getStatus() == null || !GCCalculationConstant.DEMAND_CANCELLED_STATUS
+						.equalsIgnoreCase(i.getStatus().toString()))
 				.collect(Collectors.toList());
 
-		log.info("Demands are of size " + res.getDemands().size());
+		if (CollectionUtils.isEmpty(demands)) {
+			Map<String, String> map = new HashMap<>();
+			map.put(GCCalculationConstant.EMPTY_DEMAND_ERROR_CODE, GCCalculationConstant.EMPTY_DEMAND_ERROR_MESSAGE);
+			throw new CustomException(map);
+		}
+
+		log.info("Demands are of size {}", res.getDemands().size());
 
 		Map<String, Demand> consumerCodeToDemandMap = demands.stream()
 				.collect(Collectors.toMap(Demand::getId, Function.identity()));
@@ -1081,14 +1078,14 @@ public class DemandService {
 			if (!(isMigratedCon && oldDemand.getId().equalsIgnoreCase(demand.getId()))) {
 				log.info("-------updateDemands-----inside if-------demand.getId()--------" + demand.getId()
 						+ "-------oldDemand.getId()---------" + oldDemand.getId());
-				if (!demand.getIsPaymentCompleted() && totalTax.compareTo(totalCollection) > 0
+				if (!Boolean.TRUE.equals(demand.getIsPaymentCompleted()) && totalTax.compareTo(totalCollection) > 0
 						&& !taxHeadMasterCodes.contains(GCCalculationConstant.WS_TIME_PENALTY)) {
 					log.info(" Inside Update if ");
 
 					if (demand.getStatus() != null && GCCalculationConstant.DEMAND_CANCELLED_STATUS
 							.equalsIgnoreCase(demand.getStatus().toString()))
-						throw new CustomException(GCCalculationConstant.EG_WS_INVALID_DEMAND_ERROR,
-								GCCalculationConstant.EG_WS_INVALID_DEMAND_ERROR_MSG);
+						throw new CustomException(GCCalculationConstant.EG_GC_INVALID_DEMAND_ERROR,
+								GCCalculationConstant.EG_GC_INVALID_DEMAND_ERROR_MSG);
 					applyTimeBasedApplicables(demand, requestInfoWrapper, timeBasedExemptionMasterMap, taxPeriods);
 					addRoundOffTaxHead(tenantId, demand.getDemandDetails());
 					demandsToBeUpdated.add(demand);
@@ -1110,18 +1107,22 @@ public class DemandService {
 	}
 
 	private boolean isMigratedConnection(final String connectionNumber, final String tenantId) {
-		Boolean isMigrated = false;
+		boolean isMigrated = false;
 		String connectionAddlDetail = waterConnectionRepository.fetchConnectionAdditonalDetails(connectionNumber,
 				tenantId);
-		log.info("isMigratedConnection-----connectionAddlDetail-->" + connectionAddlDetail);
-		Map<String, Object> result = null;
-		try {
-			result = mapper.readValue(connectionAddlDetail, HashMap.class);
-			isMigrated = (Boolean) result.getOrDefault("isMigrated", false);
-		} catch (Exception e) {
-			log.error("Exception while reading connection migration flag");
+		log.info("isMigratedConnection-----connectionAddlDetail-->{}", connectionAddlDetail);
+		if (StringUtils.isBlank(connectionAddlDetail)) {
+			return false;
 		}
-		log.info("isMigratedConnection-----isMigrated-->" + isMigrated);
+		try {
+			Map<String, Object> result = mapper.readValue(connectionAddlDetail, HashMap.class);
+			if (result != null) {
+				isMigrated = Boolean.TRUE.equals(result.get("isMigrated"));
+			}
+		} catch (Exception e) {
+			log.error("Exception while reading connection migration flag", e);
+		}
+		log.info("isMigratedConnection-----isMigrated-->{}", isMigrated);
 		return isMigrated;
 
 	}
@@ -1153,7 +1154,7 @@ public class DemandService {
 						requestInfo, null, isDisconnectionRequest, isReconnectionRequest);
 			}
 			if (CollectionUtils.isEmpty(searchResult))
-				throw new CustomException("EG_WS_INVALID_DEMAND_UPDATE",
+				throw new CustomException("EG_GC_INVALID_DEMAND_UPDATE",
 						"No demand exists for Number: " + consumerCodes.toString());
 			Demand demand = searchResult.get(0);
 			String tenantId = calculation.getTenantId();
@@ -1165,23 +1166,22 @@ public class DemandService {
 				if (connection == null) {
 					List<GarbageConnection> waterConnectionList = calculatorUtils.getWaterConnection(requestInfo,
 							calculation.getConnectionNo(), calculation.getTenantId());
-					int size = waterConnectionList.size();
-					connection = waterConnectionList.get(size - 1);
-
+					if (!CollectionUtils.isEmpty(waterConnectionList)) {
+						connection = waterConnectionList.get(waterConnectionList.size() - 1);
+					}
 				}
 
-				if (connection.getApplicationType().equalsIgnoreCase(MODIFY_WATER_CONNECTION)) {
-					GarbageConnectionRequest waterConnectionRequest = GarbageConnectionRequest.builder()
+				if (connection != null && MODIFY_GC_CONNECTION.equalsIgnoreCase(connection.getApplicationType())) {
+					GarbageConnectionRequest garbageConnectionRequest = GarbageConnectionRequest.builder()
 							.waterConnection(connection).requestInfo(requestInfo).build();
-					Property property = wsCalculationUtil.getProperty(waterConnectionRequest);
-					User owner = property.getOwners().get(0).toCommonUser();
-					if (!CollectionUtils.isEmpty(waterConnectionRequest.getWaterConnection().getConnectionHolders())) {
-						owner = waterConnectionRequest.getWaterConnection().getConnectionHolders().get(0)
-								.toCommonUser();
+					Property property = wsCalculationUtil.getProperty(garbageConnectionRequest);
+					User owner = resolveDemandOwner(garbageConnectionRequest.getWaterConnection(), property);
+					if (owner != null && StringUtils.isNotBlank(owner.getUuid())) {
+						owner = getPlainOwnerDetails(requestInfo, owner.getUuid(), tenantId);
+						if (demand.getPayer() == null || !owner.getUuid().equalsIgnoreCase(demand.getPayer().getUuid())) {
+							demand.setPayer(owner);
+						}
 					}
-					owner = getPlainOwnerDetails(requestInfo, owner.getUuid(), tenantId);
-					if (!(demand.getPayer().getUuid().equalsIgnoreCase(owner.getUuid())))
-						demand.setPayer(owner);
 				}
 
 			}
@@ -1227,7 +1227,7 @@ public class DemandService {
 				&& taxPeriod.getToDate() >= System.currentTimeMillis()))
 			isCurrentDemand = true;
 
-		if (expiryDate < System.currentTimeMillis()) {
+		if (expiryDate != null && expiryDate < System.currentTimeMillis()) {
 			BigDecimal waterChargeApplicable = BigDecimal.ZERO;
 			BigDecimal oldPenalty = BigDecimal.ZERO;
 			BigDecimal oldInterest = BigDecimal.ZERO;
@@ -1355,14 +1355,14 @@ public class DemandService {
 	 * @param tenantId TenantId for getting master data.
 	 */
 	public void generateDemandForTenantId(String tenantId, RequestInfo requestInfo) {
-		requestInfo.getUserInfo().setTenantId(tenantId);
+		if (requestInfo != null && requestInfo.getUserInfo() != null) {
+			requestInfo.getUserInfo().setTenantId(tenantId);
+		}
 		Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterData(requestInfo, tenantId);
-		long taxPeriodFrom = billingMasterData.get("taxPeriodFrom") == null ? 0l
-				: (long) billingMasterData.get("taxPeriodFrom");
-		long taxPeriodTo = billingMasterData.get("taxPeriodTo") == null ? 0l
-				: (long) billingMasterData.get("taxPeriodTo");
-		log.info("generateDemandForTenantId:: " + tenantId + " taxPeriodFrom:: " + taxPeriodFrom + " taxPeriodTo "
-				+ taxPeriodTo);
+		long taxPeriodFrom = getLongValue(billingMasterData, "taxPeriodFrom", 0L);
+		long taxPeriodTo = getLongValue(billingMasterData, "taxPeriodTo", 0L);
+		log.info("generateDemandForTenantId:: {} taxPeriodFrom:: {} taxPeriodTo {}", tenantId, taxPeriodFrom,
+				taxPeriodTo);
 		if (taxPeriodFrom == 0 || taxPeriodTo == 0) {
 			throw new CustomException("NO_BILLING_PERIODS",
 					"MDMS Billing Period does not available for tenant: " + tenantId);
@@ -1375,7 +1375,7 @@ public class DemandService {
 		Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterData(requestInfo,
 				bulkBillCriteria.getTenantId());
 
-		long startDay = (((int) billingMasterData.get(GCCalculationConstant.Demand_Generate_Date_String)) / 86400000);
+		long startDay = getLongValue(billingMasterData, GCCalculationConstant.Demand_Generate_Date_String, 0L) / 86400000L;
 		if (isCurrentDateIsMatching((String) billingMasterData.get(GCCalculationConstant.Billing_Cycle_String),
 				startDay)) {
 
@@ -1392,7 +1392,7 @@ public class DemandService {
 			Long fromDate = (Long) financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
 			Long toDate = (Long) financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES);
 
-			List<GarbageConnection> connections = waterCalculatorDao.getConnection(bulkBillCriteria.getTenantId(),
+			List<GarbageConnection> connections = gcCalculatorDao.getConnection(bulkBillCriteria.getTenantId(),
 					bulkBillCriteria.getConsumerCode(), GCCalculationConstant.nonMeterdConnection, fromDate, toDate);
 			log.info("connection after search in cal" + connections.size() + " with from and to date as" + fromDate
 					+ "  " + toDate);
@@ -1428,14 +1428,14 @@ public class DemandService {
 	}
 
 	public String SingleDemandGenerate(String tenantId, SingleDemand singledemand) {
-		singledemand.getRequestInfo().getUserInfo().setTenantId(tenantId);
+		if (singledemand.getRequestInfo() != null && singledemand.getRequestInfo().getUserInfo() != null) {
+			singledemand.getRequestInfo().getUserInfo().setTenantId(tenantId);
+		}
 		Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterDatas(singledemand, tenantId);
-		long taxPeriodFrom = billingMasterData.get("taxPeriodFrom") == null ? 0l
-				: (long) billingMasterData.get("taxPeriodFrom");
-		long taxPeriodTo = billingMasterData.get("taxPeriodTo") == null ? 0l
-				: (long) billingMasterData.get("taxPeriodTo");
-		log.info("generateDemandForTenantId:: " + tenantId + " taxPeriodFrom:: " + taxPeriodFrom + " taxPeriodTo "
-				+ taxPeriodTo);
+		long taxPeriodFrom = getLongValue(billingMasterData, "taxPeriodFrom", 0L);
+		long taxPeriodTo = getLongValue(billingMasterData, "taxPeriodTo", 0L);
+		log.info("SingleDemandGenerate:: {} taxPeriodFrom:: {} taxPeriodTo {}", tenantId, taxPeriodFrom,
+				taxPeriodTo);
 		if (taxPeriodFrom == 0 || taxPeriodTo == 0) {
 			throw new CustomException("NO_BILLING_PERIODS",
 					"MDMS Billing Period does not available for tenant: " + tenantId);
@@ -1452,20 +1452,20 @@ public class DemandService {
 		        String tenantId = cancelList.gettenantId();
 		        String demandid = cancelList.getdemandid();
 
-		        List<Canceldemandsearch> demandlists = waterCalculatorDao.getConnectionCancels(tenantId, demandid);
+		        List<Canceldemandsearch> demandlists = gcCalculatorDao.getConnectionCancels(tenantId, demandid);
 
 		        if (demandlists.isEmpty()) {
 		            throw new CustomException("Demand not found", "No matching demands found for the given criteria.");
 		        }
 
-		        Boolean cancels = waterCalculatorDao.getUpdates(demandlists);
+		        Boolean cancels = gcCalculatorDao.getUpdates(demandlists);
 
 		        if (!cancels) {
 		            throw new CustomException("Update failed", "Failed to update demand records.");
 		        }
 
-		        List<BillSearchs> billSearchsss = waterCalculatorDao.getBillss(tenantId, demandid);
-		        boolean billCancelled = waterCalculatorDao.getexpiryBills(billSearchsss);
+		        List<BillSearchs> billSearchsss = gcCalculatorDao.getBillss(tenantId, demandid);
+		        boolean billCancelled = gcCalculatorDao.getexpiryBills(billSearchsss);
 
 		        if (!billCancelled) {
 		            throw new CustomException("Bill Cancellation Failed", "Failed to cancel bills for the given demand.");
@@ -1484,17 +1484,25 @@ public class DemandService {
 				+ taxPeriodTo);
 		try {
 			List<TaxPeriod> taxPeriods = calculatorUtils.getTaxPeriodsFromMDMS(requestInfo, tenantId);
+			if (CollectionUtils.isEmpty(taxPeriods)) {
+				return tempvariable;
+			}
 
 			int generateDemandToIndex = IntStream.range(0, taxPeriods.size())
-					.filter(p -> taxPeriodFrom.equals(taxPeriods.get(p).getFromDate())).findFirst().getAsInt();
+					.filter(p -> taxPeriodFrom.equals(taxPeriods.get(p).getFromDate())).findFirst().orElse(-1);
+			if (generateDemandToIndex < 0) {
+				throw new CustomException("NO_BILLING_PERIODS",
+						"Matching tax period not found for taxPeriodFrom: " + taxPeriodFrom);
+			}
 			String cone = singleDemand.getConsumercode();
 			log.info("Billing master data values for non metered connection:: {}", master);
-			List<GarbageDetails> connectionNos = waterCalculatorDao.getConnectionsNoListforsingledemand(tenantId,
+			List<GarbageDetails> connectionNos = gcCalculatorDao.getConnectionsNoListforsingledemand(tenantId,
 					GCCalculationConstant.nonMeterdConnection, taxPeriodFrom, taxPeriodTo, cone);
 			int bulkSaveDemandCount = configs.getBulkSaveDemandCount() != null ? configs.getBulkSaveDemandCount() : 1;
-			log.info("Total Connections: {} and batch count: {}", connectionNos.size(), bulkSaveDemandCount);
+			log.info("Total Connections: {} and batch count: {}", connectionNos != null ? connectionNos.size() : 0,
+					bulkSaveDemandCount);
 
-			if (connectionNos == null || connectionNos.size() <= 0) {
+			if (connectionNos == null || connectionNos.isEmpty()) {
 				tempvariable = null;
 				throw new IllegalArgumentException("Demand not generated: No connections found");
 			}
@@ -1509,17 +1517,17 @@ public class DemandService {
 
 				try {
 					int generateDemandFromIndex = 0;
-					Long lastDemandFromDate = waterCalculatorDao
+					Long lastDemandFromDate = gcCalculatorDao
 							.searchLastDemandGenFromDate(waterConnection.getConnectionNo(), tenantId);
 
 					if (lastDemandFromDate != null) {
 						generateDemandFromIndex = IntStream.range(0, taxPeriods.size())
 								.filter(p -> lastDemandFromDate.equals(taxPeriods.get(p).getFromDate())).findFirst()
-								.getAsInt();
+								.orElse(-1);
 						generateDemandFromIndex++;
 					}
-					for (int taxPeriodIndex = generateDemandFromIndex; generateDemandFromIndex <= generateDemandToIndex; taxPeriodIndex++) {
-						generateDemandFromIndex++;
+					for (int taxPeriodIndex = generateDemandFromIndex; taxPeriodIndex <= generateDemandToIndex
+							&& taxPeriodIndex < taxPeriods.size(); taxPeriodIndex++) {
 						TaxPeriod taxPeriod = taxPeriods.get(taxPeriodIndex);
 
 						boolean isConnectionValid = isValidBillingCycle(waterConnection, requestInfo, tenantId,
@@ -1573,7 +1581,7 @@ public class DemandService {
 						 * , connectionNosCount, connectionNos.size());
 						 */
 						MigrationCount migrationCount = MigrationCount.builder().tenantid(tenantId)
-								.businessService("WS").id(UUID.randomUUID().toString())
+								.businessService(configs.getBusinessService()).id(UUID.randomUUID().toString())
 								.createdTime(System.currentTimeMillis()).build();
 
 						CalculationReq calculationReq = CalculationReq.builder()
@@ -1592,18 +1600,15 @@ public class DemandService {
 					}
 					tempvariable = waterConnection.getConnectionNo();
 				} catch (Exception e) {
-					e.printStackTrace();
-					log.error("Exception occurred while generating demand for water connectionno: "
-							+ waterConnection.getConnectionNo() + " tenantId: " + tenantId + " Exception msg:"
-							+ e.getMessage());
+					log.error("Exception occurred while generating demand for garbage connectionno: {} tenantId: {}",
+							waterConnection.getConnectionNo(), tenantId, e);
 				}
 
 			}
 			log.info("totalRecordsPushedToKafka: {}", totalRecordsPushedToKafka);
 
 		} catch (Exception e) {
-			e.printStackTrace();
-			log.error("Exception occurred while processing the demand generation for tenantId: " + tenantId);
+			log.error("Exception occurred while processing the demand generation for tenantId: {}", tenantId, e);
 		}
 		return tempvariable;
 	}
@@ -1632,7 +1637,7 @@ public class DemandService {
 	public List<GarbageConnection> getConnectionPendingForDemand(RequestInfo requestInfo, String tenantId) {
 		Map<String, Object> billingMasterData = calculatorUtils.loadBillingFrequencyMasterData(requestInfo, tenantId);
 		List<GarbageConnection> connections = new ArrayList<GarbageConnection>();
-		long startDay = (((int) billingMasterData.get(GCCalculationConstant.Demand_Generate_Date_String)) / 86400000);
+		long startDay = getLongValue(billingMasterData, GCCalculationConstant.Demand_Generate_Date_String, 0L) / 86400000L;
 		if (isCurrentDateIsMatching((String) billingMasterData.get(GCCalculationConstant.Billing_Cycle_String),
 				startDay)) {
 
@@ -1649,12 +1654,12 @@ public class DemandService {
 			Long fromDate = (Long) financialYearMaster.get(GCCalculationConstant.STARTING_DATE_APPLICABLES);
 			Long toDate = (Long) financialYearMaster.get(GCCalculationConstant.ENDING_DATE_APPLICABLES);
 
-			// long count = waterCalculatorDao.getConnectionCount(tenantId, fromDate,
+			// long count = gcCalculatorDao.getConnectionCount(tenantId, fromDate,
 			// toDate);
 
 			log.info("fromDate:" + fromDate);
 			log.info("toDate:" + toDate);
-			connections = waterCalculatorDao.getConnectionsNoListForDemand(tenantId,
+			connections = gcCalculatorDao.getConnectionsNoListForDemand(tenantId,
 					GCCalculationConstant.nonMeterdConnection, fromDate, toDate);
 			log.info("Connection Count for pending demand: " + connections.size());
 
@@ -1702,13 +1707,17 @@ public class DemandService {
             }
 
             int generateDemandToIndex = IntStream.range(0, taxPeriods.size())
-                    .filter(p -> taxPeriodFrom.equals(taxPeriods.get(p).getFromDate())).findFirst().getAsInt();
+                    .filter(p -> taxPeriodFrom.equals(taxPeriods.get(p).getFromDate())).findFirst().orElse(-1);
+            if (generateDemandToIndex < 0) {
+                log.warn("No matching tax period found for tenant: {} and taxPeriodFrom: {}", tenantId, taxPeriodFrom);
+                return;
+            }
 
             String cone = processingFrequency;
             log.info("Billing master data values for non metered connection:: {}", master);
 
             // Fetch ALL connections for this billing cycle (using getConnection to get full objects with frequency)
-            List<GarbageConnection> allConnections = waterCalculatorDao.getConnection(tenantId,
+            List<GarbageConnection> allConnections = gcCalculatorDao.getConnection(tenantId,
                     null, // consumerCode - null to get all
                     GCCalculationConstant.nonMeterdConnection, taxPeriodFrom, taxPeriodTo);
 
@@ -1750,7 +1759,7 @@ public class DemandService {
 
                 try {
                     int startIndex = 0;
-                    Long lastDemandFromDate = waterCalculatorDao
+                    Long lastDemandFromDate = gcCalculatorDao
                             .searchLastDemandGenFromDate(waterConnection.getConnectionNo(), tenantId);
 
                     if (lastDemandFromDate != null) {
@@ -1760,7 +1769,8 @@ public class DemandService {
                         startIndex++; // move to next quarter
                     }
 
-                    for (int taxPeriodIndex = startIndex; taxPeriodIndex <= generateDemandToIndex; taxPeriodIndex++) {
+                    for (int taxPeriodIndex = startIndex; taxPeriodIndex <= generateDemandToIndex
+                            && taxPeriodIndex < taxPeriods.size(); taxPeriodIndex++) {
                         TaxPeriod taxPeriod = taxPeriods.get(taxPeriodIndex);
                         log.info("FromPeriod: {} ToPeriod: {} connectionNo: {}", taxPeriod.getFromDate(),
                                 taxPeriod.getToDate(), waterConnection.getConnectionNo());
@@ -1909,7 +1919,12 @@ public class DemandService {
 				errorMap.add(demand);
 			}
 		}
-		String uuid = demandResponse.get(0).getAuditDetails().getCreatedBy();
+		if (CollectionUtils.isEmpty(demandResponse)) {
+			return false;
+		}
+		String uuid = demandResponse.get(0).getAuditDetails() != null
+				? demandResponse.get(0).getAuditDetails().getCreatedBy()
+				: null;
 		if (errorMap.size() == demandResponse.size()) {
 			paymentNotificationService.sendBillNotification(requestInfo, uuid, demandResponse.get(0).getTenantId(),
 					masterMap, false);
@@ -1927,6 +1942,9 @@ public class DemandService {
 	public List<String> fetchBillSchedulerSingle(Set<String> consumerCodes, String tenantId,RequestInfo requestInfo, List<String> failureCollector, String  schedlerId, String localitycode
 	) {
 	    List<String> successConsumerCodes = new ArrayList<>();
+	    if (CollectionUtils.isEmpty(consumerCodes)) {
+	        return successConsumerCodes;
+	    }
 
 	    for (String consumerCode : consumerCodes) {
 	        try {
@@ -1938,8 +1956,8 @@ public class DemandService {
 	                    RequestInfoWrapper.builder().requestInfo(requestInfo).build()
 	            );
 
-	            BillResponseV2 billResponse = mapper.convertValue(result, BillResponseV2.class);
-	            List<BillV2> bills = billResponse.getBill();
+	            BillResponseV2 billResponse = result != null ? mapper.convertValue(result, BillResponseV2.class) : null;
+	            List<BillV2> bills = billResponse != null ? billResponse.getBill() : null;
 
 
 
@@ -1952,7 +1970,7 @@ public class DemandService {
 	  				        localitycode,
 	  				        GCCalculationConstant.SUCCESS,
 	  				        tenantId,
-	  				        GCCalculationConstant.SUCCESS_MESSAGE,
+	  				        GCCalculationConstant.SUCCESS_MESSAGE + consumerCode,
 	  				      System.currentTimeMillis()
 	  				    );
 
@@ -1970,7 +1988,7 @@ public class DemandService {
 		  				        localitycode,
 		  				        GCCalculationConstant.FAILURE,
 		  				        tenantId,
-		  				        GCCalculationConstant.FAILURE_MESSAGE,
+		  				        GCCalculationConstant.FAILURE_MESSAGE + consumerCode,
 		  				      System.currentTimeMillis()
 		  				    );
 
@@ -1985,7 +2003,7 @@ public class DemandService {
 	  				        localitycode,
 	  				        GCCalculationConstant.FAILURE,
 	  				        tenantId,
-	  				      GCCalculationConstant.FAILURE_MESSAGE + " | Error Msg: " + ex.getMessage(),
+	  				      GCCalculationConstant.FAILURE_MESSAGE + consumerCode + " | Error Msg: " + ex.getMessage(),
 	  				      System.currentTimeMillis()
 	  				    );
 
@@ -2100,7 +2118,7 @@ public class DemandService {
 			List<Demand> searchResult = searchDemandBasedOnConsumerCode(calculation.getTenantId(), consumerCode,
 					requestInfo, businessService);
 			if (CollectionUtils.isEmpty(searchResult))
-				throw new CustomException("EG_WS_INVALID_DEMAND_UPDATE",
+				throw new CustomException("EG_GC_INVALID_DEMAND_UPDATE",
 						"No demand exists for Number: " + consumerCode);
 
 			Collections.sort(searchResult, new Comparator<Demand>() {
@@ -2130,8 +2148,8 @@ public class DemandService {
 			Object result = serviceRequestRepository.fetchResult(fetchBillURL,
 					RequestInfoWrapper.builder().requestInfo(requestInfo).build());
 			log.info("Bills generated for the consumercodes: {}", fetchBillURL);
-			BillResponseV2 billResponse = mapper.convertValue(result, BillResponseV2.class);
-			List<BillV2> bills = billResponse.getBill();
+			BillResponseV2 billResponse = result != null ? mapper.convertValue(result, BillResponseV2.class) : null;
+			List<BillV2> bills = billResponse != null ? billResponse.getBill() : null;
 			if (bills != null && !bills.isEmpty()) {
 				consumercodesFromRes = bills.stream().map(BillV2::getConsumerCode).collect(Collectors.toList());
 			}

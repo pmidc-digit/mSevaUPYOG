@@ -73,7 +73,7 @@ public class GcFieldValidator implements GcActionValidator {
 				.equalsIgnoreCase(garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAction())) {
 
 //			if (StringUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getConnectionType())) {
-//				errorMap.put("INVALID_WATER_CONNECTION_TYPE", "Connection type should not be empty");
+//				errorMap.put("INVALID_GARBAGE_CONNECTION_TYPE", "Connection type should not be empty");
 //			}
 
 //			if (StringUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getWaterSource())) {
@@ -127,7 +127,7 @@ public class GcFieldValidator implements GcActionValidator {
 				|| GCConstants.ACTION_INITIATE
 				.equals(garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAction())) {
 //			if (StringUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getConnectionType())) {
-//				errorMap.put("INVALID_WATER_CONNECTION_TYPE", "Connection type should not be empty");
+//				errorMap.put("INVALID_GARBAGE_CONNECTION_TYPE", "Connection type should not be empty");
 //			}
 //			if (StringUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getWaterSource())) {
 //				errorMap.put("INVALID_WATER_SOURCE", "WaterConnection cannot be created  without water source");

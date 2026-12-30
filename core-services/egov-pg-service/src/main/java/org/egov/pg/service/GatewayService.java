@@ -83,17 +83,17 @@ public class GatewayService {
     Transaction getLiveStatus(Transaction currentStatus, Map<String, String> params) {
         Gateway gateway = getGateway(currentStatus.getGateway());
         return gateway.fetchStatus(currentStatus, params);
-        
+
     }
 
-     public Transaction getLiveStatusByReference(Transaction currentStatus, Map<String, String> params) {
-   	 Gateway gateway = getGateway(currentStatus.getGateway());
-   	 params.put("isReference", "true");
-   	 return gateway.fetchStatus(currentStatus, params);
-	}
+    public Transaction getLiveStatusByReference(Transaction currentStatus, Map<String, String> params) {
+        Gateway gateway = getGateway(currentStatus.getGateway());
+        params.put("isReference", "true");
+        return gateway.fetchStatus(currentStatus, params);
+    }
 
 
-    
+
     public boolean isGatewayActive(String gateway) {
         return GATEWAY_MAP.containsKey(gateway) && GATEWAY_MAP.get(gateway).isActive();
     }
@@ -123,5 +123,18 @@ public class GatewayService {
         log.info(TXN_IDS_KEY_SET.toString());
     }
 
+    public Optional<SplitPayoutGateway> getSplitPayoutGateway(String gatewayName) {
 
+        if (gatewayName == null || !GATEWAY_MAP.containsKey(gatewayName.toUpperCase())) {
+            return Optional.empty();
+        }
+
+        Gateway gateway = GATEWAY_MAP.get(gatewayName.toUpperCase()).getGateway();
+
+        if (gateway instanceof SplitPayoutGateway) {
+            return Optional.of((SplitPayoutGateway) gateway);
+        }
+
+        return Optional.empty();
+    }
 }

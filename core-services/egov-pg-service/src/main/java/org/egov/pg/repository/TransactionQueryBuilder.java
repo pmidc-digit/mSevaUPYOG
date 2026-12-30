@@ -22,6 +22,14 @@ class TransactionQueryBuilder {
             "FROM eg_pg_transactions pg "+
             "join egbs_bill_v1 as bill on pg.bill_id=bill.id  ";
 
+    private static final String SEARCH_SUBACCOUNTS =
+            "SELECT component, sub_account, split_percentage " +
+                    "FROM egf_subbankaccount " +
+                    "WHERE tenantid = ? " +
+                    "AND businessservice = ? " +
+                    "AND status = 'ACTIVE' " +
+                    "ORDER BY id";
+
     private TransactionQueryBuilder() {
     }
 
@@ -224,6 +232,17 @@ class TransactionQueryBuilder {
 
     private static String addOrderByClause(String query){
         return query + " order by pg.created_time desc ";
+    }
+
+    static String getSubAccountSearchQuery(
+            String tenantId,
+            String businessService,
+            List<Object> preparedStmtList) {
+
+        preparedStmtList.add(tenantId);
+        preparedStmtList.add(businessService);
+
+        return SEARCH_SUBACCOUNTS;
     }
 
 }

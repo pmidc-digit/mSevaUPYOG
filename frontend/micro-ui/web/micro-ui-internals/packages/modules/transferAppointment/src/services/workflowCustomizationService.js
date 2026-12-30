@@ -23,12 +23,17 @@ export const WorkflowCustomizationService = {
    */
   async fetchWorkflowStatesAndAutoSkip({ tenantId, businessServiceOption }) {
     if (!tenantId || !businessServiceOption?.code) {
-      return { rows: [], resolvedModule: businessServiceOption?.module || "bpa-service" };
+      return {
+        rows: [],
+        resolvedModule: businessServiceOption?.module || "bpa-service",
+        businessServiceUuid: businessServiceOption?.code || "",
+      };
     }
 
     try {
       const wfResponse = await Digit.WorkflowService.init(tenantId, businessServiceOption.code);
       const businessServiceObj = wfResponse?.BusinessServices?.[0] || null;
+      const businessServiceUuid = businessServiceObj?.uuid || businessServiceOption.code;
       const resolvedModule = resolveModuleForBusinessService(
         businessServiceOption.code,
         businessServiceObj?.business
@@ -36,7 +41,7 @@ export const WorkflowCustomizationService = {
 
       const autoSkipResponse = await Digit.WorkflowService.autoSkipStateSearch({
         tenantId,
-        businessServices: businessServiceOption.code,
+        businessServices: businessServiceUuid,
       });
 
       const autoSkipStates = autoSkipResponse?.AutoSkipStates || [];
@@ -46,7 +51,7 @@ export const WorkflowCustomizationService = {
         selectedBusinessService: businessServiceOption,
       });
 
-      return { rows, resolvedModule };
+      return { rows, resolvedModule, businessServiceUuid };
     } catch (err) {
       throw new Error(extractApiError(err, "Failed to load workflow states for selected ULB and service."));
     }
@@ -55,10 +60,11 @@ export const WorkflowCustomizationService = {
   /**
    * Creates or updates an AutoSkipStates entry when the user toggles a state's checkbox.
    */
-  async toggleAutoSkipState({ tenantId, businessService, module, stateRow, nextActive }) {
+  async toggleAutoSkipState({ tenantId, businessService, businessServiceCode, module, stateRow, nextActive }) {
     const { mode, payload } = buildAutoSkipPayload({
       tenantId,
       businessService,
+      businessServiceCode,
       module,
       stateRow,
       nextActive,

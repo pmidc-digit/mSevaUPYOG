@@ -130,9 +130,10 @@ export const mergeWorkflowStatesWithAutoSkip = ({ businessServiceObj, autoSkipSt
     if (!stateName || seenStates.has(stateName)) return;
     seenStates.add(stateName);
 
-    const autoSkipRecord = autoSkipLookup.get(stateName) || null;
+    const stateUuid = wfState?.uuid ? String(wfState.uuid).trim() : "";
+    const autoSkipRecord = (stateUuid && autoSkipLookup.get(stateUuid)) || autoSkipLookup.get(stateName) || null;
     rows.push({
-      uuid: wfState.uuid || stateName,
+      uuid: stateUuid || stateName,
       state: stateName,
       applicationStatus: wfState.applicationStatus || stateName,
       autoSkipRecord,
@@ -148,12 +149,15 @@ export const mergeWorkflowStatesWithAutoSkip = ({ businessServiceObj, autoSkipSt
  * Builds either an `_update` payload (preserving `id` and `auditDetails` when a record
  * already exists) or a `_create` payload for a newly skipped state.
  */
-export const buildAutoSkipPayload = ({ tenantId, businessService, module, stateRow, nextActive }) => {
+export const buildAutoSkipPayload = ({ tenantId, businessService, businessServiceCode, module, stateRow, nextActive }) => {
   const existingRecord = stateRow?.autoSkipRecord;
+  const resolvedBusinessService = businessService || businessServiceCode;
+  const resolvedState = stateRow?.uuid || stateRow?.state;
+  const commentService = businessServiceCode || resolvedBusinessService;
   const resolvedModule = existingRecord?.module || module || stateRow?.module || "bpa-service";
   const resolvedComment =
     existingRecord?.comment ||
-    `Auto skip ${nextActive ? "enabled" : "disabled"} for ${businessService} (${stateRow?.state})`;
+    `Auto skip ${nextActive ? "enabled" : "disabled"} for ${commentService} (${stateRow?.state})`;
 
   if (existingRecord?.id) {
     return {
@@ -163,9 +167,9 @@ export const buildAutoSkipPayload = ({ tenantId, businessService, module, stateR
           {
             id: existingRecord.id,
             tenantId,
-            businessService,
+            businessService: resolvedBusinessService,
             module: resolvedModule,
-            state: stateRow.state,
+            state: resolvedState,
             isActive: Boolean(nextActive),
             comment: resolvedComment,
             ...(existingRecord.auditDetails ? { auditDetails: existingRecord.auditDetails } : {}),
@@ -181,9 +185,9 @@ export const buildAutoSkipPayload = ({ tenantId, businessService, module, stateR
       AutoSkipStates: [
         {
           tenantId,
-          businessService,
+          businessService: resolvedBusinessService,
           module: resolvedModule,
-          state: stateRow.state,
+          state: resolvedState,
           isActive: Boolean(nextActive),
           comment: resolvedComment,
         },

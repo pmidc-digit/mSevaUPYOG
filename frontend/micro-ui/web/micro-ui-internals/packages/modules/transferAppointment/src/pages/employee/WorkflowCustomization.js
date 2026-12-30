@@ -103,7 +103,7 @@ const WorkflowCustomization = () => {
       setHasSearched(true);
 
       try {
-        const { rows, resolvedModule } =
+        const { rows, resolvedModule, businessServiceUuid } =
           await WorkflowCustomizationService.fetchWorkflowStatesAndAutoSkip({
             tenantId: selectedULB.code,
             businessServiceOption: selectedBusinessService,
@@ -113,7 +113,8 @@ const WorkflowCustomization = () => {
         setStateRows(rows);
         setSearchedContext({
           tenantId: selectedULB.code,
-          businessService: selectedBusinessService.code,
+          businessService: businessServiceUuid || selectedBusinessService.code,
+          businessServiceCode: selectedBusinessService.code,
           module: resolvedModule,
         });
       } catch (err) {
@@ -145,6 +146,7 @@ const WorkflowCustomization = () => {
         const { savedRecord } = await WorkflowCustomizationService.toggleAutoSkipState({
           tenantId: searchedContext.tenantId,
           businessService: searchedContext.businessService,
+          businessServiceCode: searchedContext.businessServiceCode,
           module: searchedContext.module,
           stateRow: row,
           nextActive,

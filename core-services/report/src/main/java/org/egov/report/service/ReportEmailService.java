@@ -37,11 +37,15 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -55,6 +59,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -824,7 +829,64 @@ public class ReportEmailService {
             writeSummaryWorksheet(wb, reportDefinition, reportRequest, moduleName, totalRows, zoneId);
             wb.finish();
         }
-        return baos.toByteArray();
+        return ensureContentTypesFirstInXlsx(baos.toByteArray());
+    }
+
+    /**
+     * Reorders XLSX ZIP entries so [Content_Types].xml appears first.
+     * Required for tika-core magic-byte detection (application/x-tika-ooxml) when uploading to egov-filestore.
+     */
+    byte[] ensureContentTypesFirstInXlsx(byte[] rawXlsxBytes) {
+        if (rawXlsxBytes == null || rawXlsxBytes.length == 0) {
+            return rawXlsxBytes;
+        }
+        Path tempZip = null;
+        try {
+            tempZip = Files.createTempFile("report-xlsx-", ".zip");
+            Files.write(tempZip, rawXlsxBytes);
+            try (ZipFile zipFile = new ZipFile(tempZip.toFile())) {
+                ZipEntry contentTypesEntry = zipFile.getEntry("[Content_Types].xml");
+                if (contentTypesEntry == null) {
+                    return rawXlsxBytes;
+                }
+                ByteArrayOutputStream reordered = new ByteArrayOutputStream(rawXlsxBytes.length);
+                byte[] buffer = new byte[8192];
+                try (ZipOutputStream zos = new ZipOutputStream(reordered)) {
+                    copyZipEntry(zipFile, contentTypesEntry, zos, buffer);
+                    Enumeration<? extends ZipEntry> entries = zipFile.entries();
+                    while (entries.hasMoreElements()) {
+                        ZipEntry entry = entries.nextElement();
+                        if (!"[Content_Types].xml".equals(entry.getName())) {
+                            copyZipEntry(zipFile, entry, zos, buffer);
+                        }
+                    }
+                }
+                return reordered.toByteArray();
+            }
+        } catch (Exception ex) {
+            log.debug("Could not reorder XLSX ZIP entries; using original bytes: {}", ex.getMessage());
+            return rawXlsxBytes;
+        } finally {
+            if (tempZip != null) {
+                try {
+                    Files.deleteIfExists(tempZip);
+                } catch (IOException ignored) {
+                    // Best-effort temp cleanup
+                }
+            }
+        }
+    }
+
+    private void copyZipEntry(ZipFile zipFile, ZipEntry source, ZipOutputStream zos, byte[] buffer)
+            throws IOException {
+        zos.putNextEntry(new ZipEntry(source.getName()));
+        try (InputStream in = zipFile.getInputStream(source)) {
+            int bytesRead;
+            while ((bytesRead = in.read(buffer)) > 0) {
+                zos.write(buffer, 0, bytesRead);
+            }
+        }
+        zos.closeEntry();
     }
 
     private int writeExcelDataCell(Worksheet ws,

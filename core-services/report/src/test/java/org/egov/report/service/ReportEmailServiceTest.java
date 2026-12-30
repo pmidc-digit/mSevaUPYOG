@@ -643,4 +643,28 @@ public class ReportEmailServiceTest {
         assertEquals("Dear User, Requested by emp11.", sent.get(1).getEmail().getBody());
         assertEquals("Dear User, Requested by mSeva User.", sent.get(2).getEmail().getBody());
     }
+
+    @Test
+    public void testGeneratedXlsxStartsWithContentTypesEntryForFilestoreTika() throws Exception {
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-05");
+        ReportDefinition def = new ReportDefinition();
+        def.setReportName("ReceiptRegister_V2");
+        SourceColumn c1 = new SourceColumn();
+        c1.setName("receipt");
+        c1.setLabel("Receipt");
+        c1.setType(TypeEnum.STRING);
+        def.setSourceColumns(Collections.singletonList(c1));
+
+        byte[] xlsxBytes = reportEmailService.buildFastExcelBytes(
+                def.getSourceColumns(),
+                Collections.singletonList(Collections.<Object>singletonList("PT-001")),
+                def, req, "PT");
+
+        try (java.util.zip.ZipInputStream zis =
+                     new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(xlsxBytes))) {
+            java.util.zip.ZipEntry firstEntry = zis.getNextEntry();
+            assertNotNull(firstEntry);
+            assertEquals("[Content_Types].xml", firstEntry.getName());
+        }
+    }
 }

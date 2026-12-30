@@ -90,6 +90,23 @@ public class ReportController {
         }
     }
 
+    @PostMapping({"/{moduleName}/count/_get", "/{moduleName}/_count"})
+    @ResponseBody
+    public ResponseEntity<?> getReportCount(@PathVariable("moduleName") String moduleName, @RequestBody @Valid final ReportRequest reportRequest,
+                                            final BindingResult errors) {
+        try {
+            String authToken = reportRequest.getRequestInfo() != null ? reportRequest.getRequestInfo().getAuthToken() : null;
+            Long totalCount = reportService.getReportDataTotal(reportRequest, moduleName, reportRequest.getReportName(), authToken);
+            return new ResponseEntity<>(totalCount, HttpStatus.OK);
+        } catch (CustomException e) {
+            log.error("Error in getting report count", e);
+            throw e;
+        } catch (Exception e) {
+            log.error("Error in getting report count", e);
+            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_COUNT", e.getMessage());
+        }
+    }
+
 
     @PostMapping("_reload")
     @ResponseBody

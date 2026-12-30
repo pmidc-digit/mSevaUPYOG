@@ -51,24 +51,30 @@ public class ReportQueryBuilder {
 
 
     public String buildQuery(List<SearchParam> searchParams, String tenantId, ReportDefinition reportDefinition, String authToken, Long userId) {
+        return buildQuery(searchParams, tenantId, reportDefinition, reportDefinition.getQuery(), authToken, userId, null, null);
+    }
+
+    public String buildQuery(List<SearchParam> searchParams, String tenantId, ReportDefinition reportDefinition,
+                             String queryTemplate, String authToken, Long userId, Integer limit, Integer offset) {
 
         String baseQuery = null;
+        String effectiveTemplate = StringUtils.defaultString(queryTemplate, reportDefinition.getQuery());
 
         log.info("ReportDefinition: " + reportDefinition);
-        if (reportDefinition.getQuery().contains("UNION")) {
-            baseQuery = generateUnionQuery(searchParams, tenantId, reportDefinition);
-        } else if (reportDefinition.getQuery().contains("FULLJOIN")) {
-            baseQuery = generateJoinQuery(searchParams, tenantId, reportDefinition);
+        if (effectiveTemplate.contains("UNION")) {
+            baseQuery = generateUnionQuery(searchParams, tenantId, reportDefinition, effectiveTemplate);
+        } else if (effectiveTemplate.contains("FULLJOIN")) {
+            baseQuery = generateJoinQuery(searchParams, tenantId, reportDefinition, effectiveTemplate);
         } else {
-            baseQuery = generateQuery(searchParams, tenantId, reportDefinition, baseQuery);
+            baseQuery = generateQuery(searchParams, tenantId, reportDefinition, effectiveTemplate);
         }
 
         try {
-            if (reportDefinition.getExternalService().size() > 0) {
+            if (reportDefinition.getExternalService() != null && reportDefinition.getExternalService().size() > 0) {
                 baseQuery = populateExternalServiceValues(reportDefinition, baseQuery, tenantId, authToken);
             }
         } catch (JSONException e) {
-            e.printStackTrace();
+            log.error("JSONException while populating external service values", e);
         }
 
         baseQuery = baseQuery.replaceAll("\\$tenantid", ":tenantId");
@@ -76,12 +82,38 @@ public class ReportQueryBuilder {
         baseQuery = baseQuery.replaceAll("\\$serviceID", ":serviceID");
         baseQuery = baseQuery.replaceAll("\\$userid", ":userId");
 
-        for (SearchParam searchParam : searchParams) {
-            baseQuery = baseQuery.replaceAll("\\$" + searchParam.getName(), ":" + searchParam.getName());
+        if (searchParams != null) {
+            for (SearchParam searchParam : searchParams) {
+                if (searchParam.getName() == null) {
+                    continue;
+                }
+                baseQuery = baseQuery.replaceAll("\\$" + java.util.regex.Pattern.quote(searchParam.getName()), ":" + searchParam.getName());
+            }
         }
+
+        baseQuery = appendPagination(baseQuery, limit, offset);
 
         log.info("baseQuery :" + baseQuery);
         return baseQuery;
+    }
+
+    /**
+     * Appends LIMIT and OFFSET clauses only when explicitly supplied by the caller.
+     */
+    private String appendPagination(String query, Integer limit, Integer offset) {
+        if (query == null || (limit == null && offset == null)) {
+            return query;
+        }
+        String sanitized = query.trim().replaceAll(";+$", "");
+        StringBuilder paginated = new StringBuilder(sanitized);
+        String upper = sanitized.toUpperCase(Locale.ROOT);
+        if (limit != null && !upper.matches("(?s).*\\bLIMIT\\b\\s+[:$\\d]+.*")) {
+            paginated.append(" LIMIT :reportLimit");
+        }
+        if (offset != null && !upper.matches("(?s).*\\bOFFSET\\b\\s+[:$\\d]+.*")) {
+            paginated.append(" OFFSET :reportOffset");
+        }
+        return paginated.toString();
     }
 
     private String populateExternalServiceValues(ReportDefinition reportDefinition, String baseQuery, String tenantid, String authToken)
@@ -313,9 +345,10 @@ public class ReportQueryBuilder {
     }
 
     public String generateUnionQuery(List<SearchParam> searchParams, String tenantId, ReportDefinition reportDefinition) {
+        return generateUnionQuery(searchParams, tenantId, reportDefinition, reportDefinition.getQuery());
+    }
 
-
-        String baseQuery = reportDefinition.getQuery();
+    public String generateUnionQuery(List<SearchParam> searchParams, String tenantId, ReportDefinition reportDefinition, String baseQuery) {
 
         String[] unionQueries = baseQuery.split("UNION");
 
@@ -381,9 +414,10 @@ public class ReportQueryBuilder {
     }
 
     public String generateJoinQuery(List<SearchParam> searchParams, String tenantId, ReportDefinition reportDefinition) {
+        return generateJoinQuery(searchParams, tenantId, reportDefinition, reportDefinition.getQuery());
+    }
 
-
-        String baseQuery = reportDefinition.getQuery();
+    public String generateJoinQuery(List<SearchParam> searchParams, String tenantId, ReportDefinition reportDefinition, String baseQuery) {
 
         String[] joinQueries = baseQuery.split("FULLJOIN");
 
@@ -430,8 +464,8 @@ public class ReportQueryBuilder {
 		for (SearchParam searchParam : searchParams) {
 			String name = searchParam.getName();
 
-// Skip params starting with underscore
-			if (name.startsWith("_"))
+			// Skip params starting with underscore
+			if (name == null || name.startsWith("_"))
 				continue;
 
 			Object input = searchParam.getInput();

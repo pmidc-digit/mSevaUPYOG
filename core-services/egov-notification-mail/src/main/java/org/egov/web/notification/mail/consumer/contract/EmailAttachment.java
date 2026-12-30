@@ -13,4 +13,6 @@ public class EmailAttachment {
     private String url;
     private String contentId;
     private String mimeType;
+    private String fileName;
+    private String base64Content;
 }

@@ -6,9 +6,13 @@ import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 
 import org.egov.pg.constants.PgConstants;
+import org.egov.pg.constants.TransactionAdditionalFields;
 import org.egov.pg.models.Transaction;
+import org.egov.pg.repository.TransactionRepository;
 import org.egov.pg.service.Gateway;
+import org.egov.pg.service.SplitPayoutGateway;
 import org.egov.pg.utils.Utils;
+import org.egov.pg.web.models.SplitAllocation;
 import org.egov.tracer.model.CustomException;
 import org.egov.tracer.model.ServiceCallException;
 import org.json.JSONArray;
@@ -28,6 +32,10 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 import java.util.Date;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,6 +53,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static java.util.Objects.isNull;
+import java.util.LinkedHashMap;
 
 import javax.net.ssl.HttpsURLConnection;
 import org.egov.pg.repository.ServiceCallRepository;
@@ -55,6 +64,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import java.io.InputStreamReader;
 import java.net.URL;
+import java.net.URLEncoder;
+import java.net.URLDecoder;
 import java.net.URLConnection;
 import java.io.BufferedReader;
 import java.io.DataInputStream;
@@ -62,7 +73,7 @@ import java.io.DataOutputStream;
 
 @Service
 @Slf4j
-public class ccAvanueGateway implements Gateway {
+public class ccAvanueGateway implements Gateway, SplitPayoutGateway {
 
     private final String GATEWAY_NAME = "CCAVANUE";
     private final String MERCHANT_KEY_ID;
@@ -73,14 +84,17 @@ public class ccAvanueGateway implements Gateway {
     private final String MERCHANT_PATH_PAY;
     private final String MERCHANT_PATH_STATUS ;
     private final boolean ACTIVE;
+    private final String MERCHANT_URL_SPLIT;
 
     private RestTemplate restTemplate;
     private ObjectMapper objectMapper;
+    private TransactionRepository repository;
 
     @Autowired
-    public ccAvanueGateway(RestTemplate restTemplate, Environment environment, ObjectMapper objectMapper) {
+    public ccAvanueGateway(RestTemplate restTemplate, Environment environment, ObjectMapper objectMapper, TransactionRepository repository) {
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
+        this.repository = repository;
         this.ACTIVE = Boolean.valueOf(environment.getRequiredProperty("ccavanue.active"));
         this.MERCHANT_WORKING_KEY = environment.getRequiredProperty("ccavanue.merchant.workingkey");
         this.MERCHANT_KEY_ID = environment.getRequiredProperty("ccavanue.merchant.id");
@@ -89,6 +103,7 @@ public class ccAvanueGateway implements Gateway {
         this.MERCHANT_URL_STATUS = environment.getRequiredProperty("ccavanue.url.status");
         this.MERCHANT_PATH_PAY = environment.getRequiredProperty("ccavanue.path.pay");
         this.MERCHANT_PATH_STATUS = environment.getRequiredProperty("ccavanue.path.status");
+        this.MERCHANT_URL_SPLIT = environment.getRequiredProperty("ccavanue.url.split");
     }
     class KeyValuePair {
         private String key;
@@ -715,4 +730,363 @@ public static String processUrlConnectionReq(String pBankData,String pBankUrl) t
 
         return finalResponse;
     }
+
+    public JSONObject createSplitPayout(
+            Transaction transaction,
+            List<SplitAllocation> allocations,
+            BigDecimal merchantCommission,
+            String tdrChargeType) {
+
+        try {
+            if (transaction == null
+                    || transaction.getTxnStatus() != Transaction.TxnStatusEnum.SUCCESS) {
+
+                throw new CustomException(
+                        "INVALID_TRANSACTION_STATUS",
+                        "Split payout is allowed only for successful transactions");
+            }
+
+            String referenceNo = transaction.getGatewayTxnId();
+
+            if (referenceNo == null || referenceNo.trim().isEmpty()) {
+                throw new CustomException(
+                        "REFERENCE_NUMBER_MISSING",
+                        "CCAvenue reference number is missing");
+            }
+
+            if (allocations == null || allocations.isEmpty()) {
+                throw new CustomException(
+                        "SPLIT_DATA_MISSING",
+                        "Split allocation details are missing");
+            }
+
+            if (merchantCommission == null
+                    || merchantCommission.compareTo(BigDecimal.ZERO) < 0) {
+
+                throw new CustomException(
+                        "INVALID_COMMISSION",
+                        "Invalid merchant commission");
+            }
+
+            if (!"M".equals(tdrChargeType)
+                    && !"S".equals(tdrChargeType)
+                    && !"A".equals(tdrChargeType)) {
+
+                throw new CustomException(
+                        "INVALID_TDR_TYPE",
+                        "TDR charge type must be M, S or A");
+            }
+
+            BigDecimal transactionAmount =
+                    new BigDecimal(transaction.getTxnAmount())
+                            .setScale(2, RoundingMode.HALF_UP);
+
+            BigDecimal allocationTotal = BigDecimal.ZERO;
+
+            JSONObject request = new JSONObject();
+
+            request.put("reference_no", referenceNo);
+            request.put("split_tdr_charge_type", tdrChargeType);
+            request.put("merComm", merchantCommission.toPlainString());
+
+            JSONArray splitDataList = new JSONArray();
+
+            for (SplitAllocation allocation : allocations) {
+
+                if (allocation == null
+                        || allocation.getSubAccId() == null
+                        || allocation.getSubAccId().trim().isEmpty()
+                        || allocation.getSplitAmount() == null
+                        || allocation.getSplitAmount().compareTo(BigDecimal.ZERO) <= 0) {
+
+                    throw new CustomException(
+                            "INVALID_SPLIT_DATA",
+                            "Invalid sub-account ID or split amount");
+                }
+
+                BigDecimal amount = allocation.getSplitAmount()
+                        .setScale(2, RoundingMode.HALF_UP);
+
+                allocationTotal = allocationTotal.add(amount);
+
+                JSONObject splitData = new JSONObject();
+
+                splitData.put("splitAmount", amount.toPlainString());
+                splitData.put("subAccId", allocation.getSubAccId());
+
+                splitDataList.put(splitData);
+            }
+
+            allocationTotal = allocationTotal.setScale(2, RoundingMode.HALF_UP);
+
+            if (allocationTotal.compareTo(transactionAmount) != 0) {
+                throw new CustomException(
+                        "SPLIT_AMOUNT_MISMATCH",
+                        "Split allocation total does not match transaction amount");
+            }
+
+            request.put("split_data_list", splitDataList);
+
+            AesUtil aesUtil = new AesUtil(MERCHANT_WORKING_KEY);
+
+            String encryptedRequest = aesUtil.encrypt(request.toString());
+
+            String requestBody =
+                    "command=createSplitPayout"
+                            + "&enc_request=" + URLEncoder.encode(encryptedRequest, "UTF-8")
+                            + "&access_code=" + URLEncoder.encode(MERCHANT_ACCESS_CODE, "UTF-8")
+                            + "&request_type=JSON"
+                            + "&response_type=JSON";
+
+            String rawResponse = processUrlConnectionReq(
+                    requestBody,
+                    MERCHANT_URL_SPLIT);
+
+            Map<String, String> responseMap = new HashMap<>();
+
+            for (String pair : rawResponse.split("&")) {
+
+                String[] keyValue = pair.split("=", 2);
+
+                if (keyValue.length == 2) {
+                    responseMap.put(
+                            keyValue[0],
+                            URLDecoder.decode(keyValue[1], "UTF-8"));
+                }
+            }
+
+            String status = responseMap.get("status");
+            String encryptedResponse = responseMap.get("enc_response");
+
+            if (status == null) {
+                throw new ServiceCallException(
+                        "Invalid response received from CCAvenue Split Payout API");
+            }
+
+            if ("1".equals(status)) {
+                JSONObject failure = new JSONObject();
+
+                failure.put("status", 1);
+                failure.put(
+                        "error_desc",
+                        encryptedResponse == null ? "" : encryptedResponse);
+
+                log.error("CCAvenue split payout failed: {}", failure);
+
+                return failure;
+            }
+
+            if (!"0".equals(status) || encryptedResponse == null) {
+                throw new ServiceCallException(
+                        "Unexpected response from CCAvenue Split Payout API");
+            }
+
+            String decryptedResponse = aesUtil.decrypt(encryptedResponse);
+
+            JSONObject response = new JSONObject(decryptedResponse);
+
+            JSONObject result = response.optJSONObject(
+                    "Create_Split_Payout_Result");
+
+            if (result == null) {
+                result = response;
+            }
+
+            String resultStatus = result.optString("status", "");
+
+            if (!resultStatus.isEmpty()
+                    && !"0".equals(resultStatus)
+                    && !"Success".equalsIgnoreCase(resultStatus)) {
+
+                log.error("CCAvenue split payout rejected: {}", result);
+
+                return result;
+            }
+
+            log.info(
+                    "CCAvenue split payout response received. txnId={}, referenceNo={}",
+                    transaction.getTxnId(),
+                    referenceNo);
+
+            return result;
+
+        } catch (CustomException | ServiceCallException e) {
+            throw e;
+
+        } catch (Exception e) {
+            log.error(
+                    "Error while creating CCAvenue split payout for transaction {}",
+                    transaction != null ? transaction.getTxnId() : null,
+                    e);
+
+            throw new ServiceCallException(
+                    "Unable to process CCAvenue Split Payout");
+        }
+    }
+
+    @Override
+    public JSONObject createConfiguredSplitPayout(
+            Transaction transaction,
+            String businessService,
+            String bankSubAccountId,
+            String tdrChargeType) {
+
+        if (transaction == null) {
+            throw new CustomException(
+                    "INVALID_TRANSACTION",
+                    "Transaction cannot be null");
+        }
+
+        if (transaction.getTxnStatus() != Transaction.TxnStatusEnum.SUCCESS) {
+            throw new CustomException(
+                    "INVALID_TRANSACTION_STATUS",
+                    "Split payout is allowed only for successful transactions");
+        }
+
+        if (businessService == null || businessService.trim().isEmpty()) {
+            throw new CustomException(
+                    "BUSINESS_SERVICE_MISSING",
+                    "Business service is required for split payout");
+        }
+
+        if (bankSubAccountId == null || bankSubAccountId.trim().isEmpty()) {
+            throw new CustomException(
+                    "BANK_SUB_ACCOUNT_MISSING",
+                    "CCAvenue bank sub-account ID is missing");
+        }
+
+        BigDecimal totalAmount = new BigDecimal(
+                transaction.getTxnAmount()).setScale(2, RoundingMode.HALF_UP);
+
+        if (totalAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new CustomException(
+                    "INVALID_SPLIT_AMOUNT",
+                    "Transaction amount must be greater than zero");
+        }
+
+        // Fetch active component configurations.
+        List<Map<String, Object>> configurations =
+                repository.fetchSubAccounts(
+                        transaction.getUser().getTenantId(),
+                        businessService);
+
+        // Use LinkedHashMap to preserve allocation order.
+        // If multiple components use the same sub-account, combine their amounts.
+        Map<String, BigDecimal> allocationMap = new LinkedHashMap<>();
+
+        BigDecimal configuredPercentage = BigDecimal.ZERO;
+
+        if (configurations != null && !configurations.isEmpty()) {
+
+            for (Map<String, Object> configuration : configurations) {
+
+                String subAccountId =
+                        String.valueOf(configuration.get("sub_account"));
+
+                BigDecimal percentage = new BigDecimal(
+                        String.valueOf(configuration.get("split_percentage")));
+
+                if (subAccountId.trim().isEmpty()) {
+                    throw new CustomException(
+                            "INVALID_SPLIT_ACCOUNT",
+                            "Configured CCAvenue sub-account ID is missing");
+                }
+
+                if (percentage.compareTo(BigDecimal.ZERO) < 0
+                        || percentage.compareTo(new BigDecimal("100")) > 0) {
+
+                    throw new CustomException(
+                            "INVALID_SPLIT_PERCENTAGE",
+                            "Component percentage must be between 0 and 100");
+                }
+
+                configuredPercentage =
+                        configuredPercentage.add(percentage);
+
+                if (configuredPercentage.compareTo(new BigDecimal("100")) > 0) {
+                    throw new CustomException(
+                            "INVALID_SPLIT_PERCENTAGE",
+                            "Total configured component percentage cannot exceed 100");
+                }
+
+                // Skip zero percentage components.
+                if (percentage.compareTo(BigDecimal.ZERO) == 0) {
+                    continue;
+                }
+
+                BigDecimal componentAmount = totalAmount
+                        .multiply(percentage)
+                        .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+
+                allocationMap.merge(
+                        subAccountId,
+                        componentAmount,
+                        BigDecimal::add);
+            }
+        }
+
+        // Calculate the amount remaining after component allocations.
+        BigDecimal componentTotal = allocationMap.values()
+                .stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal bankAccountAmount =
+                totalAmount.subtract(componentTotal).setScale(2, RoundingMode.HALF_UP);
+
+        // If no component configuration exists, or percentages total less than
+        // 100%, the remaining amount goes to the bank account.
+        if (bankAccountAmount.compareTo(BigDecimal.ZERO) > 0) {
+
+            allocationMap.merge(
+                    bankSubAccountId,
+                    bankAccountAmount,
+                    BigDecimal::add);
+        }
+
+        // Build SplitAllocation objects.
+        List<SplitAllocation> allocations = new ArrayList<>();
+
+        for (Map.Entry<String, BigDecimal> entry : allocationMap.entrySet()) {
+
+            BigDecimal amount = entry.getValue()
+                    .setScale(2, RoundingMode.HALF_UP);
+
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
+
+            allocations.add(new SplitAllocation(
+                    entry.getKey(),
+                    amount));
+        }
+
+        // Final allocation validation.
+        BigDecimal allocationTotal = allocations.stream()
+                .map(SplitAllocation::getSplitAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        if (allocationTotal.compareTo(totalAmount) != 0) {
+            throw new CustomException(
+                    "SPLIT_AMOUNT_MISMATCH",
+                    "Total split allocation must equal transaction amount");
+        }
+
+        log.info(
+                "CCAvenue configured split payout. txnId={}, tenantId={}, businessService={}, " +
+                        "configuredPercentage={}, totalAmount={}, allocations={}",
+                transaction.getTxnId(),
+                transaction.getUser().getTenantId(),
+                businessService,
+                configuredPercentage,
+                totalAmount,
+                allocations.size());
+
+        return createSplitPayout(
+                transaction,
+                allocations,
+                BigDecimal.ZERO,
+                tdrChargeType);
+    }
+
 }

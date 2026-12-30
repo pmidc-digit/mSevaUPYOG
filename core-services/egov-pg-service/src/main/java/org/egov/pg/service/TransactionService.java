@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.pg.config.AppProperties;
@@ -19,6 +20,7 @@ import org.egov.pg.web.models.TransactionCriteria;
 import org.egov.pg.web.models.TransactionRequest;
 import org.egov.pg.web.models.UpdateBillStatusReq;
 import org.egov.tracer.model.CustomException;
+import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
@@ -188,6 +190,17 @@ public class TransactionService {
                   	TransactionRequest request = TransactionRequest.builder().requestInfo(requestInfo).transaction(newTxn).build();
                   	try {
                   		paymentsService.registerPayment(request);
+                        if (!Transaction.TxnStatusEnum.SUCCESS.equals(currentTxnStatus.getTxnStatus())
+                                && Transaction.TxnStatusEnum.SUCCESS.equals(newTxn.getTxnStatus())) {
+
+                            Object account = newTxn.getAdditionalFields().values().iterator().next();
+
+                            executeSplitPayoutIfSupported(
+                                    newTxn,
+                                    newTxn.getBusinessService(),
+                                    account.toString()
+                            );
+                        }
                   	}
                   	catch (Exception e) {
                         log.warn("Skipping this transaction due to error: {}", request.getTransaction().getTxnId(), e);
@@ -238,6 +251,17 @@ public class TransactionService {
                    }
                	TransactionRequest request = TransactionRequest.builder().requestInfo(requestInfo).transaction(newTxn).build();
               	paymentsService.registerPayment(request);
+                   if (!Transaction.TxnStatusEnum.SUCCESS.equals(currentTxnStatus.getTxnStatus())
+                           && Transaction.TxnStatusEnum.SUCCESS.equals(newTxn.getTxnStatus())) {
+
+                       Object account = newTxn.getAdditionalFields().values().iterator().next();
+
+                       executeSplitPayoutIfSupported(
+                               newTxn,
+                               newTxn.getBusinessService(),
+                               account.toString()
+                       );
+                   }
                }
            } 
            }else {
@@ -322,6 +346,40 @@ public class TransactionService {
             producer.push(updateBillStatusTopic, key, updateBillStatusReq);
         }catch (Exception e){
             log.info("Exception",e);
+        }
+    }
+
+    private void executeSplitPayoutIfSupported(
+            Transaction transaction,
+            String businessService,
+            String bankSubAccountId) {
+
+        if (transaction == null ||
+                !Transaction.TxnStatusEnum.SUCCESS.equals(transaction.getTxnStatus())) {
+            return;
+        }
+
+        Optional<SplitPayoutGateway> splitPayoutGateway =
+                gatewayService.getSplitPayoutGateway(transaction.getGateway());
+
+        if (!splitPayoutGateway.isPresent()) {
+            return;
+        }
+
+        try {
+            JSONObject splitResponse =
+                    splitPayoutGateway.get().createConfiguredSplitPayout(
+                            transaction,
+                            businessService,
+                            bankSubAccountId,
+                            "M"
+                    );
+
+            log.info("CCAvenue split payout response: {}", splitResponse);
+
+        } catch (Exception e) {
+            log.error("CCAvenue split payout failed for transaction: {}",
+                    transaction.getTxnId(), e);
         }
     }
 	

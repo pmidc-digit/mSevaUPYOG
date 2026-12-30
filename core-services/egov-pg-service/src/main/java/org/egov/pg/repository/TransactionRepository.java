@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Repository
 @Slf4j
@@ -56,6 +57,23 @@ public class TransactionRepository {
         String query = TransactionQueryBuilder.getPaymentSearchQueryByCreatedTimeRangeWithBillStatus(transactionCriteria, startTime, endTime, params);
         log.debug(query);
         return jdbcTemplate.query(query, params.toArray(), rowMapper);
+    }
+
+    public List<Map<String, Object>> fetchSubAccounts(
+            String tenantId,
+            String businessService) {
+
+        List<Object> params = new ArrayList<>();
+
+        String query = TransactionQueryBuilder.getSubAccountSearchQuery(
+                tenantId,
+                businessService,
+                params
+        );
+
+        log.debug("Fetching active sub-account configurations: {}", query);
+
+        return jdbcTemplate.queryForList(query, params.toArray());
     }
 
 }

@@ -198,4 +198,22 @@ public class BillControllerv2 {
 		responseMap.put("paymentIds", paymentIds);
 		return new ResponseEntity<>(responseMap, HttpStatus.OK);
 	}
+
+	@PostMapping("_unsettledpaidbills")
+	@ResponseBody
+	public ResponseEntity<?> getUnsettledPaidBills(
+			@RequestBody(required = false) RequestInfoWrapper requestInfoWrapper,
+			@RequestParam(required = false) Integer limit,
+			@RequestParam(required = false) Long fromTime,
+			@RequestParam(required = false) Long toTime,
+			@RequestParam(required = false) String tenantId,
+			@RequestParam(required = false) String businessService) {
+
+		List<String> billIds = billService.getUnsettledPaidBillIds(limit, fromTime, toTime, tenantId, businessService);
+		RequestInfo requestInfo = requestInfoWrapper != null ? requestInfoWrapper.getRequestInfo() : null;
+		Map<String, Object> responseMap = new HashMap<>();
+		responseMap.put(Constants.RESPONSEINFO_STRING, responseFactory.getResponseInfo(requestInfo, HttpStatus.OK));
+		responseMap.put("billIds", billIds);
+		return new ResponseEntity<>(responseMap, HttpStatus.OK);
+	}
 }

@@ -1195,4 +1195,9 @@ private List<Demand> filterMultipleActiveDemands(List<Demand> demands) {
 		return demandService.getFailedBackUpdatePaymentIds(limit, maxRetries, fromTime, toTime);
 	}
 
+	public List<String> getUnsettledPaidBillIds(Integer limit, Long fromTime, Long toTime, String tenantId,
+			String businessService) {
+		return demandService.getUnsettledPaidBillIds(limit, fromTime, toTime, tenantId, businessService);
+	}
+
 }

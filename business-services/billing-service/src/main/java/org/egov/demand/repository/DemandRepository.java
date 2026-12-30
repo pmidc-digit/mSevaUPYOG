@@ -537,6 +537,59 @@ public class DemandRepository {
 		return jdbcTemplate.queryForList(query.toString(), params.toArray(), String.class);
 	}
 
+	/**
+	 * Fetches PAID bill IDs whose linked ACTIVE demands still have positive tax
+	 * details with zero collectionAmount (for example, overwritten by concurrent
+	 * non-payment demand updates).
+	 */
+	public List<String> fetchUnsettledPaidBillIds(Integer limit, Long fromTime, Long toTime, String tenantId,
+			String businessService) {
+
+		int effectiveLimit = (limit != null && limit > 0) ? limit : 50;
+
+		StringBuilder query = new StringBuilder(
+				"SELECT b.id FROM egbs_bill_v1 b "
+				+ "INNER JOIN egbs_billdetail_v1 bd ON bd.billid = b.id AND bd.tenantid = b.tenantid "
+				+ "INNER JOIN egbs_demand_v1 d ON d.id = bd.demandid AND d.tenantid = bd.tenantid "
+				+ "INNER JOIN egbs_demanddetail_v1 dd ON dd.demandid = d.id AND dd.tenantid = d.tenantid "
+				+ "WHERE b.status = 'PAID' "
+				+ "AND d.status = 'ACTIVE' "
+				+ "AND d.ispaymentcompleted = false "
+				+ "AND dd.taxamount > 0 "
+				+ "AND dd.collectionamount = 0 ");
+
+		List<Object> params = new ArrayList<>();
+		if (tenantId != null && !tenantId.trim().isEmpty()) {
+			String trimmedTenant = tenantId.trim();
+			if (trimmedTenant.split("\\.").length > 1) {
+				query.append("AND b.tenantid = ? ");
+				params.add(trimmedTenant);
+			} else {
+				query.append("AND b.tenantid LIKE ? ");
+				params.add(trimmedTenant + "%");
+			}
+		}
+		if (businessService != null && !businessService.trim().isEmpty()) {
+			query.append("AND bd.businessservice = ? ");
+			params.add(businessService.trim());
+		}
+		if (fromTime != null) {
+			query.append("AND b.createddate >= ? ");
+			params.add(fromTime);
+		}
+		if (toTime != null) {
+			query.append("AND b.createddate <= ? ");
+			params.add(toTime);
+		}
+
+		query.append("GROUP BY b.id ORDER BY MAX(b.lastmodifieddate) DESC NULLS LAST LIMIT ?");
+		params.add(effectiveLimit);
+
+		log.info("Fetching unsettled PAID billIds: limit={}, tenantId={}, businessService={}",
+				effectiveLimit, tenantId, businessService);
+		return jdbcTemplate.queryForList(query.toString(), params.toArray(), String.class);
+	}
+
     public void updateDemandsPayer(UpdateDemandPayerRequest updateDemandPayerRequest){
 
         List<Demand> demands = getUnpaidDemandsForConsumer(updateDemandPayerRequest);

@@ -1,5 +1,8 @@
 package org.egov.collection.repository;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.egov.collection.config.ApplicationProperties;
@@ -12,6 +15,7 @@ import org.egov.tracer.model.CustomException;
 import org.egov.tracer.model.ServiceCallException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
@@ -19,9 +23,12 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.egov.collection.web.contract.BillList;
 import org.egov.collection.web.contract.CancelBillCriteria;
@@ -192,5 +199,103 @@ public class BillingServiceRepository {
             log.warn("Error fetching failed backupdate paymentIds from billing-service: {}", e.getMessage());
         }
         return Collections.emptyList();
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<String> fetchUnsettledPaidBillIds(RequestInfo requestInfo, Integer limit, Long fromTime, Long toTime,
+            String tenantId, String businessService) {
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromHttpUrl(applicationProperties.getBillingServiceHostName())
+                .path(applicationProperties.getBillingServiceUnsettledPaidBills());
+
+        if (limit != null) {
+            builder.queryParam("limit", limit);
+        }
+        if (fromTime != null) {
+            builder.queryParam("fromTime", fromTime);
+        }
+        if (toTime != null) {
+            builder.queryParam("toTime", toTime);
+        }
+        if (StringUtils.isNotBlank(tenantId)) {
+            builder.queryParam("tenantId", tenantId);
+        }
+        if (StringUtils.isNotBlank(businessService)) {
+            builder.queryParam("businessService", businessService);
+        }
+
+        String uri = builder.build().toUriString();
+        RequestInfoWrapper wrapper = new RequestInfoWrapper(requestInfo);
+
+        try {
+            Map<String, Object> response = restTemplate.postForObject(uri, wrapper, Map.class);
+            if (response != null && response.get("billIds") instanceof List) {
+                return (List<String>) response.get("billIds");
+            }
+        } catch (Exception e) {
+            log.warn("Error fetching unsettled PAID billIds from billing-service: {}", e.getMessage());
+        }
+        return Collections.emptyList();
+    }
+
+    public List<DemandDTO> fetchDemandsByIds(RequestInfo requestInfo, String tenantId, Set<String> demandIds) {
+        if (StringUtils.isBlank(tenantId) || CollectionUtils.isEmpty(demandIds)) {
+            return Collections.emptyList();
+        }
+        List<String> allIds = new ArrayList<>(demandIds);
+        List<DemandDTO> result = new ArrayList<>();
+        RequestInfoWrapper wrapper = new RequestInfoWrapper(requestInfo);
+
+        for (int start = 0; start < allIds.size(); start += 200) {
+            List<String> chunk = allIds.subList(start, Math.min(start + 200, allIds.size()));
+            String uri = UriComponentsBuilder
+                    .fromHttpUrl(applicationProperties.getBillingServiceHostName())
+                    .path(applicationProperties.getBillingServiceDemandSearch())
+                    .queryParam("tenantId", tenantId)
+                    .queryParam("demandId", StringUtils.join(chunk, ","))
+                    .build()
+                    .toUriString();
+            try {
+                DemandSearchResponse response = restTemplate.postForObject(uri, wrapper, DemandSearchResponse.class);
+                if (response != null && !CollectionUtils.isEmpty(response.getDemands())) {
+                    result.addAll(response.getDemands());
+                }
+            } catch (Exception e) {
+                log.error("Unable to fetch demands from billing-service for tenant {} and demandIds {}",
+                        tenantId, chunk, e);
+                throw new CustomException("BILLING_DEMAND_SEARCH_ERROR",
+                        "Failed to verify demands in billing-service: " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class DemandSearchResponse {
+        @JsonProperty("Demands")
+        private List<DemandDTO> demands;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class DemandDTO {
+        private String id;
+        private String tenantId;
+        private String consumerCode;
+        private String businessService;
+        private String status;
+        private Boolean isPaymentCompleted;
+        private List<DemandDetailDTO> demandDetails;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class DemandDetailDTO {
+        private String id;
+        private String demandId;
+        private String taxHeadMasterCode;
+        private BigDecimal taxAmount;
+        private BigDecimal collectionAmount;
     }
 }

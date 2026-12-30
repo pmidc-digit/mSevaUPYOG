@@ -283,7 +283,7 @@ public class DemandService {
 			if (!CollectionUtils.isEmpty(unpaidConsumerCodes)) {
 				billRepoV2.updateBillStatus(unpaidConsumerCodes, businessService, BillStatus.EXPIRED);
 			}
-		} else {
+		} else if (!Boolean.TRUE.equals(paymentBackUpdateAudit.getSkipConsumerWideBillPaidUpdate())) {
 			billRepoV2.updateBillStatus(demands.stream().map(Demand::getConsumerCode).collect(Collectors.toList()),
 					businessService, BillStatus.PAID);
 		}
@@ -379,6 +379,11 @@ public class DemandService {
 
 	public List<String> getFailedBackUpdatePaymentIds(Integer limit, Integer maxRetries, Long fromTime, Long toTime) {
 		return demandRepository.fetchFailedBackUpdatePaymentIds(limit, maxRetries, fromTime, toTime);
+	}
+
+	public List<String> getUnsettledPaidBillIds(Integer limit, Long fromTime, Long toTime, String tenantId,
+			String businessService) {
+		return demandRepository.fetchUnsettledPaidBillIds(limit, fromTime, toTime, tenantId, businessService);
 	}
 
 	/**

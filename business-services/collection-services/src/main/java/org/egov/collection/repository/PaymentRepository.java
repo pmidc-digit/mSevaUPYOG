@@ -156,15 +156,19 @@ public class PaymentRepository {
             return new LinkedList<>();
         }
         Map<String, Object> preparedStatementValues = new HashMap<>();
-        String query = paymentQueryBuilder.getPaymentSearchQuery(ids, preparedStatementValues);
+        String query = paymentQueryBuilder.getPaymentSearchQuery(ids, tenantId, preparedStatementValues);
         log.info("fetchPaymentsByIds Query: " + query);
+        log.info("fetchPaymentsByIds ids (count={}): {}", ids.size(), ids);
+        long t0 = System.currentTimeMillis();
         List<Payment> payments = namedParameterJdbcTemplate.query(query, preparedStatementValues, paymentRowMapper);
+        log.info("fetchPaymentsByIds payment query returned {} payments in {} ms",
+                payments != null ? payments.size() : 0, System.currentTimeMillis() - t0);
         if (CollectionUtils.isEmpty(payments)) {
             return new LinkedList<>();
         }
 
+        boolean exactMatch = StringUtils.isNotBlank(tenantId) && tenantId.split("\\.").length > 1;
         if (StringUtils.isNotBlank(tenantId)) {
-            boolean exactMatch = tenantId.split("\\.").length > 1;
             payments = payments.stream()
                     .filter(p -> p.getTenantId() != null && (exactMatch
                             ? p.getTenantId().equalsIgnoreCase(tenantId)
@@ -183,7 +187,10 @@ public class PaymentRepository {
                 }
             }
             if (!CollectionUtils.isEmpty(billIds)) {
-                Map<String, Bill> billMap = getBills(billIds);
+                long tBills = System.currentTimeMillis();
+                Map<String, Bill> billMap = getBills(billIds, exactMatch ? tenantId : null);
+                log.info("fetchPaymentsByIds getBills (billIds={}) returned {} bills in {} ms",
+                        billIds.size(), billMap.size(), System.currentTimeMillis() - tBills);
                 for (Payment payment : payments) {
                     if (!CollectionUtils.isEmpty(payment.getPaymentDetails())) {
                         payment.getPaymentDetails().forEach(detail -> detail.setBill(billMap.get(detail.getBillId())));
@@ -1358,19 +1365,19 @@ public List<String> fetchConsumerCodeByReceiptNumber(String receiptnumber) {
 			return Collections.emptyList();
 		}
 		StringBuilder query = new StringBuilder(
-				"SELECT DISTINCT py.id FROM egcl_payment py "
-				+ "INNER JOIN egcl_paymentdetail pd ON pd.paymentid = py.id "
+				"SELECT DISTINCT py.id FROM egcl_paymentdetail pd "
+				+ "INNER JOIN egcl_payment py ON py.id = pd.paymentid "
 				+ "WHERE pd.billid IN (:billIds) "
-				+ "AND UPPER(py.paymentstatus) IN ('DEPOSITED', 'NEW') ");
+				+ "AND py.paymentstatus IN ('DEPOSITED', 'NEW') ");
 		Map<String, Object> params = new HashMap<>();
 		params.put("billIds", billIds);
 
 		if (StringUtils.isNotBlank(tenantId)) {
 			if (tenantId.split("\\.").length > 1) {
-				query.append("AND py.tenantid = :tenantId ");
+				query.append("AND pd.tenantid = :tenantId AND py.tenantid = :tenantId ");
 				params.put("tenantId", tenantId);
 			} else {
-				query.append("AND py.tenantid LIKE :tenantId ");
+				query.append("AND pd.tenantid LIKE :tenantId AND py.tenantid LIKE :tenantId ");
 				params.put("tenantId", tenantId + "%");
 			}
 		}

@@ -36,4 +36,7 @@ public class PaymentAutoResettleCriteria {
 
 	@JsonProperty("maxRetries")
 	private Integer maxRetries;
+
+	@JsonProperty("includeUnsettledPaidBills")
+	private Boolean includeUnsettledPaidBills;
 }

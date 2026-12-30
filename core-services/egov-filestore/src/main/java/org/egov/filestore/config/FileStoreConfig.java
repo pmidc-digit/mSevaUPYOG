@@ -60,6 +60,12 @@ public class FileStoreConfig {
 	@Value("${bill.auto.delete.enabled:false}")
 	private Boolean isBillAutoDeleteEnabled;
 
+	@Value("${report.auto.delete.enabled:true}")
+	private Boolean isReportAutoDeleteEnabled;
+
+	@Value("${report.auto.delete.module:report-exports}")
+	private String reportAutoDeleteModule;
+
 	@Value("${delete.authorized.user.uuid:4ee}")
 	private String deleteAuthorizedUserUuid;
 

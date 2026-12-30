@@ -224,7 +224,7 @@ public class ReportService {
             throw new CustomException("REPORT_CONFIG_ERROR", "Error in retrieving report definition");
         }
 
-        if (reportEmailService.isDateRangeExceedingMaxDays(reportRequest)) {
+        if (reportEmailService.shouldSendEmail(reportRequest)) {
             reportEmailService.validateExportDateRange(reportRequest);
             String recipientEmail = reportEmailService.resolveAndValidateRecipientEmail(reportRequest);
             String auditLogId = reportEmailService.recordQueuedEmailLog(
@@ -235,8 +235,7 @@ public class ReportService {
             ReportResponse asyncResponse = new ReportResponse();
             asyncResponse.setReportData(new ArrayList<>());
             asyncResponse.setEmailQueued(Boolean.TRUE);
-            asyncResponse.setMessage("Report date range exceeds " + reportEmailService.getMaxInlineDays()
-                    + " days. Report data is being generated and will be sent to " + recipientEmail + ".");
+            asyncResponse.setMessage("Report data is being generated and will be sent to " + recipientEmail + ".");
             populateReportHeader(reportDefinition, asyncResponse);
             return asyncResponse;
         }

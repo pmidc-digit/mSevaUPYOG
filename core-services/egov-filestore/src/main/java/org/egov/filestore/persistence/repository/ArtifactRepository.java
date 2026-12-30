@@ -148,21 +148,36 @@ public class ArtifactRepository {
 		}
 		List<Artifact> allArtifacts = fileStoreJpaRepository.findByTenantIdAndFileStoreIdList(tenantId, fileStoreIds);
 		if (!CollectionUtils.isEmpty(allArtifacts)) {
-			List<Artifact> billArtifacts = allArtifacts.stream().filter(this::isBillArtifact).collect(Collectors.toList());
-			List<Artifact> nonBillArtifacts = allArtifacts.stream().filter(a -> !isBillArtifact(a)).collect(Collectors.toList());
-			if (!nonBillArtifacts.isEmpty()) {
-				for (Artifact nonBill : nonBillArtifacts) {
-					log.warn("SAFETY LOCK: Refusing to delete non-bill fileStoreId: {} (module: '{}'). Only bill/bulk-bill documents are permitted for deletion.",
-							nonBill.getFileStoreId(), nonBill.getModule());
+			List<Artifact> deletableArtifacts = allArtifacts.stream()
+					.filter(this::isDeletableArtifact)
+					.collect(Collectors.toList());
+			List<Artifact> blockedArtifacts = allArtifacts.stream()
+					.filter(a -> !isDeletableArtifact(a))
+					.collect(Collectors.toList());
+			if (!blockedArtifacts.isEmpty()) {
+				for (Artifact blocked : blockedArtifacts) {
+					log.warn("SAFETY LOCK: Refusing to delete fileStoreId: {} (module: '{}'). Deletion is disabled or not permitted for this module.",
+							blocked.getFileStoreId(), blocked.getModule());
 				}
 			}
-			if (!billArtifacts.isEmpty()) {
-				cloudFilesManager.deleteFiles(billArtifacts);
-				if (Boolean.TRUE.equals(fileStoreConfig.getIsBillAutoDeleteEnabled())) {
-					fileStoreJpaRepository.deleteAll(billArtifacts);
-				}
+			if (!deletableArtifacts.isEmpty()) {
+				cloudFilesManager.deleteFiles(deletableArtifacts);
+				fileStoreJpaRepository.deleteAll(deletableArtifacts);
 			}
 		}
+	}
+
+	private boolean isDeletableArtifact(Artifact artifact) {
+		if (isBillArtifact(artifact) && Boolean.TRUE.equals(fileStoreConfig.getIsBillAutoDeleteEnabled())) {
+			return true;
+		}
+		return isReportExportArtifact(artifact) && Boolean.TRUE.equals(fileStoreConfig.getIsReportAutoDeleteEnabled());
+	}
+
+	private boolean isReportExportArtifact(Artifact artifact) {
+		String module = artifact.getModule();
+		String configured = fileStoreConfig.getReportAutoDeleteModule();
+		return module != null && configured != null && module.trim().equalsIgnoreCase(configured.trim());
 	}
 
 	private boolean isBillArtifact(Artifact artifact) {

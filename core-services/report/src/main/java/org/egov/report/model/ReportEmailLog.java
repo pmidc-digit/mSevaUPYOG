@@ -33,4 +33,8 @@ public class ReportEmailLog {
     private String searchParamsJson;
     private Long createdTime;
     private Long completedTime;
+    private String cacheKey;
+    private String fileStoreId;
+    private String fileStoreUrl;
+    private Long expiresAt;
 }

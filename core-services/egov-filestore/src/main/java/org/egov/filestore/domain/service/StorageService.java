@@ -268,9 +268,12 @@ public class StorageService {
 		response.put("tenantId", tenantId);
 		response.put("fileStoreIds", fileStoreIds);
 		response.put("isAutoDeleteEnabled", fileStoreConfig.getIsBillAutoDeleteEnabled());
+		response.put("isReportAutoDeleteEnabled", fileStoreConfig.getIsReportAutoDeleteEnabled());
 
-		if (!Boolean.TRUE.equals(fileStoreConfig.getIsBillAutoDeleteEnabled())) {
-			log.info("Bill auto-deletion switch is disabled (bill.auto.delete.enabled=false). Skipping deletion for tenantId: {}, fileStoreIds: {}",
+		boolean billEnabled = Boolean.TRUE.equals(fileStoreConfig.getIsBillAutoDeleteEnabled());
+		boolean reportEnabled = Boolean.TRUE.equals(fileStoreConfig.getIsReportAutoDeleteEnabled());
+		if (!billEnabled && !reportEnabled) {
+			log.info("Both bill and report auto-deletion switches are disabled. Skipping deletion for tenantId: {}, fileStoreIds: {}",
 					tenantId, fileStoreIds);
 			response.put("status", "SKIPPED");
 			response.put("message", "Auto-deletion is disabled; files were not deleted.");

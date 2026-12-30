@@ -33,6 +33,29 @@ public class ReportRequest extends org.egov.domain.model.MetaDataRequest {
     @JsonAlias({"sendmail", "sendEmail", "sendemail"})
     private Boolean sendMail;
 
+    @JsonProperty("isEmail")
+    @JsonAlias({"isemail"})
+    private Boolean isEmail;
+
+    @JsonProperty("forceRefresh")
+    private Boolean forceRefresh;
+
+    public Boolean getIsEmail() {
+        return isEmail;
+    }
+
+    public void setIsEmail(Boolean isEmail) {
+        this.isEmail = isEmail;
+    }
+
+    public Boolean getForceRefresh() {
+        return forceRefresh;
+    }
+
+    public void setForceRefresh(Boolean forceRefresh) {
+        this.forceRefresh = forceRefresh;
+    }
+
     public Boolean getSendMail() {
         return sendMail;
     }

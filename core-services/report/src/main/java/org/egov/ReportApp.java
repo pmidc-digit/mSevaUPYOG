@@ -21,6 +21,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.Executor;
@@ -33,6 +34,7 @@ import java.util.List;
 
 @Slf4j
 @EnableAsync
+@EnableScheduling
 @Configuration
 @PropertySource("classpath:application.properties")
 @SpringBootApplication

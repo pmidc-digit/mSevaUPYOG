@@ -272,8 +272,10 @@ public class MinioRepository implements CloudFilesManager {
 
 	@Override
 	public void deleteFiles(List<org.egov.filestore.persistence.entity.Artifact> artifacts) {
-		if (!Boolean.TRUE.equals(fileStoreConfig.getIsBillAutoDeleteEnabled())) {
-			log.info("Bill auto-deletion switch is disabled (bill.auto.delete.enabled=false). Skipping deletion from MinIO for {} artifacts.",
+		boolean billEnabled = Boolean.TRUE.equals(fileStoreConfig.getIsBillAutoDeleteEnabled());
+		boolean reportEnabled = Boolean.TRUE.equals(fileStoreConfig.getIsReportAutoDeleteEnabled());
+		if (!billEnabled && !reportEnabled) {
+			log.info("Auto-deletion switches are disabled. Skipping deletion from MinIO for {} artifacts.",
 					artifacts.size());
 			return;
 		}
@@ -284,8 +286,10 @@ public class MinioRepository implements CloudFilesManager {
 		}
 
 		for (org.egov.filestore.persistence.entity.Artifact artifact : artifacts) {
-			if (!isBillModule(artifact.getModule())) {
-				log.warn("Artifact {} belongs to non-bill module {}. Skipping MinIO deletion.", artifact.getFileStoreId(), artifact.getModule());
+			boolean allowedBill = billEnabled && isBillModule(artifact.getModule());
+			boolean allowedReport = reportEnabled && isReportExportModule(artifact.getModule());
+			if (!allowedBill && !allowedReport) {
+				log.warn("Artifact {} belongs to protected or disabled module {}. Skipping MinIO deletion.", artifact.getFileStoreId(), artifact.getModule());
 				continue;
 			}
 			try {
@@ -318,6 +322,11 @@ public class MinioRepository implements CloudFilesManager {
 		}
 		String lower = module.toLowerCase();
 		return lower.contains("bill") || lower.equalsIgnoreCase("billing-service");
+	}
+
+	private boolean isReportExportModule(String module) {
+		String configured = fileStoreConfig.getReportAutoDeleteModule();
+		return module != null && configured != null && module.trim().equalsIgnoreCase(configured.trim());
 	}
 
 	private void deleteThumbnails(String bucketName, String fileNameWithPath) {

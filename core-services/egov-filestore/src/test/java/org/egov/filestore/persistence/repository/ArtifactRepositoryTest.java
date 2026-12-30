@@ -294,5 +294,44 @@ class ArtifactRepositoryTest {
                 () -> artifactRepository.getByTenantIdAndFileStoreIdList("foo", new ArrayList<>()));
         verify(fileStoreJpaRepository).findByTenantIdAndFileStoreIdList((String) any(), (List<String>) any());
     }
+
+    @Test
+    void testDeletePermitsOnlyReportExportsWhenReportAutoDeleteEnabled() {
+        FileStoreJpaRepository jpa = mock(FileStoreJpaRepository.class);
+        org.egov.filestore.repository.CloudFilesManager cloudFilesManager =
+                mock(org.egov.filestore.repository.CloudFilesManager.class);
+        org.egov.filestore.config.FileStoreConfig config = new org.egov.filestore.config.FileStoreConfig();
+        org.springframework.test.util.ReflectionTestUtils.setField(config, "isBillAutoDeleteEnabled", Boolean.FALSE);
+        org.springframework.test.util.ReflectionTestUtils.setField(config, "isReportAutoDeleteEnabled", Boolean.TRUE);
+        org.springframework.test.util.ReflectionTestUtils.setField(config, "reportAutoDeleteModule", "report-exports");
+
+        ArtifactRepository repo = new ArtifactRepository(jpa);
+        org.springframework.test.util.ReflectionTestUtils.setField(repo, "cloudFilesManager", cloudFilesManager);
+        org.springframework.test.util.ReflectionTestUtils.setField(repo, "fileStoreConfig", config);
+
+        Artifact reportArtifact = new Artifact();
+        reportArtifact.setFileStoreId("fs-rep-1");
+        reportArtifact.setModule("report-exports");
+        reportArtifact.setTenantId("pb.amritsar");
+
+        Artifact billArtifact = new Artifact();
+        billArtifact.setFileStoreId("fs-bill-1");
+        billArtifact.setModule("billing-service");
+        billArtifact.setTenantId("pb.amritsar");
+
+        Artifact ptArtifact = new Artifact();
+        ptArtifact.setFileStoreId("fs-pt-1");
+        ptArtifact.setModule("PT");
+        ptArtifact.setTenantId("pb.amritsar");
+
+        List<String> ids = java.util.Arrays.asList("fs-rep-1", "fs-bill-1", "fs-pt-1");
+        when(jpa.findByTenantIdAndFileStoreIdList("pb.amritsar", ids))
+                .thenReturn(java.util.Arrays.asList(reportArtifact, billArtifact, ptArtifact));
+
+        repo.delete(ids, "pb.amritsar");
+
+        verify(cloudFilesManager).deleteFiles(java.util.Collections.singletonList(reportArtifact));
+        verify(jpa).deleteAll(java.util.Collections.singletonList(reportArtifact));
+    }
 }
 

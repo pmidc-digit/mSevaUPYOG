@@ -82,9 +82,9 @@ public class ReportServiceTest {
     }
 
     @Test
-    public void testGetReportDataInlineWhenWithin15Days() {
+    public void testGetReportDataInlineWhenEmailNotRequested() {
         ReportRequest req = buildRequest("user@punjab.gov.in");
-        when(reportEmailService.isDateRangeExceedingMaxDays(req)).thenReturn(false);
+        when(reportEmailService.shouldSendEmail(req)).thenReturn(false);
 
         Map<String, Object> row = new HashMap<>();
         row.put("receiptno", "REC-001");
@@ -102,10 +102,10 @@ public class ReportServiceTest {
     }
 
     @Test
-    public void testGetReportDataQueuesEmailWhenExceeding15Days() {
+    public void testGetReportDataQueuesEmailWhenIsEmailTrue() {
         ReportRequest req = buildRequest("user@punjab.gov.in");
-        when(reportEmailService.isDateRangeExceedingMaxDays(req)).thenReturn(true);
-        when(reportEmailService.getMaxInlineDays()).thenReturn(15L);
+        req.setIsEmail(Boolean.TRUE);
+        when(reportEmailService.shouldSendEmail(req)).thenReturn(true);
         when(reportEmailService.resolveAndValidateRecipientEmail(req))
                 .thenReturn("user@punjab.gov.in");
         when(reportEmailService.recordQueuedEmailLog(req, definition, "PT", "user@punjab.gov.in"))
@@ -123,9 +123,10 @@ public class ReportServiceTest {
     }
 
     @Test(expected = CustomException.class)
-    public void testGetReportDataThrowsWhenExceeding15DaysWithoutEmail() {
+    public void testGetReportDataThrowsWhenIsEmailTrueWithoutEmail() {
         ReportRequest req = buildRequest(null);
-        when(reportEmailService.isDateRangeExceedingMaxDays(req)).thenReturn(true);
+        req.setIsEmail(Boolean.TRUE);
+        when(reportEmailService.shouldSendEmail(req)).thenReturn(true);
         when(reportEmailService.resolveAndValidateRecipientEmail(req))
                 .thenThrow(new CustomException("EMAIL_REQUIRED_FOR_LARGE_REPORT", "Missing email"));
 

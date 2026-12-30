@@ -16,6 +16,7 @@ import org.egov.report.model.EmailAttachment;
 import org.egov.report.model.EmailRequest;
 import org.egov.report.model.ReportEmailLog;
 import org.egov.report.repository.ReportEmailAuditRepository;
+import org.egov.report.repository.ReportEmailAuditRepository.CachedExport;
 import org.egov.swagger.model.ColumnDetail.TypeEnum;
 import org.egov.swagger.model.ReportDefinition;
 import org.egov.swagger.model.ReportRequest;
@@ -24,10 +25,16 @@ import org.egov.swagger.model.SourceColumn;
 import org.egov.tracer.model.CustomException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.ByteArrayOutputStream;
@@ -35,6 +42,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -60,6 +68,16 @@ public class ReportEmailService {
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
+    private static final Pattern UNSAFE_EMAIL_CHARS_PATTERN =
+            Pattern.compile("[\\r\\n\\x00<>;'\"\\\\]");
+
+    private static final Set<String> EMAIL_TRIGGER_PARAM_NAMES = new HashSet<>(
+            Arrays.asList("isemail", "is_email", "sendmail", "send_mail", "sendemail", "send_email"));
+
+    private static final Set<String> NON_CACHE_KEY_PARAM_NAMES = new HashSet<>(
+            Arrays.asList("isemail", "is_email", "sendmail", "send_mail", "sendemail", "send_email",
+                    "email", "emailid", "limit", "offset", "forcerefresh", "force_refresh"));
+
     private static final Set<String> FROM_DATE_PARAM_NAMES = new HashSet<>(
             Arrays.asList("fromdate", "from_date", "startdate", "start_date"));
 
@@ -78,9 +96,11 @@ public class ReportEmailService {
     private static final String DEFAULT_LOCALE = "en_IN";
     private static final String CITIZEN_TYPE = "CITIZEN";
     private static final long BYTES_PER_MB = 1024L * 1024L;
+    private static final long MILLIS_PER_DAY = 86_400_000L;
     private static final String CSV_MIME_TYPE = "text/csv";
     private static final String XLSX_MIME_TYPE =
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static final String FILESTORE_XLSX_MIME_TYPE = "application/x-tika-ooxml";
     private static final String LOGO_CONTENT_ID = "msevaLogo";
     private static final DateTimeFormatter EXCEL_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy");
     private static final DateTimeFormatter EXCEL_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
@@ -157,6 +177,42 @@ public class ReportEmailService {
     @Value("${state.level.tenant.id:pb}")
     private String stateLevelTenantId;
 
+    @Value("${report.email.max.recipients:5}")
+    private int maxRecipients;
+
+    @Value("${report.email.allowed.domains:}")
+    private String allowedDomains;
+
+    @Value("${report.filestore.enabled:false}")
+    private boolean filestoreEnabled;
+
+    @Value("${egov.filestore.host:http://egov-filestore.egov:8080}")
+    private String filestoreHost;
+
+    @Value("${egov.filestore.upload.endpoint:/filestore/v1/files}")
+    private String filestoreUploadEndpoint;
+
+    @Value("${egov.filestore.download.endpoint:/filestore/v1/files/id}")
+    private String filestoreDownloadEndpoint;
+
+    @Value("${egov.filestore.url.endpoint:/filestore/v1/files/url}")
+    private String filestoreUrlEndpoint;
+
+    @Value("${report.filestore.module:report-exports}")
+    private String filestoreModule;
+
+    @Value("${report.filestore.max.upload.mb:18}")
+    private long filestoreMaxUploadMb;
+
+    @Value("${report.cache.enabled:false}")
+    private boolean cacheEnabled;
+
+    @Value("${report.cache.retention.days:15}")
+    private long retentionDays;
+
+    @Value("${report.cache.skip.if.includes.today:true}")
+    private boolean skipCacheIfIncludesToday;
+
     public ReportEmailService(ReportDataHelper reportDataHelper,
                               RestTemplate restTemplate,
                               KafkaTemplate<String, Object> kafkaTemplate) {
@@ -181,29 +237,30 @@ public class ReportEmailService {
     }
 
     /**
-     * Returns true when email export is enabled in application properties, sendMail is true in request,
-     * both fromDate and toDate exist in searchParams, and their span exceeds maxInlineDays.
+     * Phase 2 trigger: returns true whenever report.email.enabled=true and caller sets
+     * isEmail=true (or sendMail=true), regardless of date range length.
      */
-    public boolean isDateRangeExceedingMaxDays(ReportRequest reportRequest) {
-        if (!emailEnabled || !isSendMailRequested(reportRequest)
-                || reportRequest == null || CollectionUtils.isEmpty(reportRequest.getSearchParams())) {
-            return false;
-        }
-        DateSpan span = extractDateSpan(reportRequest.getSearchParams());
-        if (span == null || span.fromDate == null || span.toDate == null) {
-            return false;
-        }
-        long daysBetween = ChronoUnit.DAYS.between(span.fromDate, span.toDate);
-        return daysBetween > maxInlineDays;
+    public boolean shouldSendEmail(ReportRequest reportRequest) {
+        return emailEnabled && isSendMailRequested(reportRequest);
     }
 
     /**
-     * Checks whether the caller explicitly requested email delivery via ReportRequest.sendMail
-     * or a searchParam named sendMail / sendmail / sendEmail / send_mail.
+     * Backward-compatible alias delegating to shouldSendEmail(ReportRequest).
+     */
+    public boolean isDateRangeExceedingMaxDays(ReportRequest reportRequest) {
+        return shouldSendEmail(reportRequest);
+    }
+
+    /**
+     * Checks whether the caller explicitly requested email delivery via ReportRequest.isEmail / sendMail
+     * or a searchParam named isEmail / isemail / sendMail / sendmail / sendEmail / send_mail.
      */
     public boolean isSendMailRequested(ReportRequest reportRequest) {
         if (reportRequest == null) {
             return false;
+        }
+        if (reportRequest.getIsEmail() != null) {
+            return Boolean.TRUE.equals(reportRequest.getIsEmail());
         }
         if (reportRequest.getSendMail() != null) {
             return Boolean.TRUE.equals(reportRequest.getSendMail());
@@ -211,11 +268,8 @@ public class ReportEmailService {
         if (reportRequest.getSearchParams() != null) {
             for (SearchParam param : reportRequest.getSearchParams()) {
                 if (param != null && param.getName() != null && param.getInput() != null) {
-                    String name = param.getName().trim();
-                    if ("sendmail".equalsIgnoreCase(name)
-                            || "send_mail".equalsIgnoreCase(name)
-                            || "sendemail".equalsIgnoreCase(name)
-                            || "send_email".equalsIgnoreCase(name)) {
+                    String name = param.getName().trim().toLowerCase(Locale.ROOT);
+                    if (EMAIL_TRIGGER_PARAM_NAMES.contains(name)) {
                         Object input = param.getInput();
                         if (input instanceof Boolean) {
                             return (Boolean) input;
@@ -248,25 +302,87 @@ public class ReportEmailService {
     }
 
     /**
-     * Resolves recipient email with priority:
-     * 1) ReportRequest payload emailId (top-level or searchParams),
-     * 2) RequestInfo.userInfo.emailId,
-     * 3) egov-user /user/_search fallback.
+     * Resolves and validates recipient email(s) (comma-separated allowed in payload emailId/searchParams)
+     * with priority: payload emailId -> RequestInfo.userInfo.emailId -> egov-user /user/_search.
+     * Enforces header-injection blocking, strict email syntax, max recipient cap, and optional domain allowlist.
      */
     public String resolveAndValidateRecipientEmail(ReportRequest reportRequest) {
-        if (reportRequest != null) {
-            String payloadEmail = extractPayloadEmail(reportRequest);
-            if (StringUtils.isNotBlank(payloadEmail)) {
-                String trimmed = payloadEmail.trim();
-                if (!hasValidEmail(trimmed)) {
-                    throw new CustomException("INVALID_EMAIL_ID",
-                            "Invalid recipient email ID provided in report request: " + trimmed);
-                }
-                return trimmed;
-            }
-            return resolveAndValidateRecipientEmail(reportRequest.getRequestInfo(), reportRequest.getTenantId());
+        if (reportRequest == null || reportRequest.getRequestInfo() == null
+                || reportRequest.getRequestInfo().getUserInfo() == null) {
+            throw new CustomException("EMAIL_REQUIRED_FOR_LARGE_REPORT",
+                    "Authenticated user information is required to send report emails.");
         }
-        return resolveAndValidateRecipientEmail(null, null);
+
+        String payloadEmail = extractPayloadEmail(reportRequest);
+        if (StringUtils.isNotBlank(payloadEmail)) {
+            List<String> recipients = parseAndValidateRecipientList(payloadEmail);
+            return String.join(", ", recipients);
+        }
+
+        String single = resolveAndValidateRecipientEmail(reportRequest.getRequestInfo(), reportRequest.getTenantId());
+        List<String> recipients = parseAndValidateRecipientList(single);
+        return String.join(", ", recipients);
+    }
+
+    /**
+     * Splits, deduplicates, and strictly validates comma-separated recipient emails against header injection,
+     * max recipient cap, and optional allowed domain allowlist.
+     */
+    public List<String> parseAndValidateRecipientList(String rawEmails) {
+        if (StringUtils.isBlank(rawEmails)) {
+            throw new CustomException("EMAIL_REQUIRED_FOR_LARGE_REPORT",
+                    "At least one valid recipient email ID is required.");
+        }
+        if (UNSAFE_EMAIL_CHARS_PATTERN.matcher(rawEmails).find()) {
+            throw new CustomException("INVALID_EMAIL_ID",
+                    "Invalid control or header-injection characters detected in recipient email.");
+        }
+
+        String[] parts = rawEmails.split(",");
+        Map<String, String> deduplicated = new LinkedHashMap<>();
+        for (String part : parts) {
+            String trimmed = part != null ? part.trim() : "";
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (!hasValidEmail(trimmed)) {
+                throw new CustomException("INVALID_EMAIL_ID",
+                        "Invalid recipient email ID provided in report request: " + trimmed);
+            }
+            validateAllowedDomain(trimmed);
+            deduplicated.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+        }
+
+        if (deduplicated.isEmpty()) {
+            throw new CustomException("INVALID_EMAIL_ID", "No valid recipient email ID found in request.");
+        }
+        if (maxRecipients > 0 && deduplicated.size() > maxRecipients) {
+            throw new CustomException("TOO_MANY_RECIPIENTS",
+                    "Maximum " + maxRecipients + " recipients allowed per report email request.");
+        }
+        return new ArrayList<>(deduplicated.values());
+    }
+
+    private void validateAllowedDomain(String email) {
+        if (StringUtils.isBlank(allowedDomains)) {
+            return;
+        }
+        int atIdx = email.lastIndexOf('@');
+        if (atIdx < 0 || atIdx == email.length() - 1) {
+            throw new CustomException("INVALID_EMAIL_ID", "Invalid recipient email domain: " + email);
+        }
+        String domain = email.substring(atIdx + 1).toLowerCase(Locale.ROOT);
+        for (String allowed : allowedDomains.split(",")) {
+            String candidate = allowed != null ? allowed.trim().toLowerCase(Locale.ROOT) : "";
+            if (candidate.isEmpty()) {
+                continue;
+            }
+            if (domain.equals(candidate) || domain.endsWith("." + candidate)) {
+                return;
+            }
+        }
+        throw new CustomException("UNAUTHORIZED_EMAIL_DOMAIN",
+                "Recipient email domain '" + domain + "' is not in allowed domains list.");
     }
 
     private String extractPayloadEmail(ReportRequest reportRequest) {
@@ -354,6 +470,7 @@ public class ReportEmailService {
                 .status("QUEUED")
                 .searchParamsJson(searchParamsJson)
                 .createdTime(System.currentTimeMillis())
+                .cacheKey(computeCacheKey(reportRequest, reportDefinition, moduleName))
                 .build();
 
         auditRepository.saveQueuedLog(emailLog);
@@ -394,38 +511,92 @@ public class ReportEmailService {
                                            String auditLogId) {
         if (!emailEnabled || !isSendMailRequested(reportRequest)) {
             updateAuditOutcome(auditLogId, "SKIPPED", null, null, null, Boolean.FALSE,
-                    !emailEnabled ? "Report email feature is disabled" : "sendMail not requested in payload");
+                    !emailEnabled ? "Report email feature is disabled" : "isEmail/sendMail not requested in payload",
+                    null, null, null, null);
             return;
         }
-        if (!hasValidEmail(recipientEmail)) {
-            updateAuditOutcome(auditLogId, "SKIPPED", null, null, null, Boolean.FALSE, "Invalid recipient email");
+        List<String> recipients;
+        try {
+            recipients = parseAndValidateRecipientList(recipientEmail);
+        } catch (CustomException ex) {
+            updateAuditOutcome(auditLogId, "SKIPPED", null, null, null, Boolean.FALSE, ex.getMessage(),
+                    null, null, null, null);
             return;
         }
+
         Integer rowCount = null;
         String finalFileName = null;
         Long attachmentSizeBytes = null;
         Boolean compressed = Boolean.FALSE;
-        try {
-            List<Map<String, Object>> maps = reportDataHelper.fetchAndDecryptRows(
-                    reportRequest, reportDefinition, authToken, false, true);
-            List<SourceColumn> columns = reportDefinition.getSourceColumns();
-            List<List<Object>> rows = reportDataHelper.extractTabularRows(columns, maps);
-            rowCount = rows.size();
+        String tenantId = resolveTenantId(reportRequest != null ? reportRequest.getTenantId() : null);
+        String cacheKey = computeCacheKey(reportRequest, reportDefinition, moduleName);
+        String fileStoreId = null;
+        String fileStoreUrl = null;
+        Long expiresAt = null;
+        boolean useCsv = "csv".equalsIgnoreCase(StringUtils.trimToEmpty(exportFormat));
 
-            boolean useCsv = "csv".equalsIgnoreCase(StringUtils.trimToEmpty(exportFormat));
-            byte[] exportBytes = useCsv
-                    ? buildCsvBytes(columns, rows)
-                    : buildFastExcelBytes(columns, rows, reportDefinition, reportRequest, moduleName);
+        try {
+            byte[] exportBytes = null;
             String baseName = sanitizeFileName(reportDefinition.getReportName()) + "_" + System.currentTimeMillis();
             String rawFileName = baseName + (useCsv ? ".csv" : ".xlsx");
             String defaultMimeType = useCsv ? CSV_MIME_TYPE : XLSX_MIME_TYPE;
+
+            // Phase 2: Try DB + filestore cache hit for .xlsx before executing report SQL
+            if (!useCsv && filestoreEnabled && cacheKey != null && auditRepository != null) {
+                CachedExport cached = auditRepository.findValidCachedExport(cacheKey, System.currentTimeMillis());
+                if (cached != null && StringUtils.isNotBlank(cached.getFileStoreId())) {
+                    String cachedTenant = StringUtils.defaultIfBlank(cached.getTenantId(), tenantId);
+                    byte[] downloaded = downloadFromFilestore(cached.getFileStoreId(), cachedTenant);
+                    if (downloaded != null && downloaded.length > 0) {
+                        exportBytes = downloaded;
+                        rowCount = cached.getRowCount() != null ? cached.getRowCount() : 0;
+                        fileStoreId = cached.getFileStoreId();
+                        fileStoreUrl = cached.getFileStoreUrl();
+                        expiresAt = cached.getExpiresAt();
+                        log.info("Cache HIT for report {} (cacheKey={}, fileStoreId={})",
+                                reportDefinition.getReportName(), cacheKey, fileStoreId);
+                    }
+                }
+            }
+
+            if (exportBytes == null) {
+                List<Map<String, Object>> maps = reportDataHelper.fetchAndDecryptRows(
+                        reportRequest, reportDefinition, authToken, false, true);
+                List<SourceColumn> columns = reportDefinition.getSourceColumns();
+                List<List<Object>> rows = reportDataHelper.extractTabularRows(columns, maps);
+                rowCount = rows.size();
+
+                exportBytes = useCsv
+                        ? buildCsvBytes(columns, rows)
+                        : buildFastExcelBytes(columns, rows, reportDefinition, reportRequest, moduleName);
+
+                if (!useCsv && filestoreEnabled && retentionDays > 0) {
+                    long maxUploadBytes = filestoreMaxUploadMb > 0 ? filestoreMaxUploadMb * BYTES_PER_MB : Long.MAX_VALUE;
+                    if (exportBytes.length <= maxUploadBytes) {
+                        long computedExpiry = System.currentTimeMillis() + (retentionDays * MILLIS_PER_DAY);
+                        FilestoreUploadResult uploaded = uploadToFilestore(
+                                rawFileName, exportBytes, tenantId,
+                                reportRequest != null ? reportRequest.getRequestInfo() : null,
+                                computedExpiry);
+                        if (uploaded != null && StringUtils.isNotBlank(uploaded.fileStoreId)) {
+                            fileStoreId = uploaded.fileStoreId;
+                            fileStoreUrl = uploaded.fileStoreUrl;
+                            expiresAt = computedExpiry;
+                        }
+                    } else {
+                        log.info("Skipping filestore upload for {} ({} bytes exceeds {} MB limit)",
+                                rawFileName, exportBytes.length, filestoreMaxUploadMb);
+                    }
+                }
+            }
 
             PreparedAttachment prepared = prepareAttachmentWithMeta(
                     rawFileName, baseName + ".zip", exportBytes, defaultMimeType);
             if (prepared.attachment == null) {
                 updateAuditOutcome(auditLogId, "SKIPPED", rowCount, rawFileName,
                         prepared.payloadSizeBytes, prepared.compressed,
-                        "Attachment size exceeded maxAttachmentMb limit");
+                        "Attachment size exceeded maxAttachmentMb limit",
+                        cacheKey, fileStoreId, fileStoreUrl, expiresAt);
                 return;
             }
             finalFileName = prepared.attachment.getFileName();
@@ -433,14 +604,16 @@ public class ReportEmailService {
             compressed = prepared.compressed;
 
             SendResult sendResult = sendEmailViaKafka(
-                    reportRequest, reportDefinition, recipientEmail, prepared.attachment, rowCount);
+                    reportRequest, reportDefinition, recipients, prepared.attachment, rowCount);
             updateAuditOutcome(auditLogId, sendResult.status, rowCount, finalFileName,
-                    attachmentSizeBytes, compressed, sendResult.errorMessage);
+                    attachmentSizeBytes, compressed, sendResult.errorMessage,
+                    cacheKey, fileStoreId, fileStoreUrl, expiresAt);
         } catch (Exception ex) {
             log.error("Async report email export failed for report: {}",
                     reportDefinition != null ? reportDefinition.getReportName() : "unknown", ex);
             updateAuditOutcome(auditLogId, "FAILED", rowCount, finalFileName,
-                    attachmentSizeBytes, compressed, ex.getMessage());
+                    attachmentSizeBytes, compressed, ex.getMessage(),
+                    cacheKey, fileStoreId, fileStoreUrl, expiresAt);
         }
     }
 
@@ -450,10 +623,15 @@ public class ReportEmailService {
                                     String fileName,
                                     Long attachmentSizeBytes,
                                     Boolean compressed,
-                                    String errorMessage) {
+                                    String errorMessage,
+                                    String cacheKey,
+                                    String fileStoreId,
+                                    String fileStoreUrl,
+                                    Long expiresAt) {
         if (auditRepository != null && StringUtils.isNotBlank(auditLogId)) {
             auditRepository.updateLogOutcome(auditLogId, status, rowCount, fileName,
-                    attachmentSizeBytes, compressed, errorMessage);
+                    attachmentSizeBytes, compressed, errorMessage,
+                    cacheKey, fileStoreId, fileStoreUrl, expiresAt);
         }
     }
 
@@ -839,14 +1017,14 @@ public class ReportEmailService {
 
     private SendResult sendEmailViaKafka(ReportRequest reportRequest,
                                        ReportDefinition reportDefinition,
-                                       String recipientEmail,
+                                       List<String> recipients,
                                        EmailAttachment attachment,
                                        int rowCount) {
         if (!emailEnabled || !isSendMailRequested(reportRequest)
-                || kafkaTemplate == null || !hasValidEmail(recipientEmail)) {
+                || kafkaTemplate == null || recipients == null || recipients.isEmpty()) {
             return new SendResult("SKIPPED",
                     !emailEnabled ? "Report email feature is disabled"
-                            : (!isSendMailRequested(reportRequest) ? "sendMail not requested in payload"
+                            : (!isSendMailRequested(reportRequest) ? "isEmail/sendMail not requested in payload"
                             : (kafkaTemplate == null ? "KafkaTemplate unavailable" : "Invalid recipient email")));
         }
 
@@ -886,7 +1064,7 @@ public class ReportEmailService {
         }
 
         Email email = Email.builder()
-                .emailTo(Collections.singleton(recipientEmail))
+                .emailTo(new LinkedHashSet<>(recipients))
                 .subject(subject)
                 .body(body)
                 .isHTML(true)
@@ -1025,7 +1203,187 @@ public class ReportEmailService {
     }
 
     public boolean hasValidEmail(String email) {
-        return StringUtils.isNotBlank(email) && EMAIL_PATTERN.matcher(email.trim()).matches();
+        if (StringUtils.isBlank(email) || UNSAFE_EMAIL_CHARS_PATTERN.matcher(email).find()) {
+            return false;
+        }
+        String trimmed = email.trim();
+        if (trimmed.length() > 254 || trimmed.contains("..")) {
+            return false;
+        }
+        int atIdx = trimmed.indexOf('@');
+        if (atIdx <= 0 || atIdx > 64 || trimmed.indexOf('@', atIdx + 1) >= 0) {
+            return false;
+        }
+        return EMAIL_PATTERN.matcher(trimmed).matches();
+    }
+
+    /**
+     * Builds a deterministic SHA-256 cache key across tenantId, module, reportName, format, and all non-transport
+     * search parameters. Returns null when shared caching should be bypassed (disabled, forceRefresh, user-scoped SQL,
+     * or date range includes today).
+     */
+    String computeCacheKey(ReportRequest reportRequest, ReportDefinition reportDefinition, String moduleName) {
+        if (!cacheEnabled || retentionDays <= 0 || reportRequest == null || reportDefinition == null) {
+            return null;
+        }
+        if (Boolean.TRUE.equals(reportRequest.getForceRefresh())) {
+            return null;
+        }
+        String query = reportDefinition.getQuery();
+        if (query != null) {
+            String lowerQuery = query.toLowerCase(Locale.ROOT);
+            if (lowerQuery.contains("$userid") || lowerQuery.contains(":userid")) {
+                return null;
+            }
+        }
+        if (skipCacheIfIncludesToday && !CollectionUtils.isEmpty(reportRequest.getSearchParams())) {
+            DateSpan span = extractDateSpan(reportRequest.getSearchParams());
+            if (span != null && span.toDate != null && !span.toDate.isBefore(LocalDate.now(resolveZoneId()))) {
+                return null;
+            }
+        }
+
+        List<String> canonicalParams = new ArrayList<>();
+        if (reportRequest.getSearchParams() != null) {
+            for (SearchParam p : reportRequest.getSearchParams()) {
+                if (p == null || StringUtils.isBlank(p.getName())) {
+                    continue;
+                }
+                String lowerName = p.getName().trim().toLowerCase(Locale.ROOT);
+                if (NON_CACHE_KEY_PARAM_NAMES.contains(lowerName)) {
+                    continue;
+                }
+                canonicalParams.add(lowerName + "=" + serializeParamInput(p.getInput()));
+            }
+        }
+        Collections.sort(canonicalParams);
+
+        String tenantId = resolveTenantId(reportRequest.getTenantId());
+        String reportName = StringUtils.defaultIfBlank(reportDefinition.getReportName(), reportRequest.getReportName());
+        String format = StringUtils.defaultIfBlank(exportFormat, "xlsx").trim().toLowerCase(Locale.ROOT);
+
+        String rawKey = tenantId + "|" + StringUtils.defaultString(moduleName) + "|"
+                + StringUtils.defaultString(reportName) + "|" + format + "|"
+                + String.join("&", canonicalParams);
+        return sha256Hex(rawKey);
+    }
+
+    private String serializeParamInput(Object input) {
+        if (input == null) {
+            return "";
+        }
+        try {
+            return objectMapper.writeValueAsString(input);
+        } catch (Exception ex) {
+            return String.valueOf(input);
+        }
+    }
+
+    private String sha256Hex(String text) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (Exception ex) {
+            return Integer.toHexString(text.hashCode());
+        }
+    }
+
+    FilestoreUploadResult uploadToFilestore(String fileName,
+                                            byte[] xlsxBytes,
+                                            String tenantId,
+                                            RequestInfo requestInfo,
+                                            long expiresAt) {
+        if (StringUtils.isBlank(filestoreHost) || xlsxBytes == null || xlsxBytes.length == 0) {
+            return null;
+        }
+        try {
+            String baseHost = StringUtils.stripEnd(filestoreHost, "/");
+            String uploadUrl = baseHost + filestoreUploadEndpoint;
+
+            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+            HttpHeaders fileHeaders = new HttpHeaders();
+            fileHeaders.setContentType(MediaType.parseMediaType(FILESTORE_XLSX_MIME_TYPE));
+            ByteArrayResource resource = new ByteArrayResource(xlsxBytes) {
+                @Override
+                public String getFilename() {
+                    return fileName;
+                }
+            };
+            body.add("file", new HttpEntity<>(resource, fileHeaders));
+            body.add("tenantId", tenantId);
+            body.add("module", StringUtils.defaultIfBlank(filestoreModule, "report-exports"));
+            body.add("expiryDate", String.valueOf(expiresAt));
+            if (requestInfo != null) {
+                body.add("requestInfo", objectMapper.writeValueAsString(requestInfo));
+            }
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+            String response = restTemplate.postForObject(uploadUrl, new HttpEntity<>(body, headers), String.class);
+            if (StringUtils.isBlank(response)) {
+                return null;
+            }
+            String fileStoreId = JsonPath.read(response, "$.files[0].fileStoreId");
+            if (StringUtils.isBlank(fileStoreId)) {
+                return null;
+            }
+            String resolvedUrl = fetchFilestoreUrl(baseHost, tenantId, fileStoreId);
+            return new FilestoreUploadResult(fileStoreId, resolvedUrl);
+        } catch (Exception ex) {
+            log.warn("Failed to upload report {} to egov-filestore (email delivery will continue): {}",
+                    fileName, ex.getMessage());
+            return null;
+        }
+    }
+
+    private String fetchFilestoreUrl(String baseHost, String tenantId, String fileStoreId) {
+        try {
+            String lookupUrl = baseHost + filestoreUrlEndpoint
+                    + "?tenantId=" + tenantId
+                    + "&fileStoreIds=" + fileStoreId;
+            String response = restTemplate.getForObject(lookupUrl, String.class);
+            if (StringUtils.isNotBlank(response)) {
+                Object directUrl = JsonPath.read(response, "$['" + fileStoreId + "']");
+                if (directUrl != null && StringUtils.isNotBlank(String.valueOf(directUrl))) {
+                    return String.valueOf(directUrl);
+                }
+            }
+        } catch (Exception ex) {
+            log.debug("Could not fetch filestore download URL for {}: {}", fileStoreId, ex.getMessage());
+        }
+        return baseHost + filestoreDownloadEndpoint + "?fileStoreId=" + fileStoreId + "&tenantId=" + tenantId;
+    }
+
+    byte[] downloadFromFilestore(String fileStoreId, String tenantId) {
+        if (StringUtils.isBlank(filestoreHost) || StringUtils.isBlank(fileStoreId)) {
+            return null;
+        }
+        try {
+            String baseHost = StringUtils.stripEnd(filestoreHost, "/");
+            String url = baseHost + filestoreDownloadEndpoint
+                    + "?fileStoreId=" + fileStoreId
+                    + "&tenantId=" + resolveTenantId(tenantId);
+            return restTemplate.getForObject(url, byte[].class);
+        } catch (Exception ex) {
+            log.warn("Cached filestore download failed for fileStoreId={} (falling back to SQL): {}",
+                    fileStoreId, ex.getMessage());
+            return null;
+        }
+    }
+
+    static final class FilestoreUploadResult {
+        private final String fileStoreId;
+        private final String fileStoreUrl;
+
+        FilestoreUploadResult(String fileStoreId, String fileStoreUrl) {
+            this.fileStoreId = fileStoreId;
+            this.fileStoreUrl = fileStoreUrl;
+        }
     }
 
     private boolean isCitizenUser(User userInfo) {

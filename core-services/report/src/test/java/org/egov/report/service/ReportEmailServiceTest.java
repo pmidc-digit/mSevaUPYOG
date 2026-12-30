@@ -73,13 +73,25 @@ public class ReportEmailServiceTest {
         ReflectionTestUtils.setField(reportEmailService, "employeeLoginPath", "digit-ui/employee/user/login");
         ReflectionTestUtils.setField(reportEmailService, "emailLogoUrl", "https://mseva.lgpunjab.gov.in/digit-ui/mseva-punjab-logo.jpeg");
         ReflectionTestUtils.setField(reportEmailService, "stateLevelTenantId", "pb");
+        ReflectionTestUtils.setField(reportEmailService, "maxRecipients", 5);
+        ReflectionTestUtils.setField(reportEmailService, "allowedDomains", "");
+        ReflectionTestUtils.setField(reportEmailService, "filestoreEnabled", false);
+        ReflectionTestUtils.setField(reportEmailService, "filestoreHost", "http://localhost:8083");
+        ReflectionTestUtils.setField(reportEmailService, "filestoreUploadEndpoint", "/filestore/v1/files");
+        ReflectionTestUtils.setField(reportEmailService, "filestoreDownloadEndpoint", "/filestore/v1/files/id");
+        ReflectionTestUtils.setField(reportEmailService, "filestoreUrlEndpoint", "/filestore/v1/files/url");
+        ReflectionTestUtils.setField(reportEmailService, "filestoreModule", "report-exports");
+        ReflectionTestUtils.setField(reportEmailService, "filestoreMaxUploadMb", 18L);
+        ReflectionTestUtils.setField(reportEmailService, "cacheEnabled", false);
+        ReflectionTestUtils.setField(reportEmailService, "retentionDays", 15L);
+        ReflectionTestUtils.setField(reportEmailService, "skipCacheIfIncludesToday", true);
     }
 
     private ReportRequest requestWithDates(Object fromVal, Object toVal) {
         ReportRequest req = new ReportRequest();
         req.setTenantId("pb.amritsar");
         req.setReportName("DailyCollection");
-        req.setSendMail(Boolean.TRUE);
+        req.setIsEmail(Boolean.TRUE);
         RequestInfo ri = new RequestInfo();
         ri.setMsgId("msg|en_IN");
         ri.setUserInfo(User.builder().id(1L).uuid("u-1").name("Asha").type("EMPLOYEE").emailId("asha@punjab.gov.in").build());
@@ -98,14 +110,14 @@ public class ReportEmailServiceTest {
     }
 
     @Test
-    public void testDateRangeDetectionBoundary() {
-        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(
+    public void testShouldSendEmailRegardlessOfDateRange() {
+        assertTrue(reportEmailService.shouldSendEmail(
+                requestWithDates("2026-01-01", "2026-01-01")));
+
+        assertTrue(reportEmailService.shouldSendEmail(
                 requestWithDates("2026-01-01", "2026-01-16")));
 
-        assertTrue(reportEmailService.isDateRangeExceedingMaxDays(
-                requestWithDates("2026-01-01", "2026-01-17")));
-
-        assertTrue(reportEmailService.isDateRangeExceedingMaxDays(
+        assertTrue(reportEmailService.shouldSendEmail(
                 requestWithDates(1767225600000L, 1768953599000L)));
     }
 
@@ -208,7 +220,8 @@ public class ReportEmailServiceTest {
         ArgumentCaptor<EmailRequest> captor = ArgumentCaptor.forClass(EmailRequest.class);
         verify(kafkaTemplate).send(eq("org.egov.core.notification.email"), captor.capture());
         verify(auditRepository).updateLogOutcome(
-                eq(logId), eq("SENT"), eq(1), endsWith(".xlsx"), anyLong(), eq(Boolean.FALSE), isNull());
+                eq(logId), eq("SENT"), eq(1), endsWith(".xlsx"), anyLong(), eq(Boolean.FALSE), isNull(),
+                isNull(), isNull(), isNull(), isNull());
 
         EmailRequest sent = captor.getValue();
         assertEquals(Collections.singleton("asha@punjab.gov.in"), sent.getEmail().getEmailTo());
@@ -350,7 +363,8 @@ public class ReportEmailServiceTest {
 
         verify(kafkaTemplate, never()).send(anyString(), any());
         verify(auditRepository).updateLogOutcome(
-                eq("log-skip-1"), eq("SKIPPED"), eq(0), endsWith(".xlsx"), anyLong(), eq(Boolean.FALSE), anyString());
+                eq("log-skip-1"), eq("SKIPPED"), eq(0), endsWith(".xlsx"), anyLong(), eq(Boolean.FALSE), anyString(),
+                isNull(), isNull(), isNull(), isNull());
     }
 
     @Test
@@ -441,32 +455,148 @@ public class ReportEmailServiceTest {
 
     @Test
     public void testSendMailFlagGatingInRequestAndProperties() {
-        // 1) app properties true, request sendMail omitted (null) -> false
+        // 1) app properties true, request isEmail & sendMail omitted (null) -> false
         ReportRequest omittedFlagReq = requestWithDates("2026-01-01", "2026-02-15");
+        omittedFlagReq.setIsEmail(null);
         omittedFlagReq.setSendMail(null);
-        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(omittedFlagReq));
+        assertFalse(reportEmailService.shouldSendEmail(omittedFlagReq));
 
-        // 2) app properties true, request sendMail false -> false
+        // 2) app properties true, request isEmail false -> false
         ReportRequest falseFlagReq = requestWithDates("2026-01-01", "2026-02-15");
-        falseFlagReq.setSendMail(Boolean.FALSE);
-        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(falseFlagReq));
+        falseFlagReq.setIsEmail(Boolean.FALSE);
+        assertFalse(reportEmailService.shouldSendEmail(falseFlagReq));
 
-        // 3) app properties true, sendmail=true passed inside searchParams -> true
-        ReportRequest searchParamReq = requestWithDates("2026-01-01", "2026-02-15");
-        searchParamReq.setSendMail(null);
-        SearchParam sendMailParam = new SearchParam();
-        sendMailParam.setName("sendmail");
-        sendMailParam.setInput("true");
+        // 3) app properties true, isEmail=true passed inside searchParams -> true
+        ReportRequest searchParamReq = requestWithDates("2026-01-01", "2026-01-02");
+        searchParamReq.setIsEmail(null);
+        SearchParam isEmailParam = new SearchParam();
+        isEmailParam.setName("isEmail");
+        isEmailParam.setInput("true");
         searchParamReq.setSearchParams(Arrays.asList(
                 searchParamReq.getSearchParams().get(0),
                 searchParamReq.getSearchParams().get(1),
-                sendMailParam));
-        assertTrue(reportEmailService.isDateRangeExceedingMaxDays(searchParamReq));
+                isEmailParam));
+        assertTrue(reportEmailService.shouldSendEmail(searchParamReq));
 
-        // 4) request sendMail=true, app properties false -> false (never send)
+        // 4) request isEmail=true, app properties false -> false (never send)
         ReflectionTestUtils.setField(reportEmailService, "emailEnabled", false);
         ReportRequest trueFlagReq = requestWithDates("2026-01-01", "2026-02-15");
-        trueFlagReq.setSendMail(Boolean.TRUE);
-        assertFalse(reportEmailService.isDateRangeExceedingMaxDays(trueFlagReq));
+        trueFlagReq.setIsEmail(Boolean.TRUE);
+        assertFalse(reportEmailService.shouldSendEmail(trueFlagReq));
+    }
+
+    @Test
+    public void testMultipleCommaSeparatedEmailsDeduplicatedAndSent() {
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-05");
+        req.setEmailId("first@punjab.gov.in, second@punjab.gov.in, FIRST@punjab.gov.in");
+
+        String resolved = reportEmailService.resolveAndValidateRecipientEmail(req);
+        assertEquals("first@punjab.gov.in, second@punjab.gov.in", resolved);
+
+        ReportDefinition def = new ReportDefinition();
+        def.setReportName("DailyCollection");
+        SourceColumn c1 = new SourceColumn();
+        c1.setName("receipt");
+        c1.setLabel("Receipt");
+        c1.setType(TypeEnum.STRING);
+        def.setSourceColumns(Collections.singletonList(c1));
+
+        when(reportDataHelper.fetchAndDecryptRows(req, def, "auth-1", false, true))
+                .thenReturn(Collections.emptyList());
+        when(reportDataHelper.extractTabularRows(any(), any())).thenReturn(Collections.emptyList());
+        when(restTemplate.postForObject(contains("/localization/messages/v1/_search"), any(), eq(String.class)))
+                .thenReturn("{\"messages\":[{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Subj\"},{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"Body\"}]}");
+
+        reportEmailService.generateAndSendReportEmailAsync(req, def, "PT", "auth-1", resolved, "log-multi");
+
+        ArgumentCaptor<EmailRequest> captor = ArgumentCaptor.forClass(EmailRequest.class);
+        verify(kafkaTemplate).send(eq("org.egov.core.notification.email"), captor.capture());
+        assertEquals(2, captor.getValue().getEmail().getEmailTo().size());
+        assertTrue(captor.getValue().getEmail().getEmailTo().contains("first@punjab.gov.in"));
+        assertTrue(captor.getValue().getEmail().getEmailTo().contains("second@punjab.gov.in"));
+    }
+
+    @Test(expected = CustomException.class)
+    public void testRejectsHeaderInjectionInRecipientEmail() {
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-05");
+        req.setEmailId("user@punjab.gov.in\r\nBcc:evil@attacker.com");
+        reportEmailService.resolveAndValidateRecipientEmail(req);
+    }
+
+    @Test(expected = CustomException.class)
+    public void testRejectsExceedingMaxRecipients() {
+        ReflectionTestUtils.setField(reportEmailService, "maxRecipients", 2);
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-05");
+        req.setEmailId("a@punjab.gov.in, b@punjab.gov.in, c@punjab.gov.in");
+        reportEmailService.resolveAndValidateRecipientEmail(req);
+    }
+
+    @Test(expected = CustomException.class)
+    public void testRejectsUnauthorizedEmailDomainWhenAllowlistConfigured() {
+        ReflectionTestUtils.setField(reportEmailService, "allowedDomains", "punjab.gov.in,lgpunjab.gov.in");
+        ReportRequest req = requestWithDates("2026-01-01", "2026-01-05");
+        req.setEmailId("valid@punjab.gov.in, outsider@random-attacker.com");
+        reportEmailService.resolveAndValidateRecipientEmail(req);
+    }
+
+    @Test
+    public void testFilestoreUploadOnMissAndCacheHitSkipsReportQuery() throws Exception {
+        ReflectionTestUtils.setField(reportEmailService, "filestoreEnabled", true);
+        ReflectionTestUtils.setField(reportEmailService, "cacheEnabled", true);
+        ReflectionTestUtils.setField(reportEmailService, "retentionDays", 15L);
+
+        ReportRequest req1 = requestWithDates("2025-01-01", "2025-01-20");
+        ReportDefinition def = new ReportDefinition();
+        def.setReportName("ReceiptRegister_V2");
+        def.setQuery("SELECT receipt FROM pt_receipts");
+        SourceColumn c1 = new SourceColumn();
+        c1.setName("receipt");
+        c1.setLabel("Receipt");
+        c1.setType(TypeEnum.STRING);
+        def.setSourceColumns(Collections.singletonList(c1));
+
+        String locJson = "{\"messages\":[{\"code\":\"REPORT_DATA_EMAIL_SUBJECT\",\"message\":\"Subj\"},{\"code\":\"REPORT_DATA_EMAIL_BODY\",\"message\":\"Body\"}]}";
+        when(restTemplate.postForObject(contains("/localization/messages/v1/_search"), any(), eq(String.class)))
+                .thenReturn(locJson);
+
+        // 1) Miss: runs query + uploads .xlsx to filestore
+        when(auditRepository.findValidCachedExport(anyString(), anyLong())).thenReturn(null);
+        when(reportDataHelper.fetchAndDecryptRows(req1, def, "auth-1", false, true))
+                .thenReturn(Collections.emptyList());
+        when(reportDataHelper.extractTabularRows(any(), any())).thenReturn(Collections.emptyList());
+        when(restTemplate.postForObject(contains("/filestore/v1/files"), any(), eq(String.class)))
+                .thenReturn("{\"files\":[{\"fileStoreId\":\"fs-xlsx-1\",\"tenantId\":\"pb.amritsar\"}]}");
+        when(restTemplate.getForObject(contains("/filestore/v1/files/url"), eq(String.class)))
+                .thenReturn("{\"fs-xlsx-1\":\"https://minio.local/pb.amritsar/report.xlsx\"}");
+
+        reportEmailService.generateAndSendReportEmailAsync(req1, def, "rainmaker-pt", "auth-1", "asha@punjab.gov.in", "log-miss");
+
+        verify(auditRepository).updateLogOutcome(
+                eq("log-miss"), eq("SENT"), eq(0), endsWith(".xlsx"), anyLong(), eq(Boolean.FALSE), isNull(),
+                argThat(k -> k != null && k.length() == 64),
+                eq("fs-xlsx-1"), eq("https://minio.local/pb.amritsar/report.xlsx"), anyLong());
+
+        // 2) Hit: fetches bytes from filestore without running report query again
+        byte[] sampleXlsx = reportEmailService.buildFastExcelBytes(
+                def.getSourceColumns(), Collections.emptyList(), def, req1, "rainmaker-pt");
+        ReportEmailAuditRepository.CachedExport cached = new ReportEmailAuditRepository.CachedExport(
+                "pb.amritsar", "fs-xlsx-1", "https://minio.local/pb.amritsar/report.xlsx",
+                "ReceiptRegister_V2.xlsx", 5, System.currentTimeMillis() + 500_000L);
+
+        ReportRequest req2 = requestWithDates("2025-01-01", "2025-01-20");
+        req2.setEmailId("other.officer@punjab.gov.in");
+
+        when(auditRepository.findValidCachedExport(anyString(), anyLong())).thenReturn(cached);
+        when(restTemplate.getForObject(contains("/filestore/v1/files/id?fileStoreId=fs-xlsx-1"), eq(byte[].class)))
+                .thenReturn(sampleXlsx);
+
+        reportEmailService.generateAndSendReportEmailAsync(req2, def, "rainmaker-pt", "auth-2", "other.officer@punjab.gov.in", "log-hit");
+
+        // fetchAndDecryptRows should STILL have been called only ONCE (for req1, NOT req2!)
+        verify(reportDataHelper, times(1)).fetchAndDecryptRows(any(), any(), any(), anyBoolean(), anyBoolean());
+        verify(auditRepository).updateLogOutcome(
+                eq("log-hit"), eq("SENT"), eq(5), endsWith(".xlsx"), eq((long) sampleXlsx.length), eq(Boolean.FALSE), isNull(),
+                argThat(k -> k != null && k.length() == 64),
+                eq("fs-xlsx-1"), eq("https://minio.local/pb.amritsar/report.xlsx"), eq(cached.getExpiresAt()));
     }
 }

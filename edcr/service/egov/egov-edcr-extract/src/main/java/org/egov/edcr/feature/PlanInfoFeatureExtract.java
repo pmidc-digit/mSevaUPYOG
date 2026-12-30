@@ -153,6 +153,12 @@ public class PlanInfoFeatureExtract extends FeatureExtract {
 			String layerName = layerNames.getLayerName("LAYER_NAME_BLOCK_NAME_PREFIX") + b.getNumber() + "_"
 					+ layerNames.getLayerName("LAYER_NAME_HEIGHT_OF_BUILDING");
 			BigDecimal height = Util.getSingleDimensionValueByLayer(pl.getDoc(), layerName, pl);
+
+			// Building height must be present and greater than zero
+			if (height == null || height.compareTo(BigDecimal.ZERO) == 0) {
+				pl.addError(layerName, "Building height must not be null or zero. Provide a valid value in layer "
+						+ layerName + " for Block " + b.getNumber() + ".");
+			}
 			
 			Map<String, String> data = Util.getColorByDimensionByLayer(pl, layerName);
 			if (data != null && data.get("colorCode") != null && data.get("layerName") != null) {
@@ -176,6 +182,12 @@ public class PlanInfoFeatureExtract extends FeatureExtract {
 																								// excluding mumty and
 																								// parapet
 			BigDecimal heightExMP = Util.getSingleDimensionValueByLayer(pl.getDoc(), layerName1, pl);
+
+			// Height excluding mumty/parapet must be present and greater than zero
+			if (heightExMP == null || heightExMP.compareTo(BigDecimal.ZERO) == 0) {
+				pl.addError(layerName1, "Building height excluding mumty must not be null or zero. "
+						+ "Provide a valid value in layer " + layerName1 + " for Block " + b.getNumber() + ".");
+			}
 			
 			if (heightExMP != null) {
 				data = Util.getColorByDimensionByLayer(pl, layerName1);
@@ -194,7 +206,9 @@ public class PlanInfoFeatureExtract extends FeatureExtract {
 
 //			if (height.compareTo(BigDecimal.valueOf(15)) > 0)
 //				b.getBuilding().setIsHighRise(true);
-			if (height.compareTo(HIGH_RISE_BUILDING_HEIGHT) > 0)
+			// null-safe: height can be null when the layer is missing (error already added above)
+			if (height != null && b.getBuilding() != null
+					&& height.compareTo(HIGH_RISE_BUILDING_HEIGHT) > 0)
 				b.getBuilding().setIsHighRise(true);
 		}
 	}

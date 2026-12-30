@@ -83,7 +83,11 @@ const NewNOCStepFormTwo = ({ config, onBackClick, onGoNext }) => {
     onGoNext();
   };
 
-  const showPropertyIdSection = isPropertyIdRequired({ areaType: watch("areaType"), buildings: watch("buildings") });
+  const showPropertyIdSection = isPropertyIdRequired({
+    areaType: watch("areaType"),
+    buildings: watch("buildings"),
+    cityName: watch("cityName"),
+  });
 
   const closeToast = () => setShowToast(null);
 

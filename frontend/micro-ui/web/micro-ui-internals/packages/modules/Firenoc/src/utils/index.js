@@ -357,8 +357,16 @@ export const downloadPdfFromURL = async (receiptUrl) => {
 
 
 
-/* Property ID is mandatory only for Urban applications having at least one Commercial building */
-export const isPropertyIdRequired = ({ areaType, buildings } = {}) => {
+/* Cities whose applications do not ask for a Property ID */
+const PROPERTY_ID_EXEMPT_TENANTS = ["PB.BATHINDA", "PB.LUDHIANA"];
+
+/* Property ID is mandatory only for Urban applications having at least one Commercial building,
+   outside the exempt cities */
+export const isPropertyIdRequired = ({ areaType, buildings, cityName } = {}) => {
   const getCode = (value) => String(value?.code || value || "").toUpperCase();
-  return getCode(areaType) === "URBAN" && (buildings || []).some((building) => getCode(building?.buildingUsageType) === "COMMERCIAL");
+  return (
+    !PROPERTY_ID_EXEMPT_TENANTS.includes(getCode(cityName)) &&
+    getCode(areaType) === "URBAN" &&
+    (buildings || []).some((building) => getCode(building?.buildingUsageType) === "COMMERCIAL")
+  );
 };

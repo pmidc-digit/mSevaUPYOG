@@ -58,10 +58,6 @@ const VerifyDocument = () => {
   const stateId = Digit.ULBService.getStateId();
   const citizenCity = window.localStorage.getItem("CITIZEN.CITY");
 
-  const { data: workflowServices, isLoading: isWorkflowLoading } = Digit.Hooks.obps.useBusinessServiceData(stateId, "BPA,LAYOUT", {
-    enabled: !!stateId,
-    retry: false,
-  });
   const { data: verifyModuleMdms, isLoading: isVerifyModuleLoading } = Digit.Hooks.useCustomMDMS(
     stateId,
     "BPA",
@@ -75,13 +71,12 @@ const VerifyDocument = () => {
   const moduleOptions = useMemo(
     () =>
       buildVerifyModuleOptions({
-        businessServices: workflowServices?.BusinessServices,
         verifyModules: verifyModuleMdms?.BPA?.VerifyDocumentModules,
         homePageUi: homePageMdms?.BPA?.OBPSHomePageUI,
       }),
-    [workflowServices, verifyModuleMdms, homePageMdms]
+    [verifyModuleMdms, homePageMdms]
   );
-  const isModulesLoading = isWorkflowLoading || isVerifyModuleLoading || isHomePageLoading;
+  const isModulesLoading = isVerifyModuleLoading || isHomePageLoading;
 
   const [selectedModule, setSelectedModule] = useState(null);
   const [applicationNo, setApplicationNo] = useState(qrParams.applicationNo || "");

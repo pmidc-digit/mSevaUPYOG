@@ -195,9 +195,11 @@ public class ActionValidator {
                 if(license.getTradeLicenseDetail().getApplicationDocuments()!=null)
                     errorMap.put("INVALID STATUS","Status cannot be INITIATE when application document are provided");
             }
-            if(ACTION_APPLY.equalsIgnoreCase(license.getAction())){
-                if(license.getTradeLicenseDetail().getApplicationDocuments()==null)
-                    errorMap.put("INVALID STATUS","Status cannot be APPLY when application document are not provided");
+            if (ACTION_APPLY.equalsIgnoreCase(license.getAction())) {
+                if (license.getTradeLicenseDetail() == null
+                        || CollectionUtils.isEmpty(license.getTradeLicenseDetail().getApplicationDocuments())) {
+                    errorMap.put("INVALID STATUS", "Application documents cannot be null or empty");
+                }
             }
         });
 

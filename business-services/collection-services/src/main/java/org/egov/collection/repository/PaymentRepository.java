@@ -158,6 +158,7 @@ public class PaymentRepository {
         Map<String, Object> preparedStatementValues = new HashMap<>();
         String query = paymentQueryBuilder.getPaymentSearchQuery(ids, preparedStatementValues);
         log.info("fetchPaymentsByIds Query: " + query);
+        log.info("fetchPaymentsByIds ids (count={}): {}", ids.size(), ids);
         List<Payment> payments = namedParameterJdbcTemplate.query(query, preparedStatementValues, paymentRowMapper);
         if (CollectionUtils.isEmpty(payments)) {
             return new LinkedList<>();

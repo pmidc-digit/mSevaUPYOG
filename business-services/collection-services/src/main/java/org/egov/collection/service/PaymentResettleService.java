@@ -283,6 +283,9 @@ public class PaymentResettleService {
 		List<String> candidateIds = mergeCandidateIds(
 				unsettledPaidPaymentIds, failedBackUpdateIds, recentCandidateIds,
 				recentlySkippedNoDemandIds, limit);
+		log.info("Auto-resettle candidate sources: unsettledPaidIds={}, failedBackUpdateIds={}, recentCandidateIds={}, skippedNoDemandIds={}, mergedCandidateIds={}",
+				unsettledPaidPaymentIds, failedBackUpdateIds, recentCandidateIds,
+				recentlySkippedNoDemandIds, candidateIds);
 
 		int totalFound = (candidateIds != null) ? candidateIds.size() : 0;
 		int resettled = 0;
@@ -391,6 +394,7 @@ public class PaymentResettleService {
 							+ (receiptNumber != null ? " (receiptNumber: " + receiptNumber + ", originalBillId: " : " (originalBillId: ")
 							+ originalBillId
 							+ (cancelledActiveBillId != null ? ", cancelledActiveBillId: " + cancelledActiveBillId : "")
+							+ ", state: " + evaluation.state + " - " + evaluation.reason
 							+ ")";
 					messages.add(msg);
 					log.info(msg);
@@ -789,13 +793,33 @@ public class PaymentResettleService {
 		}
 
 		List<Bill> billingBills = Collections.emptyList();
+		boolean canHaveConsumerCodeCollision = false;
+		for (Bill pb : paymentBills) {
+			if (StringUtils.isEmpty(pb.getConsumerCode())) {
+				canHaveConsumerCodeCollision = true;
+				break;
+			}
+		}
+		if (paymentBills.isEmpty()) {
+			canHaveConsumerCodeCollision = true;
+		}
 		if (!CollectionUtils.isEmpty(billIds)) {
 			if (prefetchedBills != null) {
 				List<Bill> matched = new ArrayList<>();
+				List<String> missingBillIds = new ArrayList<>();
 				for (String bid : billIds) {
 					Bill b = prefetchedBills.get(bid);
 					if (b != null) {
 						matched.add(b);
+					} else if (canHaveConsumerCodeCollision) {
+						missingBillIds.add(bid);
+					}
+				}
+				if (!missingBillIds.isEmpty()) {
+					List<Bill> fallbackBills = billingServiceRepository.fetchBill(
+							requestInfo, payment.getTenantId(), missingBillIds);
+					if (!CollectionUtils.isEmpty(fallbackBills)) {
+						matched.addAll(fallbackBills);
 					}
 				}
 				billingBills = matched;
@@ -803,13 +827,15 @@ public class PaymentResettleService {
 				billingBills = billingServiceRepository.fetchBill(requestInfo, payment.getTenantId(),
 						new ArrayList<>(billIds));
 			}
-			if (CollectionUtils.isEmpty(demandIds) && !CollectionUtils.isEmpty(billingBills)) {
-				for (Bill bill : billingBills) {
-					if (!CollectionUtils.isEmpty(bill.getBillDetails())) {
-						for (BillDetail bd : bill.getBillDetails()) {
-							if (!StringUtils.isEmpty(bd.getDemandId())) {
-								demandIds.add(bd.getDemandId());
-							}
+		}
+
+		boolean demandIdsCameFromBillingBills = CollectionUtils.isEmpty(demandIds);
+		if (demandIdsCameFromBillingBills && !CollectionUtils.isEmpty(billingBills)) {
+			for (Bill bill : billingBills) {
+				if (!CollectionUtils.isEmpty(bill.getBillDetails())) {
+					for (BillDetail bd : bill.getBillDetails()) {
+						if (!StringUtils.isEmpty(bd.getDemandId())) {
+							demandIds.add(bd.getDemandId());
 						}
 					}
 				}
@@ -834,10 +860,20 @@ public class PaymentResettleService {
 		List<DemandDTO> activeDemands;
 		if (prefetchedDemands != null) {
 			activeDemands = new ArrayList<>();
+			Set<String> missingDemandIds = new LinkedHashSet<>();
 			for (String did : demandIds) {
 				DemandDTO d = prefetchedDemands.get(did);
 				if (d != null) {
 					activeDemands.add(d);
+				} else if (demandIdsCameFromBillingBills) {
+					missingDemandIds.add(did);
+				}
+			}
+			if (!missingDemandIds.isEmpty()) {
+				List<DemandDTO> fallbackDemands = billingServiceRepository.fetchDemandsByIds(
+						requestInfo, payment.getTenantId(), missingDemandIds);
+				if (!CollectionUtils.isEmpty(fallbackDemands)) {
+					activeDemands.addAll(fallbackDemands);
 				}
 			}
 		} else {

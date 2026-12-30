@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom";
 import { useQueryClient } from "react-query";
 import { Toast } from "@mseva/digit-ui-react-components";
 import EmailReportModal from "../components/EmailReportModal";
-import { MAX_INLINE_DAYS, buildSearchParams, getDateRangeDays, getEmailEnabledReportCodes, isEmailEnabledReport, getMissingMandatoryFields, getReportEndpoint, getResultLabel } from "../util";
+import { buildSearchParams, getDateRangeDays, getEmailEnabledReports, getMaxInlineDays, getMissingMandatoryFields, getReportEndpoint, getResultLabel } from "../util";
 
 // Generic report page — same flow as the old rainmaker report module (report.js + searchForm.js):
 //  1. POST /{report|report-v2}/{module}/metadata/_get   -> search form definition
@@ -12,13 +12,13 @@ import { MAX_INLINE_DAYS, buildSearchParams, getDateRangeDays, getEmailEnabledRe
 //  3. POST /{report|report-v2}/{module}/_get            -> one page of rows (limit / offset)
 //     once a page is on screen the previous and next pages are prefetched into the react-query cache,
 //     so moving one page either way renders at once from cache
-// fromDate..toDate over MAX_INLINE_DAYS, for reports in the MDMS master report.EmailEnabledReports: no count / page calls; a popup asks for the email ID (the profile email
+// fromDate..toDate over the report's maxInline days, for reports in the MDMS master report.EmailEnabledReports: no count / page calls; a popup asks for the email ID (the profile email
 // or another one), then one _get with sendMail: true + emailId asks the service to email the report, and its
 // message is shown instead of the table.
 // If the count call fails (report service without the count API) the page falls back to loading all rows
 // in one call and paging them in the browser, as before.
 // Works for every report defined in the report service; nothing here is report specific
-// except the two rules the old module also had (oldPGR date strings, PT ReceiptRegister_V2 7-day limit).
+// except the oldPGR date strings, which the old module also had.
 
 const getErrorMessage = (error, t) => {
   const apiError = error?.response?.data?.Errors?.[0];
@@ -42,7 +42,7 @@ const reportDataKey = (endpoint, moduleName, reportName, tenantId, searchParams,
   pagination,
 ];
 
-// active codes of MDMS report.EmailEnabledReports, once loaded (in memory, for this browser session)
+// active entries ({ code, maxInline }) of MDMS report.EmailEnabledReports, once loaded (in memory, for this browser session)
 let emailEnabledReportsCache = null;
 
 const Report = () => {
@@ -62,7 +62,7 @@ const Report = () => {
   const [loadedFilterKey, setLoadedFilterKey] = useState(null);
   // large date range sent by email: null | { status: "sending" } | { status: "queued", message }
   const [emailExport, setEmailExport] = useState(null);
-  // searchParams waiting for the user to choose the email ID in the popup
+  // { searchParams, maxInlineDays } waiting for the user to choose the email ID in the popup
   const [pendingEmailSearch, setPendingEmailSearch] = useState(null);
   const profileEmail = Digit.UserService.getUser()?.info?.emailId || "";
 
@@ -75,10 +75,10 @@ const Report = () => {
       const res = await Digit.MDMSService.call(Digit.ULBService.getStateId(), {
         moduleDetails: [{ moduleName: "report", masterDetails: [{ name: "EmailEnabledReports" }] }],
       });
-      const codes = getEmailEnabledReportCodes(res?.MdmsRes);
-      if (codes.length) emailEnabledReportsCache = codes; // keep only a real answer for the rest of the session
+      const reports = getEmailEnabledReports(res?.MdmsRes);
+      if (reports.length) emailEnabledReportsCache = reports; // keep only a real answer for the rest of the session
       else console.warn("[reports] MDMS report.EmailEnabledReports is empty", res?.MdmsRes);
-      return codes;
+      return reports;
     } catch (err) {
       console.error("[reports] could not load MDMS report.EmailEnabledReports", err);
       return [];
@@ -203,13 +203,12 @@ const Report = () => {
     }
 
     const emailEnabledReports = await loadEmailEnabledReports();
-    const isEmailReport = isEmailEnabledReport(reportName, emailEnabledReports);
+    const maxInlineDays = getMaxInlineDays(reportName, emailEnabledReports);
 
-    const { searchParams, error } = buildSearchParams({ formData: data, searchFields, moduleName, reportName, emailEnabledReports });
+    const { searchParams, error } = buildSearchParams({ formData: data, searchFields, moduleName });
     if (error) {
       const fallback = {
         REPORT_SEARCHFORM_DATE_GREATER: "To date should be greater than or equal to From date",
-        COMMON_MANDATORY_SEVEN_ERROR: "Date range should not be more than 7 days",
       };
       showError(t(error) !== error ? t(error) : fallback[error] || error);
       return;
@@ -218,16 +217,16 @@ const Report = () => {
     setSearchData(data);
     setResultLabel(getResultLabel(data, t));
 
-    // email-enabled report and more than MAX_INLINE_DAYS: don't load on screen (no count / search calls),
+    // email-enabled report and more than its maxInline days (MDMS): don't load on screen (no count / search calls),
     // ask for the report by email. Other reports load on screen as usual.
     const rangeDays = getDateRangeDays(data);
-    if (isEmailReport && rangeDays !== null && rangeDays > MAX_INLINE_DAYS) {
+    if (maxInlineDays !== null && rangeDays !== null && rangeDays > maxInlineDays) {
       if (emailExport?.status === "sending") return;
       setFilter(null);
       lastFilter.current = null;
       setPageIndex(0);
       setEmailExport(null);
-      setPendingEmailSearch(searchParams);
+      setPendingEmailSearch({ searchParams, maxInlineDays });
       return;
     }
     setEmailExport(null);
@@ -245,7 +244,7 @@ const Report = () => {
     setFilter(searchParams);
   };
 
-  const requestReportEmail = async (searchParams, emailId) => {
+  const requestReportEmail = async ({ searchParams, maxInlineDays }, emailId) => {
     setEmailExport({ status: "sending" });
     try {
       const res = await Digit.ReportsService.fetchReportsData({ moduleName, reportName, tenantId, searchParams, endpoint, sendMail: true, emailId });
@@ -254,7 +253,7 @@ const Report = () => {
         showError(
           t("REPORTS_EMAIL_NOT_AVAILABLE") !== "REPORTS_EMAIL_NOT_AVAILABLE"
             ? t("REPORTS_EMAIL_NOT_AVAILABLE")
-            : `Date range should not be more than ${MAX_INLINE_DAYS} days`
+            : `Date range should not be more than ${maxInlineDays} days`
         );
         return;
       }
@@ -317,12 +316,12 @@ const Report = () => {
         <EmailReportModal
           t={t}
           defaultEmail={profileEmail}
-          maxInlineDays={MAX_INLINE_DAYS}
+          maxInlineDays={pendingEmailSearch.maxInlineDays}
           onCancel={() => setPendingEmailSearch(null)}
           onConfirm={(emailId) => {
-            const searchParams = pendingEmailSearch;
+            const pending = pendingEmailSearch;
             setPendingEmailSearch(null);
-            requestReportEmail(searchParams, emailId);
+            requestReportEmail(pending, emailId);
           }}
         />
       ) : null}

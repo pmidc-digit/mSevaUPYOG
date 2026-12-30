@@ -116,20 +116,24 @@ export const getInitialFieldValue = (field, t) => {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Longest fromDate..toDate span (in days) shown on screen; longer ranges are emailed (report service report.max.inline.days). */
-export const MAX_INLINE_DAYS = 15;
+/** Used only when an MDMS EmailEnabledReports entry has no valid maxInline. */
+export const DEFAULT_MAX_INLINE_DAYS = 15;
 
 /**
- * Active report codes of the MDMS master report.EmailEnabledReports
- * (data/pb/report/EmailEnabledReports.json: { EmailEnabledReports: [{ code, active }] }).
+ * Active reports of the MDMS master report.EmailEnabledReports
+ * (data/pb/report/EmailEnabledReports.json: { EmailEnabledReports: [{ code, active, maxInline }] }).
+ * maxInline = longest fromDate..toDate span (in days) shown on screen; longer ranges are emailed.
  */
-export const getEmailEnabledReportCodes = (mdmsData) =>
-  (mdmsData?.report?.EmailEnabledReports || []).filter((r) => r && r.code && r.active !== false).map((r) => r.code);
+export const getEmailEnabledReports = (mdmsData) =>
+  (mdmsData?.report?.EmailEnabledReports || [])
+    .filter((r) => r && r.code && r.active !== false)
+    .map((r) => ({ code: r.code, maxInline: Number(r.maxInline) > 0 ? Number(r.maxInline) : DEFAULT_MAX_INLINE_DAYS }));
 
-/** true when the report is in the email-enabled list (gets the "send by email" option over MAX_INLINE_DAYS). */
-export const isEmailEnabledReport = (reportName, emailEnabledReports = []) => {
+/** The report's maxInline days, or null when it is not in the email-enabled list. */
+export const getMaxInlineDays = (reportName, emailEnabledReports = []) => {
   const name = String(reportName || "").trim().toLowerCase();
-  return !!name && emailEnabledReports.some((code) => String(code).trim().toLowerCase() === name);
+  const report = name && emailEnabledReports.find((r) => String(r.code).trim().toLowerCase() === name);
+  return report ? report.maxInline : null;
 };
 
 /** Whole calendar days between the form's fromDate and toDate (like the service's ChronoUnit.DAYS.between), or null. */
@@ -147,7 +151,7 @@ export const getDateRangeDays = (formData = {}) => {
  *  - boundarylist sends the locality code array
  * Returns { searchParams, error } where error is a localisation key when validation fails.
  */
-export const buildSearchParams = ({ formData = {}, searchFields = [], moduleName, reportName, emailEnabledReports = [] }) => {
+export const buildSearchParams = ({ formData = {}, searchFields = [], moduleName }) => {
   const searchParams = [];
   const fieldByName = {};
   searchFields.forEach((f) => (fieldByName[f.name] = f));
@@ -203,18 +207,6 @@ export const buildSearchParams = ({ formData = {}, searchFields = [], moduleName
   const to = searchParams.find((p) => p.name === "toDate")?.input;
   if (typeof from === "number" && typeof to === "number" && to < from) {
     return { searchParams, error: "REPORT_SEARCHFORM_DATE_GREATER" };
-  }
-  // Old rule: PT ReceiptRegister_V2 shows at most 7 days on screen (ranges over MAX_INLINE_DAYS are emailed instead
-  // when the report is in the MDMS EmailEnabledReports list)
-  if (
-    moduleName === "rainmaker-pt" &&
-    reportName === "ReceiptRegister_V2" &&
-    typeof from === "number" &&
-    typeof to === "number" &&
-    (to - from) / DAY_MS > 7 &&
-    !(isEmailEnabledReport(reportName, emailEnabledReports) && getDateRangeDays(formData) > MAX_INLINE_DAYS)
-  ) {
-    return { searchParams, error: "COMMON_MANDATORY_SEVEN_ERROR" };
   }
   return { searchParams };
 };

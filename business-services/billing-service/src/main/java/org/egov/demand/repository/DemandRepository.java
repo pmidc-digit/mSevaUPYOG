@@ -540,7 +540,8 @@ public class DemandRepository {
 	/**
 	 * Fetches PAID bill IDs whose linked ACTIVE demands still have positive tax
 	 * details with zero collectionAmount (for example, overwritten by concurrent
-	 * non-payment demand updates).
+	 * non-payment demand updates). Uses EXISTS + createddate window to avoid
+	 * full-table joins and GROUP BY sorts.
 	 */
 	public List<String> fetchUnsettledPaidBillIds(Integer limit, Long fromTime, Long toTime, String tenantId,
 			String businessService) {
@@ -549,14 +550,7 @@ public class DemandRepository {
 
 		StringBuilder query = new StringBuilder(
 				"SELECT b.id FROM egbs_bill_v1 b "
-				+ "INNER JOIN egbs_billdetail_v1 bd ON bd.billid = b.id AND bd.tenantid = b.tenantid "
-				+ "INNER JOIN egbs_demand_v1 d ON d.id = bd.demandid AND d.tenantid = bd.tenantid "
-				+ "INNER JOIN egbs_demanddetail_v1 dd ON dd.demandid = d.id AND dd.tenantid = d.tenantid "
-				+ "WHERE b.status = 'PAID' "
-				+ "AND d.status = 'ACTIVE' "
-				+ "AND d.ispaymentcompleted = false "
-				+ "AND dd.taxamount > 0 "
-				+ "AND dd.collectionamount = 0 ");
+				+ "WHERE b.status = 'PAID' ");
 
 		List<Object> params = new ArrayList<>();
 		if (tenantId != null && !tenantId.trim().isEmpty()) {
@@ -569,10 +563,6 @@ public class DemandRepository {
 				params.add(trimmedTenant + "%");
 			}
 		}
-		if (businessService != null && !businessService.trim().isEmpty()) {
-			query.append("AND bd.businessservice = ? ");
-			params.add(businessService.trim());
-		}
 		if (fromTime != null) {
 			query.append("AND b.createddate >= ? ");
 			params.add(fromTime);
@@ -582,7 +572,20 @@ public class DemandRepository {
 			params.add(toTime);
 		}
 
-		query.append("GROUP BY b.id ORDER BY MAX(b.lastmodifieddate) DESC NULLS LAST LIMIT ?");
+		query.append("AND EXISTS ("
+				+ "  SELECT 1 FROM egbs_billdetail_v1 bd "
+				+ "  INNER JOIN egbs_demand_v1 d ON d.id = bd.demandid AND d.tenantid = bd.tenantid "
+				+ "  INNER JOIN egbs_demanddetail_v1 dd ON dd.demandid = d.id AND dd.tenantid = d.tenantid "
+				+ "  WHERE bd.billid = b.id AND bd.tenantid = b.tenantid "
+				+ "  AND d.status = 'ACTIVE' "
+				+ "  AND d.ispaymentcompleted = false "
+				+ "  AND dd.taxamount > 0 "
+				+ "  AND dd.collectionamount = 0 ");
+		if (businessService != null && !businessService.trim().isEmpty()) {
+			query.append("  AND bd.businessservice = ? ");
+			params.add(businessService.trim());
+		}
+		query.append(") ORDER BY b.createddate DESC NULLS LAST LIMIT ?");
 		params.add(effectiveLimit);
 
 		log.info("Fetching unsettled PAID billIds: limit={}, tenantId={}, businessService={}",

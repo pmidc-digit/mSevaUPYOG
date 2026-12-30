@@ -1358,19 +1358,19 @@ public List<String> fetchConsumerCodeByReceiptNumber(String receiptnumber) {
 			return Collections.emptyList();
 		}
 		StringBuilder query = new StringBuilder(
-				"SELECT DISTINCT py.id FROM egcl_payment py "
-				+ "INNER JOIN egcl_paymentdetail pd ON pd.paymentid = py.id "
+				"SELECT DISTINCT py.id FROM egcl_paymentdetail pd "
+				+ "INNER JOIN egcl_payment py ON py.id = pd.paymentid "
 				+ "WHERE pd.billid IN (:billIds) "
-				+ "AND UPPER(py.paymentstatus) IN ('DEPOSITED', 'NEW') ");
+				+ "AND py.paymentstatus IN ('DEPOSITED', 'NEW') ");
 		Map<String, Object> params = new HashMap<>();
 		params.put("billIds", billIds);
 
 		if (StringUtils.isNotBlank(tenantId)) {
 			if (tenantId.split("\\.").length > 1) {
-				query.append("AND py.tenantid = :tenantId ");
+				query.append("AND pd.tenantid = :tenantId AND py.tenantid = :tenantId ");
 				params.put("tenantId", tenantId);
 			} else {
-				query.append("AND py.tenantid LIKE :tenantId ");
+				query.append("AND pd.tenantid LIKE :tenantId AND py.tenantid LIKE :tenantId ");
 				params.put("tenantId", tenantId + "%");
 			}
 		}

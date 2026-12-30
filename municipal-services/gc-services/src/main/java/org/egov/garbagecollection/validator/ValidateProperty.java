@@ -56,24 +56,34 @@ public class ValidateProperty {
 					"Garbage connection cannot be enriched without PropertyId");
 		}
 		Property property = propertyList.get();
-		if (StringUtils.isEmpty(property.getUsageCategory()) && !(garbageConnectionRequest.getRequestInfo().getUserInfo().getType().equalsIgnoreCase("SYSTEM"))) {
+		String userType = garbageConnectionRequest.getRequestInfo() != null
+				&& garbageConnectionRequest.getRequestInfo().getUserInfo() != null
+						? garbageConnectionRequest.getRequestInfo().getUserInfo().getType()
+						: null;
+		if (StringUtils.isEmpty(property.getUsageCategory()) && !"SYSTEM".equalsIgnoreCase(userType)) {
 			throw new CustomException("INVALID_PROPERTY_USAGE_TYPE",
 					"Garbage connection cannot be enriched without property usage type");
 		}
 		return property;
 	}
 
-	public JSONObject getWnsPTworkflowConfig(RequestInfo requestInfo,String tenantId){
-		tenantId = tenantId.split("\\.")[0];
+	public JSONObject getWnsPTworkflowConfig(RequestInfo requestInfo, String tenantId) {
+		String stateTenant = (tenantId != null && tenantId.contains(".")) ? tenantId.split("\\.")[0] : tenantId;
 		List<String> propertyModuleMasters = new ArrayList<>(Arrays.asList("PTWorkflow"));
-		Map<String, List<String>> codes = mdmsValidator.getAttributeValues(tenantId, GCConstants.PROPERTY_MASTER_MODULE, propertyModuleMasters, "$.*",
-				GCConstants.PROPERTY_JSONPATH_ROOT,requestInfo);
-		JSONObject obj = new JSONObject(codes);
-		JSONArray configArray = obj.getJSONArray("PTWorkflow");
+		Map<String, List<String>> codes = mdmsValidator.getAttributeValues(stateTenant, GCConstants.PROPERTY_MASTER_MODULE,
+				propertyModuleMasters, "$.*", GCConstants.PROPERTY_JSONPATH_ROOT, requestInfo);
 		JSONObject response = new JSONObject();
-		for(int i=0;i<configArray.length();i++){
-			if(configArray.getJSONObject(i).getBoolean("enable"))
-				response=configArray.getJSONObject(i);
+		if (codes == null) {
+			return response;
+		}
+		JSONObject obj = new JSONObject(codes);
+		JSONArray configArray = obj.optJSONArray("PTWorkflow");
+		if (configArray != null) {
+			for (int i = 0; i < configArray.length(); i++) {
+				JSONObject cfg = configArray.optJSONObject(i);
+				if (cfg != null && cfg.optBoolean("enable", false))
+					response = cfg;
+			}
 		}
 		return response;
 	}

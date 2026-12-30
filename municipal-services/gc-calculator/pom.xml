@@ -6,7 +6,7 @@
 	<groupId>org.egov</groupId>
 	<artifactId>gc-calculator</artifactId>
 	<version>1.4.3-SNAPSHOT</version>
-	<name>ws-calculation</name>
+	<name>gc-calculator</name>
 	<description>Demo project for Spring Boot</description>
 
 	<properties>
@@ -137,12 +137,12 @@
 		</repository>
 		<repository>
 			<id>repo.egovernments.org.snapshots</id>
-			<name>eGov ERP Releases Repository</name>
+			<name>eGov ERP Snapshots Repository</name>
 			<url>https://mseva.lgpunjab.gov.in/nexus/repository/maven-snapshots/</url>
 		</repository>
 		<repository>
-			<id>repo.egovernments.org.</id>
-			<name>eGov  Repository Group</name>
+			<id>repo.egovernments.org.public</id>
+			<name>eGov Public Repository Group</name>
 			<url>https://mseva.lgpunjab.gov.in/nexus/repository/maven-public/</url>
 		</repository>
 	</repositories>
@@ -182,7 +182,7 @@
 					<customTypeNaming>
 						<typeNaming>org.egov.gccalculation.web.models.Demand$StatusEnum:DemandStatus</typeNaming>
 						<typeNaming>org.egov.gccalculation.web.models.Connection$StatusEnum:ConnectionStatus</typeNaming>
-						<typeNaming>org.egov.gccalculation.web.models.users.User:WaterUserStatus</typeNaming>
+						<typeNaming>org.egov.gccalculation.web.models.users.User:GcUserStatus</typeNaming>
 						<typeNaming>org.egov.common.contract.request.User:User</typeNaming>
 					</customTypeNaming>
 <!--					<customTypeMapping>org.egov.common.contract.request.RequestInfo:RequestInfo</customTypeMapping>-->

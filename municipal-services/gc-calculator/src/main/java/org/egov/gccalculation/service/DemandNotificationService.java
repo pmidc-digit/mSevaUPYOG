@@ -35,28 +35,32 @@ public class DemandNotificationService {
 	private GCCalculationConfiguration config;
 
 	public void process(DemandNotificationObj notificationObj, String topic) {
-		List<String> configuredChannelNames =  util.fetchChannelList(notificationObj.getRequestInfo(), notificationObj.getTenantId(), SERVICE_FIELD_VALUE_WS, ACTION_FOR_DEMAND);
-//		List<String> configuredChannelNames = Arrays.asList(new String[] {"SMS","EMAIL"});
-		log.info("channel list ->"+configuredChannelNames.toString());
-		if (configuredChannelNames.contains(CHANNEL_NAME_SMS)) {
-		if (config.getIsSMSEnabled() != null && config.getIsSMSEnabled()) {
-			List<SMSRequest> smsRequests = new LinkedList<>();
-			enrichSMSRequest(notificationObj, smsRequests, topic);
-			if (!CollectionUtils.isEmpty(smsRequests)) {
-				log.info("Sms Notification Demand :: -> ");
-				util.sendSMS(smsRequests);
+		try {
+			List<String> configuredChannelNames = util.fetchChannelList(notificationObj.getRequestInfo(),
+					notificationObj.getTenantId(), SERVICE_FIELD_VALUE_WS, ACTION_FOR_DEMAND);
+			log.info("channel list -> {}", configuredChannelNames);
+			if (configuredChannelNames.contains(CHANNEL_NAME_SMS)
+					&& Boolean.TRUE.equals(config.getIsSMSEnabled())) {
+				List<SMSRequest> smsRequests = new LinkedList<>();
+				enrichSMSRequest(notificationObj, smsRequests, topic);
+				if (!CollectionUtils.isEmpty(smsRequests)) {
+					log.info("Sms Notification Demand :: -> ");
+					util.sendSMS(smsRequests);
+				}
 			}
-		}
-		}
-			if (configuredChannelNames.contains(CHANNEL_NAME_EMAIL)) {
-				if (config.getIsEmailEnabled() != null && config.getIsEmailEnabled()) {
-			List<EmailRequest> emailRequests = new LinkedList<>();
-			enrichEmailRequest(notificationObj, emailRequests, topic);
-			if (!CollectionUtils.isEmpty(emailRequests)) {
-				log.info("Email Notification Demand :: -> ");
-				util.sendEmail(emailRequests);
+			if (configuredChannelNames.contains(CHANNEL_NAME_EMAIL)
+					&& Boolean.TRUE.equals(config.getIsEmailEnabled())) {
+				List<EmailRequest> emailRequests = new LinkedList<>();
+				enrichEmailRequest(notificationObj, emailRequests, topic);
+				if (!CollectionUtils.isEmpty(emailRequests)) {
+					log.info("Email Notification Demand :: -> ");
+					util.sendEmail(emailRequests);
+				}
 			}
-		}}
+		} catch (Exception e) {
+			log.error("Error occurred while processing demand notification for tenant {}",
+					notificationObj != null ? notificationObj.getTenantId() : null, e);
+		}
 	}
 
 	@SuppressWarnings("unused")
@@ -64,42 +68,56 @@ public class DemandNotificationService {
 		String tenantId = notificationObj.getTenantId();
 		String localizationMessage = util.getLocalizationMessages(tenantId, notificationObj.getRequestInfo());
 		String messageTemplate = util.getCustomizedMsgForSMS(topic, localizationMessage);
+		if (messageTemplate == null || messageTemplate.trim().isEmpty()) {
+			return;
+		}
 		List<NotificationReceiver> receiverList = new ArrayList<>();
 		enrichNotificationReceivers(receiverList, notificationObj);
 		receiverList.forEach(receiver -> {
+			if (receiver == null || !util.hasValidMobileNumber(receiver.getMobileNumber())) {
+				return;
+			}
 			String message = util.getAppliedMsg(receiver, messageTemplate, notificationObj);
-			SMSRequest sms = SMSRequest.builder().mobileNumber(receiver.getMobileNumber()).message(message).category(Category.TRANSACTION).build();
+			SMSRequest sms = SMSRequest.builder().mobileNumber(receiver.getMobileNumber()).message(message)
+					.category(Category.TRANSACTION).build();
 			smsRequest.add(sms);
 		});
 	}
-	
+
 	@SuppressWarnings("unused")
 	private void enrichNotificationReceivers(List<NotificationReceiver> receiverList,
 			DemandNotificationObj notificationObj) {
 		try {
 			JSONArray receiver = masterDataService.getMasterListOfReceiver(notificationObj.getRequestInfo(),
 					notificationObj.getTenantId());
-
-			receiverList.addAll(mapper.readValue(receiver.toJSONString(),
-					mapper.getTypeFactory().constructCollectionType(List.class, NotificationReceiver.class)));
+			if (receiver != null && !receiver.isEmpty()) {
+				receiverList.addAll(mapper.readValue(receiver.toJSONString(),
+						mapper.getTypeFactory().constructCollectionType(List.class, NotificationReceiver.class)));
+			}
 		} catch (IOException e) {
 			throw new CustomException("PARSING_ERROR", " Notification Receiver List Can Not Be Parsed!!");
 		}
 	}
-	
+
 	@SuppressWarnings("unused")
 	private void enrichEmailRequest(DemandNotificationObj notificationObj, List<EmailRequest> emailRequest, String topic) {
 		String tenantId = notificationObj.getTenantId();
 		String localizationMessage = util.getLocalizationMessages(tenantId, notificationObj.getRequestInfo());
 		String customizedMsg = util.getCustomizedMsgForEmail(topic, localizationMessage);
+		if (customizedMsg == null || customizedMsg.trim().isEmpty()) {
+			return;
+		}
 		List<NotificationReceiver> receiverList = new ArrayList<>();
 		enrichNotificationReceivers(receiverList, notificationObj);
 		receiverList.forEach(receiver -> {
+			if (receiver == null || !util.hasValidEmail(receiver.getEmailId())) {
+				return;
+			}
 			String message = util.getAppliedMsg(receiver, customizedMsg, notificationObj);
-			String subject = message.substring(message.indexOf("<h2>")+4,message.indexOf("</h2>"));
-			String body = message.substring(message.indexOf("</h2>")+4);
-			Email emailobj = Email.builder().emailTo(Collections.singleton(receiver.getEmailId())).isHTML(true).body(body).subject(subject).build();
-			EmailRequest email = new EmailRequest(notificationObj.getRequestInfo(),emailobj);
+			String[] subjectAndBody = util.extractEmailSubjectAndBody(message);
+			Email emailobj = Email.builder().emailTo(Collections.singleton(receiver.getEmailId())).isHTML(true)
+					.body(subjectAndBody[1]).subject(subjectAndBody[0]).build();
+			EmailRequest email = new EmailRequest(notificationObj.getRequestInfo(), emailobj);
 			emailRequest.add(email);
 		});
 	}

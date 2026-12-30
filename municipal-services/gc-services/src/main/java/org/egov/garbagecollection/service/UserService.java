@@ -159,8 +159,13 @@ public class UserService {
 			user.setRoles(new ArrayList<>(Collections.singletonList(citizenRole)));
 			return;
 		}
-		boolean hasCitizen = roles.stream().anyMatch(r -> r.getCode().equalsIgnoreCase(citizenRole.getCode()));
-		if (!hasCitizen) roles.add(citizenRole);
+		List<Role> mutableRoles = new ArrayList<>(roles);
+		boolean hasCitizen = mutableRoles.stream()
+				.anyMatch(r -> r != null && r.getCode() != null && r.getCode().equalsIgnoreCase(citizenRole.getCode()));
+		if (!hasCitizen) {
+			mutableRoles.add(citizenRole);
+		}
+		user.setRoles(mutableRoles);
 	}
 
 
@@ -180,7 +185,7 @@ public class UserService {
 
 				UserDetailResponse existingUserResponse = userExists(owner, request.getRequestInfo());
 
-				if (!existingUserResponse.getUser().isEmpty()) {
+				if (existingUserResponse != null && !CollectionUtils.isEmpty(existingUserResponse.getUser())) {
 					// ---------- EXISTING USER FOUND: DO UPDATE ----------
 					OwnerInfo existingUser = existingUserResponse.getUser().get(0);
 
@@ -201,11 +206,12 @@ public class UserService {
 					UserDetailResponse updateResp =
 							userCall(new CreateUserRequest(request.getRequestInfo(), merged), updateUri);
 
-					if (updateResp.getUser().get(0).getUuid() == null) {
+					if (updateResp == null || CollectionUtils.isEmpty(updateResp.getUser())
+							|| updateResp.getUser().get(0).getUuid() == null) {
 						throw new CustomException("INVALID USER RESPONSE", "The user updated has uuid as null");
 					}
 
-					log.info("User updated --> " + updateResp.getUser().get(0).getUuid());
+					log.info("User updated --> {}", updateResp.getUser().get(0).getUuid());
 					setOwnerFields(owner, updateResp, request.getRequestInfo());
 
 				} else {
@@ -218,11 +224,12 @@ public class UserService {
 					UserDetailResponse createResp =
 							userCall(new CreateUserRequest(request.getRequestInfo(), owner), createUri);
 
-					if (createResp.getUser().get(0).getUuid() == null) {
+					if (createResp == null || CollectionUtils.isEmpty(createResp.getUser())
+							|| createResp.getUser().get(0).getUuid() == null) {
 						throw new CustomException("INVALID USER RESPONSE", "The user created has uuid as null");
 					}
 
-					log.info("Owner created --> " + createResp.getUser().get(0).getUuid());
+					log.info("Owner created --> {}", createResp.getUser().get(0).getUuid());
 					setOwnerFields(owner, createResp, request.getRequestInfo());
 				}
 
@@ -331,7 +338,10 @@ public class UserService {
 		return role;
 	}
 	private String getStateLevelTenant(String tenantId){
-		return tenantId.split("\\.")[0];
+		if (tenantId == null) {
+			return null;
+		}
+		return tenantId.contains(".") ? tenantId.split("\\.")[0] : tenantId;
 	}
 
 	/**
@@ -459,14 +469,17 @@ public class UserService {
 	 * @return Long value of date
 	 */
 	private Long dateTolong(String date, String format) {
+		if (StringUtils.isEmpty(date)) {
+			return null;
+		}
 		SimpleDateFormat f = new SimpleDateFormat(format);
 		Date d = null;
 		try {
 			d = f.parse(date);
 		} catch (ParseException e) {
-			e.printStackTrace();
+			log.error("Failed to parse date {} with format {}", date, format, e);
 		}
-		return d.getTime();
+		return d != null ? d.getTime() : null;
 	}
 
 	/**
@@ -552,9 +565,12 @@ public class UserService {
 		holderInfo.setUuid(userDetailResponse.getUser().get(0).getUuid());
 		holderInfo.setId(userDetailResponse.getUser().get(0).getId());
 		holderInfo.setUserName((userDetailResponse.getUser().get(0).getUserName()));
-		holderInfo.setCreatedBy(requestInfo.getUserInfo().getUuid());
+		String actorUuid = requestInfo != null && requestInfo.getUserInfo() != null
+				? requestInfo.getUserInfo().getUuid()
+				: null;
+		holderInfo.setCreatedBy(actorUuid);
 		holderInfo.setCreatedDate(System.currentTimeMillis());
-		holderInfo.setLastModifiedBy(requestInfo.getUserInfo().getUuid());
+		holderInfo.setLastModifiedBy(actorUuid);
 		holderInfo.setLastModifiedDate(System.currentTimeMillis());
 		holderInfo.setActive(userDetailResponse.getUser().get(0).getActive());
 	}

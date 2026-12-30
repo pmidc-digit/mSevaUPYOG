@@ -24,7 +24,7 @@ public class GCCalculationConstant {
 	
 	public static final String ONE_TIME_FEE_SERVICE_FIELD = "GC.ONE_TIME_FEE";
 
-	public static final String WS_CONSUMER_CODE_SEPARATOR = ":";
+	public static final String GC_CONSUMER_CODE_SEPARATOR = ":";
 
 	public static final String FINANCIAL_YEAR_MASTER = "FinancialYear";
 
@@ -55,11 +55,11 @@ public class GCCalculationConstant {
 
 	public static final String MDMS_FINACIALYEAR_PATH = "$.MdmsRes.egf-master.FinancialYear[?(@.code==\"{}\")]";
 
-	public static final String EG_WS_FINANCIAL_MASTER_NOT_FOUND = "EG_WS_FINANCIAL_MASTER_NOT_FOUND";
-	public static final String EG_WS_FINANCIAL_MASTER_NOT_FOUND_MSG = "No Financial Year data is available for the given year value of : ";
+	public static final String EG_GC_FINANCIAL_MASTER_NOT_FOUND = "EG_GC_FINANCIAL_MASTER_NOT_FOUND";
+	public static final String EG_GC_FINANCIAL_MASTER_NOT_FOUND_MSG = "No Financial Year data is available for the given year value of : ";
 
 	public static final String BUSINESSSERVICE_FIELD_FOR_SEARCH_URL = "businessService=";
-	public static final String WATER_TAX_SERVICE_CODE = "WS";
+	public static final String GC_TAX_SERVICE_CODE = "GC";
 
 	public static final String EMPTY_DEMAND_ERROR_CODE = "EMPTY_DEMANDS";
 
@@ -68,15 +68,15 @@ public class GCCalculationConstant {
 	/*
 	 * exceptions
 	 */
-	public static final String EG_WS_INVALID_DEMAND_ERROR = "EG_WS_INVALID_DEMAND_ERROR";
-	public static final String EG_WS_INVALID_DEMAND_ERROR_MSG = " Bill cannot be generated for previous assessments in a year, please use the latest assesmment to pay";
+	public static final String EG_GC_INVALID_DEMAND_ERROR = "EG_GC_INVALID_DEMAND_ERROR";
+	public static final String EG_GC_INVALID_DEMAND_ERROR_MSG = " Bill cannot be generated for previous assessments in a year, please use the latest assesmment to pay";
 
 	public static final String Assessment_Year = "assessmentYear";
 	
 	
 
-	public static final String WS_DEMAND_MODULE = "garbage";
-	public static final String WS_TENANT_SEARCH = "tenant";
+	public static final String GC_DEMAND_MODULE = "garbage";
+	public static final String GC_TENANT_SEARCH = "tenant";
 
 
 	/**
@@ -186,7 +186,7 @@ public class GCCalculationConstant {
 
 	public static final String NOTIFICATION_LOCALE = "en_IN";
 
-	public static final String MODULE = "rainmaker-ws";
+	public static final String MODULE = "rainmaker-gc";
 
 	public static final String SMS_RECIEVER_MASTER = "SMSReceiver";
 
@@ -206,9 +206,9 @@ public class GCCalculationConstant {
 
 	public static final String BILL_FAILURE_MESSAGE_EMAIL = "GARBAGE_CONNECTION_BILL_FAILURE_EMAIL_MESSAGE";
 
-	public static final String WATER_CONNECTION_BILL_GENERATION_SMS_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_SMS_MESSAGE";
+	public static final String GC_CONNECTION_BILL_GENERATION_SMS_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_SMS_MESSAGE";
 	
-	public static final String WATER_CONNECTION_BILL_GENERATION_APP_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_APP_MESSAGE";
+	public static final String GC_CONNECTION_BILL_GENERATION_APP_MESSAGE = "GARBAGE_CONNECTION_BILL_GENERATION_APP_MESSAGE";
 	
 	public static final String  USREVENTS_EVENT_TYPE = "SYSTEMGENERATED";
 	
@@ -334,7 +334,7 @@ public class GCCalculationConstant {
 	public static final String CHANNEL_LIST = "channelList";
 	
 	public static final String AVARAGEMETERREADING = "avarageMeterReading";
-public static final String WATER_SUBUSAGE_TYPE = "waterSubUsageType";
+public static final String GC_SUBUSAGE_TYPE = "gcSubUsageType";
 	public static final String CHANNEL = "Channel";
 
 	public static final String ACTION_FOR_DEMAND = "DEMAND";
@@ -347,11 +347,11 @@ public static final String WATER_SUBUSAGE_TYPE = "waterSubUsageType";
 	
 	public static final String ACTIVE = "ACTIVE";
 	
-    public static final String EG_WS_CAL_JSON_EXCEPTION_KEY = "EG_WS_CAL_JSON_EXCEPTION";
+    public static final String EG_GC_CAL_JSON_EXCEPTION_KEY = "EG_GC_CAL_JSON_EXCEPTION";
     
-    public static final String EG_WS_CAL_JSON_EXCEPTION_MSG = "Exception occured while parsing additional details";
+    public static final String EG_GC_CAL_JSON_EXCEPTION_MSG = "Exception occured while parsing additional details";
     
-	public static final String WS_BILL_SCHEDULER_TRANSACTION = "Bill Generation";
+	public static final String GC_BILL_SCHEDULER_TRANSACTION = "Bill Generation";
 public static final String PROPERTY_TYPE_MIXED = "MIXED";
 	public static final String ACTION_FOR_BILL = "BILL";
 	public static final String PROPERTY_SUB_DOMESTIC_TYPE_MIXED = "USAGE_DOM_NA";
@@ -363,9 +363,9 @@ public static final String PROPERTY_TYPE_MIXED = "MIXED";
 
 	public static final String MODIFIED_APPROVED = "APPROVED";
 	
-	public static final String WS_NO_BILLING_PERIOD = "WS_NO_BILLING_PERIOD";
+	public static final String GC_NO_BILLING_PERIOD = "GC_NO_BILLING_PERIOD";
 	
-	public static final String WS_NO_BILLING_PERIOD_MSG = "No billin period is active or not defined";
+	public static final String GC_NO_BILLING_PERIOD_MSG = "No billin period is active or not defined";
 	
     public static final String WS_DUPLICATE_BILL_SCHEDULER = "GC_DUPLICATE_BILL_SCHEDULER";
 	
@@ -422,7 +422,7 @@ public static final String PROPERTY_TYPE_MIXED = "MIXED";
 
 	public static final String AMOUNT_KEY= "amount";
 
-	public static final String NEW_WATER_CONNECTION = "NEW_GARBAGE_CONNECTION";
+	public static final String NEW_GC_CONNECTION = "NEW_GARBAGE_CONNECTION";
 
 	public static final String NEWWATER_BUSINESS_SERVICE = "GC";
 	
@@ -438,9 +438,9 @@ public static final String PROPERTY_TYPE_MIXED = "MIXED";
 
 	public static final Long ONE_DAY_ADDON = Long.valueOf(66599000);
 
-	public static final String MODIFY_WATER_CONNECTION = "MODIFY_GARBAGE_CONNECTION";
+	public static final String MODIFY_GC_CONNECTION = "MODIFY_GARBAGE_CONNECTION";
 
-	public static final String DISCONNECT_WATER_CONNECTION = "DISCONNECT_GARBAGE_CONNECTION";
+	public static final String DISCONNECT_GC_CONNECTION = "DISCONNECT_GARBAGE_CONNECTION";
 
 	public static final String FAILURE = "Failure";
 	
@@ -454,11 +454,11 @@ public static final String PROPERTY_TYPE_MIXED = "MIXED";
 	
 	public static final String USAGE_CATEGORY_NONRESIDENTIAL_COMMERCIAL = "NONRESIDENTIAL.COMMERCIAL";
 	
-	public static final String SW_CHARGE = "SW_CHARGE";
+	// Removed: SW_CHARGE (sewerage-only, not used in GC);
 	
-	public static final String SW_ROUND_OFF = "SW_Round_Off";
+	// Removed: SW_ROUND_OFF (sewerage-only, not used in GC);
 	
-	public static final String WS_ADVANCE_CARRYFORWARD = "WS_ADVANCE_CARRYFORWARD";
+	public static final String GC_ADVANCE_CARRYFORWARD = "GC_ADVANCE_CARRYFORWARD";
 
-	public static final String SW_ADVANCE_CARRYFORWARD = "SW_ADVANCE_CARRYFORWARD";
+	// Removed: SW_ADVANCE_CARRYFORWARD (sewerage-only, not used in GC);
 }

@@ -9,6 +9,7 @@ import org.egov.garbagecollection.config.GCConfiguration;
 import org.egov.garbagecollection.constants.GCConstants;
 import org.egov.garbagecollection.util.GcServicesUtil;
 import org.egov.garbagecollection.web.models.Property;
+import org.egov.garbagecollection.web.models.GarbageConnection;
 import org.egov.garbagecollection.web.models.GarbageConnectionRequest;
 import org.egov.garbagecollection.web.models.workflow.ProcessInstance;
 import org.egov.garbagecollection.web.models.workflow.ProcessInstanceRequest;
@@ -58,31 +59,35 @@ public class WorkflowIntegrator {
 	 */
 	public void callWorkFlow(GarbageConnectionRequest garbageConnectionRequest, Property property) {
 		String wfBusinessServiceName = config.getBusinessServiceValue();
+		GarbageConnection connection = garbageConnectionRequest.getGarbageConnection();
+		String appType = connection.getApplicationType();
+		String appStatus = connection.getApplicationStatus();
+		String appNo = connection.getApplicationNo();
 
-		if((garbageConnectionRequest.isDisconnectRequest() || garbageConnectionRequest.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.DISCONNECT_GARBAGE_CONNECTION)) &&
-				!(garbageConnectionRequest.isReconnectRequest() || garbageConnectionRequest.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.GARBAGE_RECONNECTION))
-				|| (garbageConnectionRequest.getGarbageConnection().getApplicationStatus().equalsIgnoreCase(GCConstants.PENDING_FOR_PAYMENT_STATUS_CODE)
-				&& garbageConnectionRequest.getGarbageConnection().getApplicationNo().contains(GCConstants.APPLICATION_DISCONNECTION_CODE))) {
+		boolean isDisconnect = garbageConnectionRequest.isDisconnectRequest()
+				|| GCConstants.DISCONNECT_GARBAGE_CONNECTION.equalsIgnoreCase(appType);
+		boolean isReconnect = garbageConnectionRequest.isReconnectRequest()
+				|| GCConstants.GARBAGE_RECONNECTION.equalsIgnoreCase(appType);
+
+		if ((isDisconnect && !isReconnect)
+				|| (GCConstants.PENDING_FOR_PAYMENT_STATUS_CODE.equalsIgnoreCase(appStatus)
+						&& appNo != null && appNo.contains(GCConstants.APPLICATION_DISCONNECTION_CODE))) {
 			wfBusinessServiceName = config.getDisconnectBusinessServiceName();
-		} 
-		else if((garbageConnectionRequest.isReconnectRequest() || garbageConnectionRequest.getGarbageConnection().getApplicationType().equalsIgnoreCase(GCConstants.GARBAGE_RECONNECTION))
-				|| (garbageConnectionRequest.getGarbageConnection().getApplicationStatus().equalsIgnoreCase(GCConstants.DISCONNECTION_FINAL_STATE))) {
+		} else if (isReconnect || GCConstants.DISCONNECTION_FINAL_STATE.equalsIgnoreCase(appStatus)) {
 			wfBusinessServiceName = config.getWsWorkflowReconnectionName();
-		}
-		else if(wsUtil.isModifyConnectionRequest(garbageConnectionRequest)) {
+		} else if (wsUtil.isModifyConnectionRequest(garbageConnectionRequest)) {
 			wfBusinessServiceName = config.getModifyGCBusinessServiceName();
 		}
-		
+
+		String action = connection.getProcessInstance() != null ? connection.getProcessInstance().getAction() : null;
 		ProcessInstance processInstance = ProcessInstance.builder()
-				.businessId(garbageConnectionRequest.getGarbageConnection().getApplicationNo())
-				.tenantId(garbageConnectionRequest.getGarbageConnection().getTenantId())
+				.businessId(appNo)
+				.tenantId(connection.getTenantId())
 				.businessService(wfBusinessServiceName).moduleName(MODULENAMEVALUE)
-				.action(garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAction()).build();
-		if (!StringUtils.isEmpty(garbageConnectionRequest.getGarbageConnection().getProcessInstance())) {
-			if (!CollectionUtils
-					.isEmpty(garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAssignes())) {
-				processInstance
-						.setAssignes(garbageConnectionRequest.getGarbageConnection().getProcessInstance().getAssignes());
+				.action(action).build();
+		if (connection.getProcessInstance() != null) {
+			if (!CollectionUtils.isEmpty(connection.getProcessInstance().getAssignes())) {
+				processInstance.setAssignes(connection.getProcessInstance().getAssignes());
 			}
 			if (!CollectionUtils
 					.isEmpty(garbageConnectionRequest.getGarbageConnection().getProcessInstance().getDocuments())) {
@@ -118,8 +123,8 @@ public class WorkflowIntegrator {
 			} catch (PathNotFoundException pnfe) {
 				StringBuilder builder = new StringBuilder();
 				builder.append(" Unable to read the json path in error object : ").append(pnfe.getMessage());
-				log.error("EG_WS_WF_ERROR_KEY_NOT_FOUND", builder.toString());
-				throw new CustomException("EG_WS_WF_ERROR_KEY_NOT_FOUND", builder.toString());
+				log.error("EG_GC_WF_ERROR_KEY_NOT_FOUND", builder.toString());
+				throw new CustomException("EG_GC_WF_ERROR_KEY_NOT_FOUND", builder.toString());
 			}
 			throw new CustomException("EG_WF_ERROR", errros.toString());
 		} catch (Exception e) {

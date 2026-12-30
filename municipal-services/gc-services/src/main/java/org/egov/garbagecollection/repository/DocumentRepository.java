@@ -26,12 +26,14 @@ public class DocumentRepository {
 	@Autowired
 	private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
 
-	private static final String WS_APP_DOC_INSERT_QUERY = "Insert into eg_ws_applicationdocument(id, tenantid,documenttype ,filestoreid,wsid,active ,applicationid ,createdby,lastmodifiedby,createdtime ,lastmodifiedtime) values(:id, :tenantid,:documenttype ,:filestoreid,:wsid,:active ,:applicationid ,:createdby,:lastmodifiedby,:createdtime ,:lastmodifiedtime);";
+	private static final String GC_APP_DOC_INSERT_QUERY = "Insert into eg_gc_applicationdocument(id, tenantid,documenttype ,filestoreid,gcid,active ,applicationid ,createdby,lastmodifiedby,createdtime ,lastmodifiedtime) values(:id, :tenantid,:documenttype ,:filestoreid,:gcid,:active ,:applicationid ,:createdby,:lastmodifiedby,:createdtime ,:lastmodifiedtime);";
 
-	private static final String WS_CONNECTION_UUID_QUERY = "select id,connectionno from eg_gc_connection where connectionno in(:connectionNo) and tenantid=:tenantId";
+	private static final String GC_CONNECTION_UUID_QUERY = "select id,connectionno from eg_gc_connection where connectionno in(:connectionNo) and tenantid=:tenantId";
 
 	public void saveDocuments(List<DocumentDetails> documents) {
-
+		if (documents == null || documents.isEmpty()) {
+			return;
+		}
 		enrichDocumentsWithDetails(documents);
 		List<Map<String, Object>> documentBatchValues = new ArrayList<>(documents.size());
 		for (DocumentDetails document : documents) {
@@ -44,7 +46,7 @@ public class DocumentRepository {
 					.addValue("tenantid", document.getTenantId()).getValues());
 		}
 		try {
-			namedParameterJdbcTemplate.batchUpdate(WS_APP_DOC_INSERT_QUERY,
+			namedParameterJdbcTemplate.batchUpdate(GC_APP_DOC_INSERT_QUERY,
 					documentBatchValues.toArray(new Map[documents.size()]));
 		} catch (Exception e) {
 			log.error("Error in inserting migration documents of garbage connection ", e);
@@ -54,13 +56,16 @@ public class DocumentRepository {
 	private void enrichDocumentsWithDetails(List<DocumentDetails> documents) {
 
 		Set<String> connNos = documents.stream().map(conn -> conn.getConnectionNo()).collect(Collectors.toSet());
-		Optional<String> tenantId = documents.stream().map(conn -> conn.getTenantId()).findFirst();
+		Optional<String> tenantId = documents.stream().map(conn -> conn.getTenantId()).filter(t -> t != null).findFirst();
+		if (connNos.isEmpty() || !tenantId.isPresent()) {
+			return;
+		}
 
 		Map<String, String> resultMap = new HashMap<>();
 		Map<String, Object> params = new HashMap<>();
 		params.put("connectionNo", connNos);
 		params.put("tenantId", tenantId.get());
-		List<Map<String, Object>> res = namedParameterJdbcTemplate.queryForList(WS_CONNECTION_UUID_QUERY, params);
+		List<Map<String, Object>> res = namedParameterJdbcTemplate.queryForList(GC_CONNECTION_UUID_QUERY, params);
 
 		for (Map<String, Object> map : res) {
 			resultMap.put((String) map.get("connectionno"), (String) map.get("id"));

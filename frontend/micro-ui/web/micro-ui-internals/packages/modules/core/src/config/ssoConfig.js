@@ -46,15 +46,15 @@ export const serviceMappings = [
 export const citizenServiceMappings = [
   {
     serviceName: "BF_LG_WC",
-    path: "wns/search",
+    path: "citizen/wns/search",
   },
   {
     serviceName: "BF_LG_SC",
-    path: "wns/search",
+    path: "citizen/wns/search",
   },
   {
     serviceName: "BF_PT",
-    path: "pt-mutation/propertySearch",
+    path: "digit-ui/citizen/pt/property/create-application",
   },
   {
     serviceName: "BF_TL",
@@ -88,7 +88,6 @@ export const citizenServiceMappings = [
   },
   {
     serviceName: "BF_FFL",
-    path: "fire-noc/home",
   },
 ];
 

@@ -177,20 +177,38 @@ public class PaymentRepository {
         }
 
         if (!CollectionUtils.isEmpty(payments)) {
-            Set<String> billIds = new HashSet<>();
+            Map<String, Set<String>> billIdsByTenant = new LinkedHashMap<>();
+            Set<String> unscopedBillIds = new LinkedHashSet<>();
+            int totalBillIds = 0;
             for (Payment payment : payments) {
                 if (!CollectionUtils.isEmpty(payment.getPaymentDetails())) {
-                    billIds.addAll(payment.getPaymentDetails().stream()
-                            .map(PaymentDetail::getBillId)
-                            .filter(StringUtils::isNotBlank)
-                            .collect(Collectors.toSet()));
+                    for (PaymentDetail detail : payment.getPaymentDetails()) {
+                        if (StringUtils.isNotBlank(detail.getBillId())) {
+                            String billTenant = StringUtils.isNotBlank(payment.getTenantId())
+                                    ? payment.getTenantId()
+                                    : detail.getTenantId();
+                            if (StringUtils.isNotBlank(billTenant)) {
+                                billIdsByTenant.computeIfAbsent(billTenant, k -> new LinkedHashSet<>())
+                                        .add(detail.getBillId());
+                            } else {
+                                unscopedBillIds.add(detail.getBillId());
+                            }
+                            totalBillIds++;
+                        }
+                    }
                 }
             }
-            if (!CollectionUtils.isEmpty(billIds)) {
+            if (totalBillIds > 0) {
                 long tBills = System.currentTimeMillis();
-                Map<String, Bill> billMap = getBills(billIds, exactMatch ? tenantId : null);
-                log.info("fetchPaymentsByIds getBills (billIds={}) returned {} bills in {} ms",
-                        billIds.size(), billMap.size(), System.currentTimeMillis() - tBills);
+                Map<String, Bill> billMap = new HashMap<>();
+                for (Map.Entry<String, Set<String>> entry : billIdsByTenant.entrySet()) {
+                    billMap.putAll(getBills(entry.getValue(), entry.getKey()));
+                }
+                if (!unscopedBillIds.isEmpty()) {
+                    billMap.putAll(getBills(unscopedBillIds, exactMatch ? tenantId : null));
+                }
+                log.info("fetchPaymentsByIds getBills (billIds={}, tenants={}) returned {} bills in {} ms",
+                        totalBillIds, billIdsByTenant.size(), billMap.size(), System.currentTimeMillis() - tBills);
                 for (Payment payment : payments) {
                     if (!CollectionUtils.isEmpty(payment.getPaymentDetails())) {
                         payment.getPaymentDetails().forEach(detail -> detail.setBill(billMap.get(detail.getBillId())));
@@ -235,12 +253,15 @@ public class PaymentRepository {
 
     private Map<String, Bill> getBills(Set<String> ids, String tenantId){
         Map<String, Bill> mapOfIdAndBills = new HashMap<>();
+        if (CollectionUtils.isEmpty(ids)) {
+            return mapOfIdAndBills;
+        }
         Map<String, Object> preparedStatementValues = new HashMap<>();
         preparedStatementValues.put("id", ids);
         StringBuilder query = new StringBuilder(paymentQueryBuilder.getBillQuery());
-        if (tenantId!=null) {
+        if (StringUtils.isNotBlank(tenantId)) {
             preparedStatementValues.put("tenantId", tenantId);
-            query.append(" AND	b.tenantid= :tenantId ;");
+            query.append(" AND\tb.tenantid= :tenantId ;");
         }
         List<Bill> bills = namedParameterJdbcTemplate.query(query.toString(), preparedStatementValues, billRowMapper);
         bills.forEach(bill -> {

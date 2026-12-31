@@ -1,0 +1,158 @@
+.employee .kibana-dashboard {
+  display: flex;
+  flex-direction: column;
+  // Fills the space between the top bar and the fixed footer, so only the dashboard itself scrolls
+  height: calc(100vh - 136px);
+  min-height: 420px;
+  // The height above already clears the footer, so cancel the container's own footer clearance
+  margin-bottom: -40px;
+  // Clears the fixed top bar, which overlaps the start of the page container
+  margin-top: 32px;
+  overflow: hidden;
+  border: 1px solid #dbe4ee;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(7, 75, 152, 0.1);
+
+  &:fullscreen {
+    height: 100vh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .kibana-dashboard__header {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: linear-gradient(90deg, #074b98 0%, #1c74d4 100%);
+    color: #ffffff;
+  }
+
+  .kibana-dashboard__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: #ffffff;
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .kibana-dashboard__badge {
+    display: inline-flex;
+    padding: 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .kibana-dashboard__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .kibana-dashboard__back,
+  .kibana-dashboard__actions > button,
+  .kibana-dashboard__actions > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: transparent;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.15s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+
+    &.is-primary {
+      border-color: #ffffff;
+      background: #ffffff;
+      color: #074b98;
+
+      &:hover {
+        background: #e9f2fc;
+      }
+    }
+  }
+
+  .kibana-dashboard__back {
+    padding: 0;
+  }
+
+  .kibana-dashboard__body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+  }
+
+  .kibana-dashboard__loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: #f8fbff;
+    color: #475569;
+    font-size: 15px;
+  }
+
+  .kibana-dashboard__spinner {
+    width: 44px;
+    height: 44px;
+    border: 4px solid #dbeafe;
+    border-top-color: #074b98;
+    border-radius: 50%;
+    animation: kibana-dashboard-spin 0.8s linear infinite;
+  }
+
+  @media (max-width: 900px) {
+    .kibana-dashboard__actions span {
+      display: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .kibana-dashboard__badge {
+      display: none;
+    }
+  }
+}
+
+@keyframes kibana-dashboard-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

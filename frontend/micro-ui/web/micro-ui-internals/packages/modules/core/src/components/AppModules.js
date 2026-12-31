@@ -2,6 +2,7 @@ import React, { useContext, useEffect } from "react";
 import { Route, Switch, useRouteMatch, Redirect, useLocation } from "react-router-dom";
 
 import { AppHome } from "./Home";
+import KibanaDashboard from "./KibanaDashboard";
 import Login from "../pages/citizen/Login";
 import EmployeeLogin from "../pages/employee/Login/index";
 import ChangePassword from "../pages/employee/ChangePassword/index";
@@ -78,6 +79,11 @@ export const AppModules = ({ stateCode, userType, modules, appTenants }) => {
             ) : null;
           })()}
         </Route>
+        {userType === "employee" && (
+          <Route path={`${path}/kibana/:moduleCode`}>
+            <KibanaDashboard />
+          </Route>
+        )}
         {appRoutes}
         <Route path={`${path}/login`}>
           <Redirect to={{ pathname: "/digit-ui/select-language", state: { from: location.pathname + location.search, portal: "employee" } }} />

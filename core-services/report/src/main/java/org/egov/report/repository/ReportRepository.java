@@ -229,16 +229,16 @@ public class ReportRepository {
             }
             return result;
         } catch (DataAccessResourceFailureException ex) {
-            log.info("Query Execution Failed Due To Timeout: ", ex);
+            log.error("Query Execution Failed Due To Timeout/Resource Failure: ", ex);
             PSQLException cause = ex.getCause() instanceof PSQLException ? (PSQLException) ex.getCause() : null;
             if (cause != null && "57014".equals(cause.getSQLState())) {
                 throw new CustomException("QUERY_EXECUTION_TIMEOUT",
                         "Query failed, as it took more than: " + timeoutSeconds + " seconds to execute");
             }
-            throw ex;
+            throw new CustomException("QUERY_EXEC_ERROR", "Error while executing report query. Please try again later.");
         } catch (Exception e) {
-            log.info("Query Execution Failed: ", e);
-            throw new CustomException("QUERY_EXEC_ERROR", "Error while executing query: " + e.getMessage());
+            log.error("Query Execution Failed: ", e);
+            throw new CustomException("QUERY_EXEC_ERROR", "Error while executing report query. Please try again later.");
         }
     }
 
@@ -258,16 +258,15 @@ public class ReportRepository {
             // convert 'abc, xyz' -> ['abc','xyz'] to allow decryptions of each entity
             convertStringArraystoListForEncryption(maps, reportDefinition.getSourceColumns());
         } catch (DataAccessResourceFailureException ex) {
-            log.info("Query Execution Failed Due To Timeout: ", ex);
-            PSQLException cause = (PSQLException) ex.getCause();
-            if (cause != null && cause.getSQLState().equals("57014")) {
-                throw new CustomException("QUERY_EXECUTION_TIMEOUT", "Query failed, as it took more than: "+ (queryExecutionTimeout) + " seconds to execute");
-            } else {
-                throw ex;
+            log.error("Query Execution Failed Due To Timeout/Resource Failure: ", ex);
+            PSQLException cause = ex.getCause() instanceof PSQLException ? (PSQLException) ex.getCause() : null;
+            if (cause != null && "57014".equals(cause.getSQLState())) {
+                throw new CustomException("QUERY_EXECUTION_TIMEOUT", "Query failed, as it took more than: " + (queryExecutionTimeout) + " seconds to execute");
             }
+            throw new CustomException("QUERY_EXEC_ERROR", "Error while executing report query. Please try again later.");
         } catch (Exception e) {
-            log.info("Query Execution Failed: ", e);
-            throw new CustomException("QUERY_EXEC_ERROR", "Error while executing query: " + e.getMessage());
+            log.error("Query Execution Failed: ", e);
+            throw new CustomException("QUERY_EXEC_ERROR", "Error while executing report query. Please try again later.");
         }
 
         Long endTime = new Date().getTime();

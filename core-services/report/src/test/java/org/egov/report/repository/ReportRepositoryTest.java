@@ -165,4 +165,25 @@ public class ReportRepositoryTest {
         assertFalse(executedSql.toUpperCase().contains("LIMIT :REPORTLIMIT"));
         assertFalse(executedSql.toUpperCase().contains("OFFSET :REPORTOFFSET"));
     }
+
+    @Test
+    public void testGetDataDoesNotExposeSqlOnQueryFailure() {
+        ReportDefinition def = sampleDefinition();
+        ReportRequest req = baseRequest();
+
+        when(namedParameterJdbcTemplate.queryForList(any(String.class), any(MapSqlParameterSource.class)))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException(
+                        "PreparedStatementCallback; SQL [SELECT id, name FROM pt_assessments]; ERROR: canceling statement due to conflict with recovery"));
+
+        try {
+            reportRepository.getData(req, def, "auth-1");
+            org.junit.Assert.fail("Expected CustomException");
+        } catch (CustomException ex) {
+            assertEquals("QUERY_EXEC_ERROR", ex.getCode());
+            assertFalse(ex.getMessage().contains("SELECT"));
+            assertFalse(ex.getMessage().contains("pt_assessments"));
+            assertFalse(ex.getMessage().contains("PSQLException"));
+            assertFalse(ex.getMessage().contains("conflict with recovery"));
+        }
+    }
 }

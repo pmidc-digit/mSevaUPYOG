@@ -53,7 +53,7 @@ public class ReportController {
             throw ex;
         } catch (Exception e) {
             log.error("ERROR IN GETTING METADATA", e);
-            throw new CustomException("ERROR_IN_GETTING_METADATA", e.getMessage());
+            throw new CustomException("ERROR_IN_GETTING_METADATA", "Error while retrieving report metadata.");
         }
     }
 
@@ -72,7 +72,7 @@ public class ReportController {
             throw e;
         } catch (Exception e) {
             log.error("Error in getting report data", e);
-            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA", e.getMessage());
+            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA", "Error while retrieving report data.");
         }
     }
 
@@ -84,9 +84,12 @@ public class ReportController {
         try {
             ReportResponse reportResponse = reportService.getReportData(reportRequest, moduleName, reportRequest.getReportName(), reportRequest.getRequestInfo().getAuthToken());
             return new ResponseEntity<>(reportResponse.getReportData().size(), HttpStatus.OK);
+        } catch (CustomException e) {
+            log.error("Error in getting report data total", e);
+            throw e;
         } catch (Exception e) {
             log.error("Error in getting report data total", e);
-            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA_TOTAL", e.getMessage());
+            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA_TOTAL", "Error while retrieving report data total.");
         }
     }
 
@@ -103,7 +106,7 @@ public class ReportController {
             throw e;
         } catch (Exception e) {
             log.error("Error in getting report count", e);
-            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_COUNT", e.getMessage());
+            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_COUNT", "Error while retrieving report count.");
         }
     }
 
@@ -116,9 +119,12 @@ public class ReportController {
 
             ReportApp.loadYaml("common");
 
+        } catch (CustomException e) {
+            log.error("Error in reloading Yaml data", e);
+            throw e;
         } catch (Exception e) {
             log.error("Error in reloading Yaml data", e);
-            throw new CustomException("ERROR_IN_RELOADING_YAML_DATA", e.getMessage());
+            throw new CustomException("ERROR_IN_RELOADING_YAML_DATA", "Error while reloading report configuration.");
         }
         return reportService.reloadResponse(reportRequest.getRequestInfo(), null);
 
@@ -132,9 +138,12 @@ public class ReportController {
             log.info("The Module Name from the URI is :" + moduleName);
             MetadataResponse mdr = reportService.getMetaData(metaDataRequest, moduleName);
             return reportService.getSuccessResponse(mdr, metaDataRequest.getRequestInfo(), metaDataRequest.getTenantId());
+        } catch (CustomException e) {
+            log.error("Error in getting report data", e);
+            throw e;
         } catch (Exception e) {
             log.error("Error in getting report data", e);
-            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA", e.getMessage());
+            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA", "Error while retrieving report metadata.");
         }
     }
 
@@ -145,9 +154,12 @@ public class ReportController {
         try {
             List<ReportResponse> reportResponse = reportService.getAllReportData(reportRequest, moduleName, reportRequest.getRequestInfo().getAuthToken());
             return reportService.getReportDataSuccessResponse(reportResponse, reportRequest.getRequestInfo(), reportRequest.getTenantId());
+        } catch (CustomException e) {
+            log.error("Error in getting Report data ver1", e);
+            throw e;
         } catch (Exception e) {
             log.error("Error in getting Report data ver1", e);
-            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA", e.getMessage());
+            throw new CustomException("ERROR_IN_RETRIEVING_REPORT_DATA", "Error while retrieving report data.");
         }
     }
 
@@ -159,9 +171,12 @@ public class ReportController {
         try {
 
             ReportApp.loadYaml(moduleName);
+        } catch (CustomException e) {
+            log.error("Error in reloading yaml data v1", e);
+            throw e;
         } catch (Exception e) {
             log.error("Error in reloading yaml data v1", e);
-            throw new CustomException("ERROR_IN_RELOADING_YAML_DATA", e.getMessage());
+            throw new CustomException("ERROR_IN_RELOADING_YAML_DATA", "Error while reloading report configuration.");
         }
         return reportService.reloadResponse(reportRequest.getRequestInfo(), null);
 

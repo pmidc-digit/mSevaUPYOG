@@ -2,7 +2,7 @@ import { Banner, Card, Loader, Toast } from "@mseva/digit-ui-react-components";
 import React, { useState, useEffect, use } from "react";
 import { useTranslation } from "react-i18next";
 import { useHistory, useLocation, useParams } from "react-router-dom";
-import { encryptId, stringReplaceAll } from "../../utils";
+import { encryptId, getBpaEsignAssignees, stringReplaceAll } from "../../utils";
 
 const BPAEsignResponse = () => {
   const location = useLocation();
@@ -67,7 +67,7 @@ const BPAEsignResponse = () => {
           },
           workflow: {
             action: "ESIGN",
-            assignes: isCitizen ? null : [application?.accountId, ...(((application?.additionalDetails?.owners?.length > 0 ? application?.additionalDetails?.owners : application?.landInfo?.owners))?.map(owner => owner?.uuid) || [])]
+            assignes: isCitizen ? null : getBpaEsignAssignees(application),
           },
         },
       };

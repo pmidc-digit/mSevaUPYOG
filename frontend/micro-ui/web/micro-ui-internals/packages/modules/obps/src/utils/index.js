@@ -1719,3 +1719,26 @@ export const getDocumentLabel = (docType, t, fallbackValue = "") => {
   }
   return text;
 };
+
+const isValidUuid = (uuid) => typeof uuid === "string" && uuid.trim() !== "";
+const isPrimaryOwner = (owner) => owner?.isPrimaryOwner === true || owner?.isPrimaryOwner === "true";
+
+const findPrimaryOwnerUuid = (owners) => {
+  if (!Array.isArray(owners)) return null;
+  const primary = owners.find((owner) => isPrimaryOwner(owner) && isValidUuid(owner?.uuid));
+  return primary?.uuid?.trim() || null;
+};
+
+/**
+ * Builds valid, deduplicated workflow assignees for employee BPA eSign:
+ * uses accountId plus at most one primary owner UUID (checking additionalDetails.owners
+ * first, then landInfo.owners) to avoid sending null/invalid UUIDs to egov-workflow-v2.
+ */
+export const getBpaEsignAssignees = (application) => {
+  const primaryOwnerUuid =
+    findPrimaryOwnerUuid(application?.additionalDetails?.owners) ||
+    findPrimaryOwnerUuid(application?.landInfo?.owners);
+  const accountUuid = isValidUuid(application?.accountId) ? application.accountId.trim() : null;
+  const assignees = Array.from(new Set([accountUuid, primaryOwnerUuid].filter(isValidUuid)));
+  return assignees.length > 0 ? assignees : null;
+};

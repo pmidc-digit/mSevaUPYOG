@@ -250,10 +250,16 @@ public class DemandRepository {
 			return;
 		}
 		BigDecimal taxAmount = incoming.getTaxAmount();
+		BigDecimal incomingCollection = incoming.getCollectionAmount();
 		if (taxAmount != null && taxAmount.compareTo(BigDecimal.ZERO) < 0) {
+			if (existingCollection.compareTo(BigDecimal.ZERO) < 0
+					&& (incomingCollection == null || incomingCollection.compareTo(BigDecimal.ZERO) == 0)) {
+				log.warn("Preserving committed negative collectionAmount {} over stale incoming {} for demandDetailId={}",
+						existingCollection, incomingCollection, incoming.getId());
+				incoming.setCollectionAmount(existingCollection);
+			}
 			return;
 		}
-		BigDecimal incomingCollection = incoming.getCollectionAmount();
 		if (incomingCollection == null || incomingCollection.compareTo(existingCollection) < 0) {
 			log.warn("Preserving committed collectionAmount {} over stale incoming {} for demandDetailId={}",
 					existingCollection, incomingCollection, incoming.getId());

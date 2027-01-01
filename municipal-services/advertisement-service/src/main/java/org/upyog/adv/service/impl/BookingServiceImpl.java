@@ -995,6 +995,9 @@ public class BookingServiceImpl implements BookingService {
         bookingRepository.updateBooking(bookingRequest);
 
         existing.setCartDetails(incomingCart);
+        // Return the same recalculated header range that was sent to the persister.
+        existing.setBookingStartDate(incoming.getBookingStartDate());
+        existing.setBookingEndDate(incoming.getBookingEndDate());
         return existing;
     }
     /**

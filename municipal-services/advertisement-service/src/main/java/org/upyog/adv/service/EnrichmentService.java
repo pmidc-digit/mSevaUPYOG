@@ -219,7 +219,7 @@ public class EnrichmentService {
 	 * Computes the overall booking date range from expanded cart details
 	 * and sets it on the booking header for frontend display.
 	 */
-	private void setBookingDateRange(BookingDetail bookingDetail) {
+	public void setBookingDateRange(BookingDetail bookingDetail) {
 		List<CartDetail> cartDetails = bookingDetail.getCartDetails();
 		if (CollectionUtils.isEmpty(cartDetails)) return;
 		LocalDate start = null;

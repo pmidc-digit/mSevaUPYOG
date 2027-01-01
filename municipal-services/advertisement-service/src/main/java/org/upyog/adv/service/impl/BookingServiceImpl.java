@@ -924,6 +924,11 @@ public class BookingServiceImpl implements BookingService {
 			}
         }
 
+        // Keep the booking header range consistent with the incoming cart.
+        // This is required because _cart/modify publishes the request directly
+        // to the persister and does not otherwise recalculate these fields.
+        enrichmentService.setBookingDateRange(incoming);
+
         // Step 3: Group by key attributes to handle continuous ranges per advertisement slot
         Map<String, List<CartDetail>> groupedByAttributes = incomingCart.stream()
                 .collect(Collectors.groupingBy(c ->

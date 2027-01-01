@@ -1204,21 +1204,47 @@ public class DemandService {
 		DueDateResolver dueDateResolver = buildDueDateResolver(requestInfo, tenantId, demands);
 
 		for (Demand demand : demands) {
-			BigDecimal totalTax = demand.getDemandDetails().stream().map(DemandDetail::getTaxAmount)
+			BigDecimal totalTax = demand.getDemandDetails().stream()
+					.map(dd -> dd.getTaxAmount() != null ? dd.getTaxAmount() : BigDecimal.ZERO)
 					.reduce(BigDecimal.ZERO, BigDecimal::add);
-			BigDecimal totalCollection = demand.getDemandDetails().stream().map(DemandDetail::getCollectionAmount)
+			BigDecimal totalCollection = demand.getDemandDetails().stream()
+					.map(dd -> dd.getCollectionAmount() != null ? dd.getCollectionAmount() : BigDecimal.ZERO)
 					.reduce(BigDecimal.ZERO, BigDecimal::add);
 
-			if (totalTax.compareTo(totalCollection) > 0) {
-				applyTimeBasedApplicables(demand, requestInfoWrapper, dueDateResolver.resolve(demand), penaltySlabs);
+			if (demand.isIspaymentcompleted() || totalTax.compareTo(totalCollection) <= 0) {
+				continue;
 			}
 
+			Map<String, BigDecimal> beforeAmounts = demand.getDemandDetails().stream()
+					.collect(Collectors.toMap(
+							DemandDetail::getTaxHeadMasterCode,
+							dd -> dd.getTaxAmount() != null ? dd.getTaxAmount() : BigDecimal.ZERO,
+							BigDecimal::add));
+
+			applyTimeBasedApplicables(demand, requestInfoWrapper, dueDateResolver.resolve(demand), penaltySlabs);
 			calculationService.addRoundOffTaxHead(demand.getTenantId(), demand.getDemandDetails());
-			demandsToBeUpdated.add(demand);
+
+			Map<String, BigDecimal> afterAmounts = demand.getDemandDetails().stream()
+					.collect(Collectors.toMap(
+							DemandDetail::getTaxHeadMasterCode,
+							dd -> dd.getTaxAmount() != null ? dd.getTaxAmount() : BigDecimal.ZERO,
+							BigDecimal::add));
+
+			boolean taxChanged = beforeAmounts.size() != afterAmounts.size()
+					|| afterAmounts.entrySet().stream().anyMatch(e -> {
+						BigDecimal prev = beforeAmounts.get(e.getKey());
+						return prev == null || prev.compareTo(e.getValue()) != 0;
+					});
+
+			if (taxChanged) {
+				demandsToBeUpdated.add(demand);
+			}
 		}
 
-		demandRepository.updateDemand(requestInfo, demandsToBeUpdated);
-		return DemandResponse.builder().demands(demandsToBeUpdated).build();
+		if (!CollectionUtils.isEmpty(demandsToBeUpdated)) {
+			demandRepository.updateDemand(requestInfo, demandsToBeUpdated);
+		}
+		return DemandResponse.builder().demands(demands).build();
 	}
 
 	/**
